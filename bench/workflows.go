@@ -103,11 +103,11 @@ func Activity(ctx context.Context, input *activityInput) (string, error) {
 var alphabet = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 
 func randSeq(n int) string {
-	rand.Seed(42)
+	r := rand.New(rand.NewSource(42))
 
 	b := make([]rune, n)
 	for i := range b {
-		b[i] = alphabet[rand.Intn(len(alphabet))]
+		b[i] = alphabet[r.Intn(len(alphabet))]
 	}
 	return string(b)
 }
