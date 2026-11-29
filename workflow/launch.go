@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	a "github.com/denisaditya0/go-workflows/internal/args"
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
@@ -16,6 +18,22 @@ func resolveWorkflowName(wf Workflow) string {
 		return name
 	}
 	return fn.Name(wf)
+}
+
+// ResolveWorkflowName returns the registered name for wf, rejecting a nil
+// workflow or an empty name. It mirrors the validation performed when launching
+// a workflow from a workflow context.
+func ResolveWorkflowName(wf Workflow) (string, error) {
+	if name, ok := wf.(string); ok {
+		if name == "" {
+			return "", errors.New("workflow name must not be empty")
+		}
+		return name, nil
+	}
+	if wf == nil {
+		return "", errors.New("workflow must be set")
+	}
+	return resolveWorkflowName(wf), nil
 }
 
 // validateWorkflowArgs resolves wf's registered name and, for function workflows,
@@ -44,7 +62,13 @@ func captureMetadata(ctx Context) (*Metadata, error) {
 // encodeInputs converts workflow arguments to payloads using the context's
 // converter. kind is used in the error message (e.g. "activity").
 func encodeInputs(ctx Context, kind string, args ...any) ([]payload.Payload, error) {
-	inputs, err := a.ArgsToInputs(contextvalue.Converter(ctx), args...)
+	return EncodeInputs(contextvalue.Converter(ctx), kind, args...)
+}
+
+// EncodeInputs converts workflow arguments to payloads using converter. kind is
+// used in the error message (e.g. "activity").
+func EncodeInputs(converter converter.Converter, kind string, args ...any) ([]payload.Payload, error) {
+	inputs, err := a.ArgsToInputs(converter, args...)
 	if err != nil {
 		return nil, fmt.Errorf("converting %s input: %w", kind, err)
 	}
