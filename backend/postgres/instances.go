@@ -188,22 +188,43 @@ func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance 
 	}
 	defer tx.Rollback()
 
-	// Cancel workflow instance
-	// TODO: Combine this with the event insertion
-	res := tx.QueryRowContext(ctx, "SELECT 1 FROM instances WHERE instance_id = $1 AND execution_id = $2 LIMIT 1", instance.InstanceID, instance.ExecutionID)
-	if err := res.Scan(new(int)); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return backend.ErrInstanceNotFound
-		}
-
+	if _, err := insertEventForInstance(ctx, tx, instance.InstanceID, instance.ExecutionID, event); err != nil {
 		return err
 	}
 
-	if err := insertPendingEvents(ctx, tx, instance, []*history.Event{event}); err != nil {
-		return fmt.Errorf("inserting cancellation event: %w", err)
+	return tx.Commit()
+}
+
+// insertEventForInstance resolves the target execution for instanceID and inserts
+// event into pending_events. When executionID is empty, the instance's active
+// execution is used; otherwise the given execution must exist.
+func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executionID string, event *history.Event) (*core.WorkflowInstance, error) {
+	var (
+		query string
+		args  []any
+	)
+	if executionID != "" {
+		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND execution_id = $2 LIMIT 1"
+		args = []any{instanceID, executionID}
+	} else {
+		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND state = $2 LIMIT 1"
+		args = []any{instanceID, core.WorkflowInstanceStateActive}
 	}
 
-	return tx.Commit()
+	var resolvedExecutionID string
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&resolvedExecutionID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, backend.ErrInstanceNotFound
+		}
+		return nil, fmt.Errorf("looking up workflow instance: %w", err)
+	}
+
+	instance := core.NewWorkflowInstance(instanceID, resolvedExecutionID)
+	if err := insertPendingEvents(ctx, tx, instance, []*history.Event{event}); err != nil {
+		return nil, err
+	}
+
+	return instance, nil
 }
 
 func (pb *postgresBackend) GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error) {
@@ -526,20 +547,10 @@ func (pb *postgresBackend) SignalWorkflow(ctx context.Context, instanceID string
 	}
 	defer tx.Rollback()
 
-	// TODO: Combine this with the event insertion
-	res := tx.QueryRowContext(ctx, "SELECT execution_id FROM instances WHERE instance_id = $1 AND state = $2 LIMIT 1", instanceID, core.WorkflowInstanceStateActive)
-	var executionID string
-	err = res.Scan(&executionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	if _, err := insertEventForInstance(ctx, tx, instanceID, "", event); err != nil {
+		if errors.Is(err, backend.ErrInstanceNotFound) {
 			return backend.ErrInstanceNotFound
 		}
-		return fmt.Errorf("scanning event: %w", err)
-	}
-
-	instance := core.NewWorkflowInstance(instanceID, executionID)
-
-	if err := insertPendingEvents(ctx, tx, instance, []*history.Event{event}); err != nil {
 		return fmt.Errorf("inserting signal event: %w", err)
 	}
 
