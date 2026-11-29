@@ -42,7 +42,7 @@ func (f *fakeDiagBackend) GetWorkflowInstances(_ context.Context, _, _ string, c
 }
 
 func (f *fakeDiagBackend) GetWorkflowInstancesFiltered(_ context.Context, filter diag.InstanceFilter, _, _ string, count int) ([]*diag.WorkflowInstanceRef, error) {
-	var out []*diag.WorkflowInstanceRef
+	out := make([]*diag.WorkflowInstanceRef, 0, len(f.instances))
 	for _, i := range f.instances {
 		if filter.State != nil && i.State != *filter.State {
 			continue

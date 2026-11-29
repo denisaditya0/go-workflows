@@ -40,7 +40,7 @@ func Test_SpawnWorkflow(t *testing.T) {
 	require.True(t, tester.WorkflowFinished())
 
 	wfR, wfErr := tester.WorkflowResult()
-	require.Empty(t, wfErr)
+	require.NoError(t, wfErr)
 	require.Equal(t, spawnedID, wfR)
 
 	tester.AssertExpectations(t)

@@ -68,7 +68,7 @@ func TestHooks_EmptyIsNoop(t *testing.T) {
 func TestHookFunc(t *testing.T) {
 	var got string
 
-	var hook middleware.Hooks = middleware.Hooks{
+	hook := middleware.Hooks{
 		middleware.HookFunc(func(_ context.Context, ev *middleware.Event) {
 			got = ev.History.Type.String()
 		}),

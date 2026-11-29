@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -16,9 +17,17 @@ import (
 // Compile-time check that the Postgres backend hosts schedules.
 var _ backend.ScheduleStore = (*postgresBackend)(nil)
 
-const scheduleColumns = `id, workflow_name, queue, inputs, cron_expression, interval_ns,
-	timezone, start_at, end_at, enabled, overlap_policy, catchup_policy, next_run_at,
-	last_run_at, last_instance_id, last_execution_id, num_fired, created_at, updated_at`
+// scheduleColumns is the canonical, ordered list of schedule columns. It is the
+// single source of truth for SELECT statements, prefixed queries, and the scan
+// order in scanSchedule; keep them in sync when adding a column.
+var scheduleColumns = []string{
+	"id", "workflow_name", "queue", "inputs", "cron_expression", "interval_ns",
+	"timezone", "start_at", "end_at", "enabled", "overlap_policy", "catchup_policy",
+	"next_run_at", "last_run_at", "last_instance_id", "last_execution_id",
+	"num_fired", "created_at", "updated_at",
+}
+
+var scheduleSelectColumns = strings.Join(scheduleColumns, ", ")
 
 func (pb *postgresBackend) CreateSchedule(ctx context.Context, schedule *backend.Schedule) error {
 	inputs, err := marshalScheduleInputs(schedule.Inputs)
@@ -103,7 +112,7 @@ func (pb *postgresBackend) DeleteSchedule(ctx context.Context, id string) error 
 }
 
 func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend.Schedule, error) {
-	row := pb.db.QueryRowContext(ctx, `SELECT `+scheduleColumns+` FROM schedules WHERE id = $1`, id)
+	row := pb.db.QueryRowContext(ctx, `SELECT `+scheduleSelectColumns+` FROM schedules WHERE id = $1`, id)
 	s, err := scanSchedule(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, backend.ErrScheduleNotFound
@@ -115,7 +124,7 @@ func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend
 }
 
 func (pb *postgresBackend) ListSchedules(ctx context.Context) ([]*backend.Schedule, error) {
-	rows, err := pb.db.QueryContext(ctx, `SELECT `+scheduleColumns+` FROM schedules ORDER BY id`)
+	rows, err := pb.db.QueryContext(ctx, `SELECT `+scheduleSelectColumns+` FROM schedules ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("listing schedules: %w", err)
 	}
@@ -222,20 +231,11 @@ func (pb *postgresBackend) ReleaseSchedule(ctx context.Context, id string) error
 }
 
 func prefixedScheduleColumns(prefix string) string {
-	cols := []string{
-		"id", "workflow_name", "queue", "inputs", "cron_expression", "interval_ns",
-		"timezone", "start_at", "end_at", "enabled", "overlap_policy", "catchup_policy",
-		"next_run_at", "last_run_at", "last_instance_id", "last_execution_id",
-		"num_fired", "created_at", "updated_at",
+	cols := make([]string, len(scheduleColumns))
+	for i, c := range scheduleColumns {
+		cols[i] = prefix + c
 	}
-	out := ""
-	for i, c := range cols {
-		if i > 0 {
-			out += ", "
-		}
-		out += prefix + c
-	}
-	return out
+	return strings.Join(cols, ", ")
 }
 
 type scheduleScanner interface {

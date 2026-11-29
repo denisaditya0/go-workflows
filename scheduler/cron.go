@@ -159,18 +159,18 @@ func parseMacro(original, lower string) (*cronSchedule, error) {
 	return c, nil
 }
 
-func parseField(field string, min, max int, names map[string]int) (set, error) {
-	s, _, err := parseFieldWithAny(field, min, max, names)
+func parseField(field string, minVal, maxVal int, names map[string]int) (set, error) {
+	s, _, err := parseFieldWithAny(field, minVal, maxVal, names)
 	return s, err
 }
 
 // parseFieldWithAny parses one cron field. It reports whether the field was the
 // wildcard "*" (or "?"), which drives the day-of-month / day-of-week OR rule.
-func parseFieldWithAny(field string, min, max int, names map[string]int) (set, bool, error) {
+func parseFieldWithAny(field string, minVal, maxVal int, names map[string]int) (set, bool, error) {
 	field = strings.ToLower(strings.TrimSpace(field))
 	if field == "*" || field == "?" {
 		var s set
-		s.addRange(min, max, 1)
+		s.addRange(minVal, maxVal, 1)
 		return s, true, nil
 	}
 
@@ -196,7 +196,7 @@ func parseFieldWithAny(field string, min, max int, names map[string]int) (set, b
 		var lo, hi int
 		switch {
 		case base == "*" || base == "?":
-			lo, hi = min, max
+			lo, hi = minVal, maxVal
 		case strings.Contains(base, "-"):
 			bounds := strings.SplitN(base, "-", 2)
 			var err error
@@ -217,8 +217,8 @@ func parseFieldWithAny(field string, min, max int, names map[string]int) (set, b
 			lo, hi = v, v
 		}
 
-		if lo < min || hi > max {
-			return 0, false, fmt.Errorf("value out of range [%d,%d]: %q", min, max, part)
+		if lo < minVal || hi > maxVal {
+			return 0, false, fmt.Errorf("value out of range [%d,%d]: %q", minVal, maxVal, part)
 		}
 
 		s.addRange(lo, hi, step)

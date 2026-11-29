@@ -55,8 +55,6 @@ type testTimer struct {
 	Callback *func()
 
 	TimerEvent *history.WorkflowEvent
-
-	wallClockTimer *clock.Timer
 }
 
 func (tt *testTimer) fire() *history.WorkflowEvent {

@@ -62,20 +62,18 @@ func executeActivity[TResult any](ctx Context, options ActivityOptions, attempt 
 	}
 
 	cv := contextvalue.Converter(ctx)
-	inputs, err := a.ArgsToInputs(cv, args...)
+	inputs, err := encodeInputs(ctx, "activity", args...)
 	if err != nil {
-		f.Set(*new(TResult), fmt.Errorf("converting activity input: %w", err))
+		f.Set(*new(TResult), err)
 		return f
 	}
 
 	wfState := workflowstate.WorkflowState(ctx)
 	scheduleEventID := wfState.GetNextScheduleEventID()
 
-	// Capture context
-	propagators := propagators(ctx)
-	metadata := &Metadata{}
-	if err := injectFromWorkflow(ctx, metadata, propagators); err != nil {
-		f.Set(*new(TResult), fmt.Errorf("injecting workflow context: %w", err))
+	metadata, err := captureMetadata(ctx)
+	if err != nil {
+		f.Set(*new(TResult), err)
 		return f
 	}
 

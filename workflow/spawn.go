@@ -4,10 +4,7 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/go-workflows/core"
-	a "github.com/denisaditya0/go-workflows/internal/args"
 	"github.com/denisaditya0/go-workflows/internal/command"
-	"github.com/denisaditya0/go-workflows/internal/common/fn"
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
 	"github.com/denisaditya0/go-workflows/internal/workflowstate"
 )
 
@@ -52,22 +49,14 @@ func SpawnWorkflow(ctx Context, options SpawnOptions, wf Workflow, args ...any) 
 		return nil, ctx.Err()
 	}
 
-	// Resolve workflow name and validate arguments.
-	var workflowName string
-	if name, ok := wf.(string); ok {
-		workflowName = name
-	} else {
-		workflowName = fn.Name(wf)
-
-		if err := a.ParamsMatch(wf, args...); err != nil {
-			return nil, err
-		}
+	workflowName, err := validateWorkflowArgs(wf, args...)
+	if err != nil {
+		return nil, err
 	}
 
-	cv := contextvalue.Converter(ctx)
-	inputs, err := a.ArgsToInputs(cv, args...)
+	inputs, err := encodeInputs(ctx, "spawn workflow", args...)
 	if err != nil {
-		return nil, fmt.Errorf("converting spawn workflow input: %w", err)
+		return nil, err
 	}
 
 	wfState := workflowstate.WorkflowState(ctx)
@@ -76,11 +65,9 @@ func SpawnWorkflow(ctx Context, options SpawnOptions, wf Workflow, args ...any) 
 	// sub-workflow path.
 	scheduleEventID := wfState.GetNextScheduleEventID()
 
-	// Capture context (propagators) into metadata, same as sub-workflow.
-	propagators := propagators(ctx)
-	md := &Metadata{}
-	if err := injectFromWorkflow(ctx, md, propagators); err != nil {
-		return nil, fmt.Errorf("injecting workflow context: %w", err)
+	md, err := captureMetadata(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	cmd := command.NewSpawnWorkflowCommand(

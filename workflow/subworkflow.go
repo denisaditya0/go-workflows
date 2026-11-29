@@ -3,11 +3,9 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
 	a "github.com/denisaditya0/go-workflows/internal/args"
 	"github.com/denisaditya0/go-workflows/internal/command"
-	"github.com/denisaditya0/go-workflows/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/internal/contextvalue"
 	"github.com/denisaditya0/go-workflows/internal/sync"
 	"github.com/denisaditya0/go-workflows/internal/workflowstate"
@@ -56,40 +54,33 @@ func createSubWorkflowInstance[TResult any](ctx Context, options SubWorkflowOpti
 		}
 	}
 
-	// Check return type
-	var workflowName string
-	if name, ok := wf.(string); ok {
-		workflowName = name
-	} else {
-		workflowName = fn.Name(wf)
-
+	// Check return type for function workflows before validating arguments.
+	if _, ok := wf.(string); !ok {
 		if err := a.ReturnTypeMatch[TResult](wf); err != nil {
-			f.Set(*new(TResult), err)
-			return f
-		}
-
-		// Check arguments
-		if err := a.ParamsMatch(wf, args...); err != nil {
 			f.Set(*new(TResult), err)
 			return f
 		}
 	}
 
-	cv := contextvalue.Converter(ctx)
-	inputs, err := a.ArgsToInputs(cv, args...)
+	workflowName, err := validateWorkflowArgs(wf, args...)
 	if err != nil {
-		f.Set(*new(TResult), fmt.Errorf("converting subworkflow input: %w", err))
+		f.Set(*new(TResult), err)
+		return f
+	}
+
+	cv := contextvalue.Converter(ctx)
+	inputs, err := encodeInputs(ctx, "subworkflow", args...)
+	if err != nil {
+		f.Set(*new(TResult), err)
 		return f
 	}
 
 	wfState := workflowstate.WorkflowState(ctx)
 	scheduleEventID := wfState.GetNextScheduleEventID()
 
-	// Capture context
-	propagators := propagators(ctx)
-	metadata := &metadata.WorkflowMetadata{}
-	if err := injectFromWorkflow(ctx, metadata, propagators); err != nil {
-		f.Set(*new(TResult), fmt.Errorf("injecting workflow context: %w", err))
+	md, err := captureMetadata(ctx)
+	if err != nil {
+		f.Set(*new(TResult), err)
 		return f
 	}
 
@@ -100,7 +91,7 @@ func createSubWorkflowInstance[TResult any](ctx Context, options SubWorkflowOpti
 		options.InstanceID,
 		workflowName,
 		inputs,
-		metadata,
+		md,
 	)
 
 	wfState.AddCommand(cmd)
