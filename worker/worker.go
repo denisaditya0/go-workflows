@@ -17,6 +17,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/signals"
 	"github.com/denisaditya0/go-workflows/internal/systemworkflows"
 	internal "github.com/denisaditya0/go-workflows/internal/workerengine"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -45,8 +46,8 @@ func New(backend backend.Backend, options *Options) *Worker {
 		options = &DefaultOptions
 	}
 
-	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions)
-	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions)
+	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks)
+	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares)
 
 	workers := []worker{workflowWorker, activityWorker}
 
@@ -70,14 +71,14 @@ func New(backend backend.Backend, options *Options) *Worker {
 func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options)})
+	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil)})
 }
 
 // NewActivityWorker creates a worker that only processes activities.
 func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options)})
+	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil)})
 }
 
 func newWorker(backend backend.Backend, registry *registry.Registry, workers []worker) *Worker {
@@ -102,7 +103,7 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	}
 }
 
-func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions) worker {
+func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares) worker {
 	if options == nil {
 		options = &DefaultOptions.ActivityWorkerOptions
 	}
@@ -116,13 +117,14 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 		BackoffMultiplier:  options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:   options.MaxParallelActivityTasks,
 		HeartbeatInterval:  options.ActivityHeartbeatInterval,
+		Middlewares:        mws,
 		Queues:             options.ActivityQueues,
 	})
 
 	return activityWorker
 }
 
-func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions) worker {
+func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks) worker {
 	if options == nil {
 		options = &DefaultOptions.WorkflowWorkerOptions
 	}
@@ -137,8 +139,10 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			BackoffMultiplier:  options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:   options.MaxParallelWorkflowTasks,
 			HeartbeatInterval:  options.WorkflowHeartbeatInterval,
+			Middlewares:        mws,
 			Queues:             options.WorkflowQueues,
 		},
+		Hooks:                     hooks,
 		WorkflowExecutorCache:     options.WorkflowExecutorCache,
 		WorkflowExecutorCacheSize: options.WorkflowExecutorCacheSize,
 		WorkflowExecutorCacheTTL:  options.WorkflowExecutorCacheTTL,

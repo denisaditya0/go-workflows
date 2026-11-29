@@ -16,6 +16,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/internal/workflowengine"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
 	"github.com/denisaditya0/go-workflows/workflow/executor/cache"
@@ -23,6 +24,11 @@ import (
 
 type WorkflowWorkerOptions struct {
 	WorkerOptions
+
+	// Hooks observes events as they are appended to a workflow instance's history.
+	// Hooks are invoked after the task is committed, never during replay. See the
+	// middleware package documentation.
+	Hooks middleware.Hooks
 
 	WorkflowExecutorCache     executor.Cache
 	WorkflowExecutorCacheSize int
@@ -39,20 +45,24 @@ func NewWorkflowWorker(
 	}
 
 	tw := &WorkflowTaskWorker{
-		backend:  b,
-		registry: registry,
-		cache:    options.WorkflowExecutorCache,
-		logger:   b.Options().Logger,
+		backend:     b,
+		registry:    registry,
+		cache:       options.WorkflowExecutorCache,
+		logger:      b.Options().Logger,
+		middlewares: options.Middlewares,
+		hooks:       options.Hooks,
 	}
 
 	return NewWorker(b, tw, &options.WorkerOptions)
 }
 
 type WorkflowTaskWorker struct {
-	backend  backend.Backend
-	registry *registry.Registry
-	cache    executor.Cache
-	logger   *slog.Logger
+	backend     backend.Backend
+	registry    *registry.Registry
+	cache       executor.Cache
+	logger      *slog.Logger
+	middlewares middleware.Middlewares
+	hooks       middleware.Hooks
 }
 
 func (wtw *WorkflowTaskWorker) Start(ctx context.Context, queues []core.Queue) error {
@@ -101,6 +111,22 @@ func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.Ex
 		return fmt.Errorf("completing workflow task: %w", err)
 	}
 
+	// Hooks observe the events that were just appended to history. They run after
+	// the commit, so they never see replayed history. Only result.Executed are
+	// newly committed here: incoming pending events are transitioned into history
+	// as part of this same task, and client- or activity-originated events are
+	// observed once they are committed by this workflow task.
+	if len(wtw.hooks) > 0 {
+		for _, ev := range result.Executed {
+			wtw.hooks.WorkflowEvent(ctx, &middleware.Event{
+				Instance:     t.WorkflowInstance,
+				Queue:        t.Queue,
+				WorkflowName: result.WorkflowName,
+				History:      ev,
+			})
+		}
+	}
+
 	return nil
 }
 
@@ -126,20 +152,36 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 		metrickeys.EventName: eventName,
 	})
 
-	executor, err := wtw.getExecutor(ctx, t)
-	if err != nil {
-		return nil, fmt.Errorf("getting executor: %w", err)
-	}
+	params := &middleware.WorkflowTaskParams{Task: t}
 
-	result, err := executor.ExecuteTask(ctx, t)
-	if err != nil {
-		return nil, fmt.Errorf("executing task: %w", err)
-	}
+	err := wtw.middlewares.ExecuteWorkflowTask(ctx, params, func(ctx context.Context) error {
+		executor, err := wtw.getExecutor(ctx, t)
+		if err != nil {
+			return fmt.Errorf("getting executor: %w", err)
+		}
+
+		result, err := executor.ExecuteTask(ctx, t)
+		if err != nil {
+			return fmt.Errorf("executing task: %w", err)
+		}
+
+		params.Result = result
+
+		return nil
+	})
 
 	// Only record the time spent in the workflow code
 	timer.Stop()
 
-	return result, nil
+	if err != nil {
+		return nil, err
+	}
+
+	if params.Result == nil {
+		return nil, errors.New("workflow task middleware returned without a result")
+	}
+
+	return params.Result, nil
 }
 
 func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *backend.WorkflowTask) error {

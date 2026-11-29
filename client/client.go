@@ -22,6 +22,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/log"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/google/uuid"
 )
@@ -43,14 +44,35 @@ type WorkflowInstanceOptions struct {
 type Client struct {
 	backend backend.Backend
 	clock   clock.Clock
+
+	middlewares middleware.Middlewares
+}
+
+// Option configures a Client.
+type Option func(*Client)
+
+// WithMiddleware adds middleware to the client. Middleware wraps the control-plane
+// calls made through the client (create, cancel, signal), in the given order: the
+// first middleware is outermost. Task execution is wrapped by middleware configured
+// on the worker instead. See the middleware package documentation.
+func WithMiddleware(mws ...middleware.Middleware) Option {
+	return func(c *Client) {
+		c.middlewares = append(c.middlewares, mws...)
+	}
 }
 
 // New creates a new client for the given backend.
-func New(backend backend.Backend) *Client {
-	return &Client{
+func New(backend backend.Backend, options ...Option) *Client {
+	c := &Client{
 		backend: backend,
 		clock:   clock.New(),
 	}
+
+	for _, opt := range options {
+		opt(c)
+	}
+
+	return c
 }
 
 // CreateWorkflowInstance creates a new workflow instance of the given workflow.
@@ -117,8 +139,22 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 			Inputs:   inputs,
 		})
 
-	if err := c.backend.CreateWorkflowInstance(ctx, wfi, startedEvent); err != nil {
-		return nil, fmt.Errorf("creating workflow instance: %w", err)
+	createParams := &middleware.CreateWorkflowInstanceParams{
+		Instance: wfi,
+		Queue:    options.Queue,
+		Name:     workflowName,
+		Inputs:   inputs,
+		Metadata: metadata,
+	}
+
+	if err := c.middlewares.CreateWorkflowInstance(ctx, createParams, func(ctx context.Context) error {
+		if err := c.backend.CreateWorkflowInstance(ctx, wfi, startedEvent); err != nil {
+			return fmt.Errorf("creating workflow instance: %w", err)
+		}
+
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	c.backend.Options().Logger.Debug(
@@ -136,7 +172,10 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 // CancelWorkflowInstance cancels a running workflow instance.
 func (c *Client) CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance) error {
 	cancellationEvent := history.NewWorkflowCancellationEvent(time.Now())
-	return c.backend.CancelWorkflowInstance(ctx, instance, cancellationEvent)
+
+	return c.middlewares.CancelWorkflowInstance(ctx, instance, func(ctx context.Context) error {
+		return c.backend.CancelWorkflowInstance(ctx, instance, cancellationEvent)
+	})
 }
 
 // SignalWorkflow signals a running workflow instance.
@@ -155,7 +194,15 @@ func (c *Client) SignalWorkflow(ctx context.Context, instanceID string, name str
 		},
 	)
 
-	err = c.backend.SignalWorkflow(ctx, instanceID, signalEvent)
+	signalParams := &middleware.SignalWorkflowParams{
+		InstanceID: instanceID,
+		Name:       name,
+		Arg:        input,
+	}
+
+	err = c.middlewares.SignalWorkflow(ctx, signalParams, func(ctx context.Context) error {
+		return c.backend.SignalWorkflow(ctx, instanceID, signalEvent)
+	})
 	if err != nil {
 		return err
 	}

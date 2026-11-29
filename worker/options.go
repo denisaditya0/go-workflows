@@ -3,6 +3,7 @@ package worker
 import (
 	"time"
 
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
@@ -52,6 +53,16 @@ type WorkflowWorkerOptions struct {
 type Options struct {
 	WorkflowWorkerOptions
 	ActivityWorkerOptions
+
+	// Middlewares wraps task execution on both the workflow and activity workers.
+	// The first middleware is outermost. Middleware must not affect deterministic
+	// workflow execution; see the middleware package documentation.
+	Middlewares middleware.Middlewares
+
+	// Hooks observes events as they are appended to a workflow instance's history.
+	// Hooks are invoked by the workflow worker after a task is committed, never
+	// during replay.
+	Hooks middleware.Hooks
 
 	// Scheduler, when set, runs a scheduler polling loop alongside the worker. The
 	// loop creates workflow instances for due schedules persisted in the backend.

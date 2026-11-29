@@ -116,7 +116,8 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 		}
 
 		return &executorapi.ExecutionResult{
-			State: core.WorkflowInstanceStateFinished,
+			State:        core.WorkflowInstanceStateFinished,
+			WorkflowName: e.workflowName,
 		}, nil
 	}
 
@@ -192,6 +193,7 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 
 	return &executorapi.ExecutionResult{
 		State:          state,
+		WorkflowName:   e.workflowName,
 		Executed:       executedEvents,
 		ActivityEvents: activityEvents,
 		TimerEvents:    timerEvents,

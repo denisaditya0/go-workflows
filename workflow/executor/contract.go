@@ -19,6 +19,10 @@ type ExecutionResult struct {
 	// New state of the workflow instance
 	State core.WorkflowInstanceState
 
+	// WorkflowName is the registered name of the workflow being executed. It is
+	// informational metadata and is not part of the deterministic result.
+	WorkflowName string
+
 	// Events executed during the task execution
 	Executed []*history.Event
 

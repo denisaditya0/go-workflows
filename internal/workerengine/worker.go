@@ -11,6 +11,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/middleware"
 )
 
 type TaskWorker[Task, Result any] interface {
@@ -54,6 +55,10 @@ type WorkerOptions struct {
 	// BackoffMultiplier controls how fast the interval grows on empty polls.
 	// Defaults to 2.0 if MaxPollingInterval is set.
 	BackoffMultiplier float64
+
+	// Middlewares wraps task execution. The first middleware is outermost. See the
+	// middleware package documentation for the determinism constraints.
+	Middlewares middleware.Middlewares
 
 	Queues []core.Queue
 }

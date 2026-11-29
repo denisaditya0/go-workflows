@@ -2,6 +2,7 @@ package workerengine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
 )
 
@@ -32,6 +34,7 @@ func NewActivityWorker(
 		activityTaskExecutor: ae,
 		clock:                clock,
 		logger:               b.Options().Logger,
+		middlewares:          options.Middlewares,
 	}
 
 	return NewWorker(b, tw, &options)
@@ -42,6 +45,7 @@ type ActivityTaskWorker struct {
 	activityTaskExecutor *activityengine.Executor
 	clock                clock.Clock
 	logger               *slog.Logger
+	middlewares          middleware.Middlewares
 }
 
 func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Event, task *backend.ActivityTask) error {
@@ -72,8 +76,23 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	timer := im.NewTimer(ametrics, metrickeys.ActivityTaskProcessed, metrics.Tags{})
 	defer timer.Stop()
 
-	result, err := atw.activityTaskExecutor.ExecuteActivity(ctx, task)
-	event := atw.resultToEvent(task.Event.ScheduleEventID, result, err)
+	params := &middleware.ActivityTaskParams{Task: task}
+
+	var event *history.Event
+	err := atw.middlewares.ExecuteActivity(ctx, params, func(ctx context.Context) error {
+		result, execErr := atw.activityTaskExecutor.ExecuteActivity(ctx, task)
+		params.Result = result
+		event = atw.resultToEvent(task.Event.ScheduleEventID, result, execErr)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if event == nil {
+		return nil, errors.New("activity middleware returned without a result")
+	}
 
 	return event, nil
 }
