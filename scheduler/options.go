@@ -3,10 +3,13 @@ package scheduler
 import (
 	"errors"
 	"time"
+
+	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // MaxScheduleIDLength matches the schedules.id column width.
-const MaxScheduleIDLength = 200
+const MaxScheduleIDLength = core.MaxScheduleIDLength
 
 // ErrSchedulesNotSupported is returned when the backend does not implement
 // backend.ScheduleStore.
@@ -26,6 +29,11 @@ type Options struct {
 	// BatchSize is the maximum number of due schedules claimed per poll.
 	// Defaults to 50.
 	BatchSize int
+
+	// ClientOptions are applied to the scheduler's internal client. Use
+	// client.WithMiddleware to make scheduled instance creation visible to the
+	// same instrumentation used for other launches.
+	ClientOptions []client.Option
 }
 
 // DefaultOptions are the default scheduler runtime options.

@@ -1305,3 +1305,65 @@ func TestWorker_Configuration(t *testing.T) {
 		mockTaskWorker.AssertExpectations(t)
 	})
 }
+
+// blockingTaskWorker returns one task, then blocks in Get until cancellation, and
+// blocks in Execute until the task context is canceled.
+type blockingTaskWorker struct {
+	started   chan struct{}
+	startOnce sync.Once
+	served    atomic.Bool
+}
+
+func (b *blockingTaskWorker) Start(context.Context, []core.Queue) error { return nil }
+
+func (b *blockingTaskWorker) Get(ctx context.Context, _ []core.Queue) (*testTask, error) {
+	if b.served.CompareAndSwap(false, true) {
+		return &testTask{ID: 1, Data: "block"}, nil
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (b *blockingTaskWorker) Extend(context.Context, *testTask) error { return nil }
+
+func (b *blockingTaskWorker) Execute(ctx context.Context, _ *testTask) (*testResult, error) {
+	b.startOnce.Do(func() { close(b.started) })
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (b *blockingTaskWorker) Complete(context.Context, *testResult, *testTask) error { return nil }
+
+func TestWorker_DrainTimeoutCancelsInFlightTasks(t *testing.T) {
+	mockBackend := createMockBackend()
+	tw := &blockingTaskWorker{started: make(chan struct{})}
+
+	w := NewWorker(mockBackend, tw, &WorkerOptions{
+		Pollers:          1,
+		MaxParallelTasks: 1,
+		PollingInterval:  10 * time.Millisecond,
+		DrainTimeout:     100 * time.Millisecond,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	require.NoError(t, w.Start(ctx))
+
+	select {
+	case <-tw.started:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("task did not start")
+	}
+
+	cancel()
+
+	done := make(chan error, 1)
+	go func() { done <- w.WaitForCompletion() }()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("WaitForCompletion did not respect DrainTimeout")
+	}
+}

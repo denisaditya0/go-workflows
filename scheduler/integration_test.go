@@ -5,14 +5,29 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/postgres"
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
+
+// recordingMiddleware counts client create calls so the test can verify the
+// scheduler's internal client is wrapped with the configured middleware.
+type recordingMiddleware struct {
+	middleware.MiddlewareBase
+	creates atomic.Int32
+}
+
+func (m *recordingMiddleware) CreateWorkflowInstance(ctx context.Context, _ *middleware.CreateWorkflowInstanceParams, next func(context.Context) error) error {
+	m.creates.Add(1)
+	return next(ctx)
+}
 
 // TestSchedulerPostgres runs the scheduler against a real PostgreSQL database and
 // verifies that a due schedule creates a workflow instance. It is skipped in
@@ -55,7 +70,13 @@ func TestSchedulerPostgres(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	s, err := New(b, &Options{PollInterval: 50 * time.Millisecond, LeaseDuration: 5 * time.Second, BatchSize: 10})
+	mw := &recordingMiddleware{}
+	s, err := New(b, &Options{
+		PollInterval:  50 * time.Millisecond,
+		LeaseDuration: 5 * time.Second,
+		BatchSize:     10,
+		ClientOptions: []client.Option{client.WithMiddleware(mw)},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +127,10 @@ func TestSchedulerPostgres(t *testing.T) {
 	}
 	if state != core.WorkflowInstanceStateActive {
 		t.Fatalf("instance state = %v, want active", state)
+	}
+
+	if got := mw.creates.Load(); got != 1 {
+		t.Fatalf("middleware observed %d creates, want 1", got)
 	}
 
 	s.Stop()

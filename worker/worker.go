@@ -9,6 +9,7 @@ package worker
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
@@ -46,15 +47,25 @@ func New(backend backend.Backend, options *Options) *Worker {
 		options = &DefaultOptions
 	}
 
-	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks)
-	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares)
+	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout)
+	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout)
 
 	workers := []worker{workflowWorker, activityWorker}
 
 	var sched *scheduler.Scheduler
 	if options.Scheduler != nil {
+		schedOpts := *options.Scheduler
+		if len(options.Middlewares) > 0 {
+			// Let the embedded scheduler's internal client observe scheduled
+			// instance creation through the same middleware as the worker.
+			schedOpts.ClientOptions = append(
+				append([]client.Option(nil), schedOpts.ClientOptions...),
+				client.WithMiddleware(options.Middlewares...),
+			)
+		}
+
 		var err error
-		sched, err = scheduler.New(backend, options.Scheduler)
+		sched, err = scheduler.New(backend, &schedOpts)
 		if err != nil {
 			panic(fmt.Errorf("starting built-in scheduler: %w", err))
 		}
@@ -71,14 +82,14 @@ func New(backend backend.Backend, options *Options) *Worker {
 func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil)})
+	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0)})
 }
 
 // NewActivityWorker creates a worker that only processes activities.
 func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil)})
+	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil, 0)})
 }
 
 func newWorker(backend backend.Backend, registry *registry.Registry, workers []worker) *Worker {
@@ -103,7 +114,7 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	}
 }
 
-func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares) worker {
+func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout time.Duration) worker {
 	if options == nil {
 		options = &DefaultOptions.ActivityWorkerOptions
 	}
@@ -117,6 +128,8 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 		BackoffMultiplier:  options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:   options.MaxParallelActivityTasks,
 		HeartbeatInterval:  options.ActivityHeartbeatInterval,
+		PollTimeout:        options.ActivityPollTimeout,
+		DrainTimeout:       drainTimeout,
 		Middlewares:        mws,
 		Queues:             options.ActivityQueues,
 	})
@@ -124,7 +137,7 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 	return activityWorker
 }
 
-func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks) worker {
+func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout time.Duration) worker {
 	if options == nil {
 		options = &DefaultOptions.WorkflowWorkerOptions
 	}
@@ -139,6 +152,8 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			BackoffMultiplier:  options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:   options.MaxParallelWorkflowTasks,
 			HeartbeatInterval:  options.WorkflowHeartbeatInterval,
+			PollTimeout:        options.WorkflowPollTimeout,
+			DrainTimeout:       drainTimeout,
 			Middlewares:        mws,
 			Queues:             options.WorkflowQueues,
 		},

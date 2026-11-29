@@ -55,7 +55,7 @@ func New(b backend.Backend, options *Options) (*Scheduler, error) {
 	return &Scheduler{
 		backend: b,
 		store:   store,
-		client:  client.New(b),
+		client:  client.New(b, opts.ClientOptions...),
 		options: opts,
 		logger:  b.Options().Logger,
 		clock:   clock.New(),

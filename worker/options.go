@@ -26,6 +26,9 @@ type WorkflowWorkerOptions struct {
 	// Defaults to 200ms.
 	WorkflowPollingInterval time.Duration
 
+	// WorkflowPollTimeout bounds a single workflow-task poll attempt. Defaults to 30s.
+	WorkflowPollTimeout time.Duration
+
 	// MaxWorkflowPollingInterval is the upper bound for adaptive polling backoff on workflow tasks.
 	// When set (> 0), the polling interval increases on consecutive empty polls and resets to
 	// WorkflowPollingInterval when a task is found. Must be >= WorkflowPollingInterval (clamped
@@ -69,6 +72,12 @@ type Options struct {
 	// Backends that do not implement backend.ScheduleStore cannot run a scheduler.
 	Scheduler *scheduler.Options
 
+	// DrainTimeout bounds how long WaitForCompletion waits for in-flight tasks to
+	// finish before canceling them during shutdown. It applies to each worker, so a
+	// worker with both workflow and activity task workers may take up to twice this
+	// long to drain. 0 (the default) waits indefinitely.
+	DrainTimeout time.Duration
+
 	// SingleWorkerMode enables optimizations for scenarios where only a single worker
 	// is processing tasks. This should only be enabled when you have exactly one worker
 	// instance running.
@@ -92,6 +101,9 @@ type ActivityWorkerOptions struct {
 	// Defaults to 200ms.
 	ActivityPollingInterval time.Duration
 
+	// ActivityPollTimeout bounds a single activity-task poll attempt. Defaults to 30s.
+	ActivityPollTimeout time.Duration
+
 	// MaxActivityPollingInterval is the upper bound for adaptive polling backoff on activity tasks.
 	// When set (> 0), the polling interval increases on consecutive empty polls and resets to
 	// ActivityPollingInterval when a task is found. Must be >= ActivityPollingInterval (clamped
@@ -110,6 +122,7 @@ var DefaultOptions = Options{
 	WorkflowWorkerOptions: WorkflowWorkerOptions{
 		WorkflowPollers:           2,
 		WorkflowPollingInterval:   200 * time.Millisecond,
+		WorkflowPollTimeout:       30 * time.Second,
 		MaxParallelWorkflowTasks:  0,
 		WorkflowHeartbeatInterval: 25 * time.Second,
 
@@ -121,6 +134,7 @@ var DefaultOptions = Options{
 	ActivityWorkerOptions: ActivityWorkerOptions{
 		ActivityPollers:           2,
 		ActivityPollingInterval:   200 * time.Millisecond,
+		ActivityPollTimeout:       30 * time.Second,
 		MaxParallelActivityTasks:  0,
 		ActivityHeartbeatInterval: 25 * time.Second,
 	},

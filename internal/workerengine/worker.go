@@ -34,6 +34,11 @@ type Worker[Task, TaskResult any] struct {
 	pollersWg sync.WaitGroup
 
 	dispatcherDone chan struct{}
+
+	// drainCtx is the parent of in-flight task contexts. It is canceled when
+	// shutdown exceeds DrainTimeout so stuck tasks can observe cancellation.
+	drainCtx    context.Context
+	drainCancel context.CancelFunc
 }
 
 type WorkerOptions struct {
@@ -59,6 +64,13 @@ type WorkerOptions struct {
 	// Middlewares wraps task execution. The first middleware is outermost. See the
 	// middleware package documentation for the determinism constraints.
 	Middlewares middleware.Middlewares
+
+	// PollTimeout bounds a single poll attempt. Defaults to 30s.
+	PollTimeout time.Duration
+
+	// DrainTimeout bounds how long WaitForCompletion waits for in-flight tasks
+	// before canceling them. 0 waits indefinitely.
+	DrainTimeout time.Duration
 
 	Queues []core.Queue
 }
@@ -95,6 +107,8 @@ func (w *Worker[Task, TaskResult]) Start(ctx context.Context) error {
 		return fmt.Errorf("starting task worker: %w", err)
 	}
 
+	w.drainCtx, w.drainCancel = context.WithCancel(context.Background())
+
 	w.pollersWg.Add(w.options.Pollers)
 
 	for i := 0; i < w.options.Pollers; i++ {
@@ -115,7 +129,25 @@ func (w *Worker[Task, TaskResult]) WaitForCompletion() error {
 
 	// Wait for tasks to finish
 	close(w.taskQueue.tasks)
-	<-w.dispatcherDone
+
+	if w.options.DrainTimeout > 0 && w.drainCancel != nil {
+		timer := time.NewTimer(w.options.DrainTimeout)
+		select {
+		case <-w.dispatcherDone:
+			timer.Stop()
+		case <-timer.C:
+			w.logger.Warn("shutdown drain timeout exceeded; canceling in-flight tasks",
+				"drain_timeout", w.options.DrainTimeout)
+			w.drainCancel()
+			<-w.dispatcherDone
+		}
+	} else {
+		<-w.dispatcherDone
+	}
+
+	if w.drainCancel != nil {
+		w.drainCancel()
+	}
 
 	return nil
 }
@@ -152,7 +184,7 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			}
 		}
 
-		task, err := w.poll(ctx, 30*time.Second)
+		task, err := w.poll(ctx, w.options.PollTimeout)
 		if err != nil {
 			if !errors.Is(err, context.Canceled) {
 				w.logger.ErrorContext(ctx, "error polling task", "error", err)
@@ -214,8 +246,12 @@ func (w *Worker[Task, TaskResult]) dispatcher() {
 			defer w.taskQueue.release()
 			defer wg.Done()
 
-			// Create new context to allow tasks to complete when root context is canceled
-			taskCtx := context.Background()
+			// Tasks run on a context rooted at drainCtx rather than the caller's
+			// context, so in-flight work can finish after the root context is
+			// canceled, while still being cancellable on a drain timeout.
+			taskCtx, cancelTask := context.WithCancel(w.drainCtx)
+			defer cancelTask()
+
 			if err := w.handle(taskCtx, t); err != nil {
 				w.logger.ErrorContext(taskCtx, "error handling task", "error", err)
 			}

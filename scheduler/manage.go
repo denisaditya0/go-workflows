@@ -77,8 +77,8 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 	if err != nil {
 		return nil, err
 	}
-	if len(workflowName) > 128 {
-		return nil, fmt.Errorf("workflow name too long: %d > 128", len(workflowName))
+	if err := core.ValidateWorkflowName(workflowName); err != nil {
+		return nil, err
 	}
 
 	if spec.StartAt != nil && spec.EndAt != nil && spec.EndAt.Before(*spec.StartAt) {

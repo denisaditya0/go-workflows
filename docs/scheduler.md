@@ -110,6 +110,24 @@ sched.WaitForCompletion()
   fire at or before it.
 - `Trigger` makes a schedule due immediately without changing its definition.
 
+## Instrumentation
+
+The scheduler creates instances through an internal `client.Client`. Pass
+`ClientOptions` to attach the same instrumentation used elsewhere:
+
+```go
+sched, err := scheduler.New(b, &scheduler.Options{
+    PollInterval: time.Second,
+    ClientOptions: []client.Option{
+        client.WithMiddleware(myMetricsMiddleware),
+    },
+})
+```
+
+When the scheduler is embedded with `worker.WithScheduler(...)`, the worker's
+`Options.Middlewares` are applied to the scheduler's client automatically, so a
+scheduled fire looks like any other workflow creation to your middleware.
+
 ## Storage
 
 `schedules` is created by migration `000006_schedules`. The worker task and

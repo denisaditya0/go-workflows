@@ -184,6 +184,25 @@ defaultWorker.WaitForCompletion()
 
 All workers have the same simple interface. You can register workflows and activities, start the worker, and when shutting down wait for all pending tasks to be finished.
 
+### Polling and shutdown tuning
+
+Each worker polls its queue(s). `WorkflowPollingInterval` / `ActivityPollingInterval`
+(default 200ms) set the base cadence, and `MaxWorkflowPollingInterval` /
+`MaxActivityPollingInterval` enable adaptive backoff on empty polls — useful when
+running many idle workers.
+
+`WaitForCompletion` waits for in-flight tasks to finish. Set `Options.DrainTimeout`
+to bound that wait: tasks still running when it elapses are canceled so shutdown
+cannot hang on a stuck task. The zero value waits indefinitely.
+
+```go
+w := worker.New(b, &worker.Options{
+	MaxWorkflowPollingInterval: 2 * time.Second,
+	MaxActivityPollingInterval: 2 * time.Second,
+	DrainTimeout:               30 * time.Second,
+})
+```
+
 ## Queues
 
 Workers can pull workflow and activity tasks from different queues. By default workers listen to two queues:

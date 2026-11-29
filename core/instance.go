@@ -9,8 +9,35 @@ import (
 // matches the instance_id column width in the Postgres schema (varchar(256)).
 const MaxInstanceIDLength = 256
 
+// Storage-backed identifier limits. These mirror the Postgres column widths and
+// are the single source of truth for validation, so Go and the schema cannot
+// drift.
+const (
+	// MaxWorkflowNameLength matches the instances.workflow_name column width.
+	MaxWorkflowNameLength = 128
+	// MaxExecutionIDLength matches the execution_id column width.
+	MaxExecutionIDLength = 128
+	// MaxScheduleIDLength matches the schedules.id column width.
+	MaxScheduleIDLength = 200
+)
+
 // ErrInstanceIDTooLong is returned when a provided InstanceID exceeds MaxInstanceIDLength.
 var ErrInstanceIDTooLong = errors.New("instance ID too long")
+
+// ErrWorkflowNameTooLong is returned when a workflow name exceeds MaxWorkflowNameLength.
+var ErrWorkflowNameTooLong = errors.New("workflow name too long")
+
+// ValidateWorkflowName checks that a workflow name is non-empty and within the
+// storage length bound.
+func ValidateWorkflowName(name string) error {
+	if name == "" {
+		return errors.New("workflow name must not be empty")
+	}
+	if len(name) > MaxWorkflowNameLength {
+		return fmt.Errorf("%w: %d > %d", ErrWorkflowNameTooLong, len(name), MaxWorkflowNameLength)
+	}
+	return nil
+}
 
 // ValidateInstanceID checks that an InstanceID is non-empty and within the storage
 // length bound. It returns a clear error instead of letting an oversize value fail
