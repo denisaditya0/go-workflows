@@ -8,6 +8,10 @@ Shows to register activities, both as plain functions and on `struct`s to share 
 
 Shows how to cancel a workflow and now to react to cancellation in workflow implementations.
 
+## Chain
+
+Starts a target workflow when a source workflow finishes, without the source referencing it. Implemented with an in-process middleware hook; see `docs/chains.md`.
+
 ## Complex Parameters
 
 Demonstrates how to pass complex parameters to workflows and activities.

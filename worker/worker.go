@@ -9,6 +9,7 @@ package worker
 import (
 	"context"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -30,6 +31,8 @@ type Worker struct {
 	registry *registry.Registry
 
 	workers []worker
+
+	hooks middleware.Hooks
 
 	scheduler *scheduler.Scheduler
 }
@@ -74,6 +77,7 @@ func New(backend backend.Backend, options *Options) *Worker {
 
 	// Register internal activities
 	w := newWorker(backend, registry, workers)
+	w.hooks = options.Hooks
 	w.scheduler = sched
 	return w
 }
@@ -181,10 +185,22 @@ func (w *Worker) Start(ctx context.Context) error {
 }
 
 // WaitForCompletion waits for all active tasks to complete.
+//
+// If a configured hook implements io.Closer, WaitForCompletion calls Close after
+// the workers have drained. Chain hooks use this to finish handing off to their
+// targets and to stop their background workers.
 func (w *Worker) WaitForCompletion() error {
 	for _, worker := range w.workers {
 		if err := worker.WaitForCompletion(); err != nil {
 			return fmt.Errorf("waiting for worker completion: %w", err)
+		}
+	}
+
+	for _, hook := range w.hooks {
+		if closer, ok := hook.(io.Closer); ok {
+			if err := closer.Close(); err != nil {
+				return fmt.Errorf("closing hook: %w", err)
+			}
 		}
 	}
 

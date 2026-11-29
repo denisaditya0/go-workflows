@@ -1,0 +1,285 @@
+package chain
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/middleware"
+	"github.com/denisaditya0/go-workflows/workflow"
+)
+
+const (
+	defaultWorkers   = 4
+	defaultQueueSize = 1024
+	defaultRetryBase = 2 * time.Second
+	defaultRetryMax  = 5 * time.Minute
+)
+
+// instanceCreator is the slice of client.Client the hook needs. It is an
+// interface so tests can supply a fake.
+type instanceCreator interface {
+	CreateWorkflowInstanceWithInputs(
+		ctx context.Context, options client.WorkflowInstanceOptions, workflowName string, inputs []payload.Payload,
+	) (*workflow.Instance, error)
+}
+
+// Option configures a Hook.
+type Option func(*Hook)
+
+// WithClientOptions applies options to the hook's internal client. Use
+// client.WithMiddleware to make chained instance creation visible to the same
+// instrumentation used for other launches.
+func WithClientOptions(options ...client.Option) Option {
+	return func(h *Hook) {
+		h.clientOptions = append(h.clientOptions, options...)
+	}
+}
+
+// WithLogger overrides the logger, which defaults to the backend's logger.
+func WithLogger(logger *slog.Logger) Option {
+	return func(h *Hook) {
+		if logger != nil {
+			h.logger = logger
+		}
+	}
+}
+
+// WithRetry configures the exponential backoff used when starting a target
+// fails. The default is 2s doubling, capped at 5m.
+func WithRetry(base, maxBackoff time.Duration) Option {
+	return func(h *Hook) {
+		if base > 0 {
+			h.retryBase = base
+		}
+		if maxBackoff > 0 {
+			h.retryMax = maxBackoff
+		}
+	}
+}
+
+// WithWorkers sets how many hand-offs are started concurrently. Defaults to 4.
+func WithWorkers(n int) Option {
+	return func(h *Hook) {
+		if n > 0 {
+			h.workers = n
+		}
+	}
+}
+
+// WithQueueSize bounds the number of hand-offs waiting to be processed. When the
+// queue is full, new hand-offs are dropped and a warning is logged. Defaults to
+// 1024.
+func WithQueueSize(n int) Option {
+	return func(h *Hook) {
+		if n > 0 {
+			h.queueSize = n
+		}
+	}
+}
+
+type job struct {
+	rule     *rule
+	sourceID string
+}
+
+// Hook starts a chain's target when a matching source event is observed.
+//
+// It implements middleware.Hook and also io.Closer. Close stops accepting new
+// hand-offs, aborts retries in flight, and waits for workers to exit. The worker
+// calls Close for hooks that implement io.Closer when WaitForCompletion runs.
+type Hook struct {
+	rules         *Rules
+	create        instanceCreator
+	clientOptions []client.Option
+	logger        *slog.Logger
+
+	retryBase time.Duration
+	retryMax  time.Duration
+	workers   int
+	queueSize int
+
+	jobs chan job
+	done chan struct{}
+
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	wg        sync.WaitGroup
+	closeOnce sync.Once
+	closed    atomic.Bool
+}
+
+var _ middleware.Hook = (*Hook)(nil)
+
+// NewHook creates a hook backed by backend and starts its workers. Call Close
+// when the hook is no longer needed; if the hook is attached to a worker, the
+// worker does that during WaitForCompletion.
+func NewHook(b backend.Backend, rules *Rules, opts ...Option) *Hook {
+	h := newHook(rules)
+
+	h.logger = b.Options().Logger
+	if h.logger == nil {
+		h.logger = slog.Default()
+	}
+
+	for _, opt := range opts {
+		opt(h)
+	}
+
+	if h.create == nil {
+		h.create = client.New(b, h.clientOptions...)
+	}
+
+	h.start()
+	return h
+}
+
+// newHook initializes a hook without starting it. Call start afterwards.
+func newHook(rules *Rules) *Hook {
+	h := &Hook{
+		rules:     rules,
+		logger:    slog.Default(),
+		retryBase: defaultRetryBase,
+		retryMax:  defaultRetryMax,
+		workers:   defaultWorkers,
+		queueSize: defaultQueueSize,
+		done:      make(chan struct{}),
+	}
+	h.ctx, h.cancel = context.WithCancel(context.Background())
+	h.jobs = make(chan job, h.queueSize)
+	return h
+}
+
+func (h *Hook) start() {
+	for i := 0; i < h.workers; i++ {
+		h.wg.Add(1)
+		go h.worker()
+	}
+}
+
+// WorkflowEvent implements middleware.Hook. It returns quickly: matching rules
+// are queued and processed asynchronously.
+func (h *Hook) WorkflowEvent(_ context.Context, ev *middleware.Event) {
+	if h.closed.Load() || ev == nil || ev.History == nil || ev.Instance == nil {
+		return
+	}
+
+	trigger, ok := triggerFor(ev.History)
+	if !ok {
+		return
+	}
+
+	matched := h.rules.match(ev.WorkflowName, trigger)
+	if len(matched) == 0 {
+		return
+	}
+
+	for _, rl := range matched {
+		select {
+		case h.jobs <- job{rule: rl, sourceID: ev.Instance.InstanceID}:
+		case <-h.done:
+			return
+		default:
+			h.logger.Warn("chain: hand-off queue is full; dropping trigger",
+				"chain", rl.id, "source", ev.WorkflowName, "source_instance", ev.Instance.InstanceID)
+		}
+	}
+}
+
+// Close stops accepting hand-offs, aborts retries, and waits for workers.
+func (h *Hook) Close() error {
+	h.closeOnce.Do(func() {
+		h.closed.Store(true)
+		close(h.done)
+		h.cancel()
+	})
+	h.wg.Wait()
+	return nil
+}
+
+func (h *Hook) worker() {
+	defer h.wg.Done()
+	for {
+		select {
+		case <-h.done:
+			return
+		case j := <-h.jobs:
+			h.run(j)
+		}
+	}
+}
+
+func (h *Hook) run(j job) {
+	rl := j.rule
+	instanceID := InstanceID(rl.id, j.sourceID)
+
+	backoff := h.retryBase
+	var lastErr error
+
+	for attempt := 1; attempt <= rl.maxAttempts; attempt++ {
+		_, err := h.create.CreateWorkflowInstanceWithInputs(h.ctx, client.WorkflowInstanceOptions{
+			Queue:      rl.queue,
+			InstanceID: instanceID,
+		}, rl.target, rl.inputs)
+		if err == nil || errors.Is(err, backend.ErrInstanceAlreadyExists) {
+			return
+		}
+		lastErr = err
+
+		if attempt == rl.maxAttempts {
+			break
+		}
+
+		h.logger.Warn("chain: could not start target; retrying",
+			"chain", rl.id, "target", rl.target,
+			"source_instance", j.sourceID, "attempt", attempt, "error", err)
+
+		timer := time.NewTimer(backoff)
+		select {
+		case <-h.ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		backoff *= 2
+		if backoff > h.retryMax {
+			backoff = h.retryMax
+		}
+	}
+
+	h.logger.Error("chain: giving up on starting target",
+		"chain", rl.id, "target", rl.target,
+		"source_instance", j.sourceID, "attempts", rl.maxAttempts, "error", lastErr)
+}
+
+func triggerFor(ev *history.Event) (Trigger, bool) {
+	if ev == nil {
+		return 0, false
+	}
+
+	switch ev.Type {
+	case history.EventType_WorkflowExecutionFinished:
+		attrs, ok := ev.Attributes.(*history.ExecutionCompletedAttributes)
+		if !ok {
+			return 0, false
+		}
+		if attrs.Error != nil {
+			return TriggerFailed, true
+		}
+		return TriggerCompleted, true
+
+	case history.EventType_WorkflowExecutionCanceled:
+		return TriggerCanceled, true
+	}
+
+	return 0, false
+}

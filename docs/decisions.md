@@ -442,3 +442,36 @@ the rename. Do it as the *last* step before the release tag.
 
 **Tradeoff being accepted:** renaming breaks the drop-in property (consumers importing the
 old path must update), which is fine for an independently published, tagged module.
+
+## Workflow chaining: in-process hook, not a durable dispatcher
+
+**Decision:** chaining is a `middleware.Hook` that reacts to a workflow's terminal event
+and starts the target. It is in-process and best-effort. There is no chain table, no
+cursor, no lease, and no polling loop.
+
+**Why:** the durable dispatcher added in `v1.11.0` (migration `000007`,
+`backend.ChainStore`, a per-chain cursor and claimed runs) buys at-least-once hand-off
+across a crash, at the cost of a schema, a second background runtime, and multiple moving
+parts. In practice that window — between the source committing and the hook creating the
+target — is tiny, and the hook already runs after the commit in the completing worker.
+For callers that genuinely need guaranteed, owned succession, a **subworkflow** is the
+right tool and is already fully durable. Two chaining designs would also be one too many.
+
+**Semantics we keep:**
+- Exactly-once per appended terminal event from the completing worker's perspective; the
+  hook is never called during replay, so determinism is unaffected.
+- Deterministic target IDs (`chainID` + hash of the source instance ID) keep retries
+  idempotent via `backend.ErrInstanceAlreadyExists`.
+- Exponential retry (2s doubling, cap 5m) for transient create errors.
+
+**Semantics we gain:** a `TriggerCanceled` trigger. The history event carries the canceled
+outcome directly, so cancellation no longer has to be inferred from the `instances` row
+(which the DB-polling design could not distinguish from completion).
+
+**Semantics we give up:** at-most-once across a hard crash in the commit-to-create window.
+This is documented in `docs/chains.md`, and the recommendation is always "use a subworkflow
+when ownership or durability matters."
+
+**Migration:** `v1.12.0` removes `backend/chains.go`, `backend/postgres/chains.go`, and the
+`000007_workflow_chains` migration. Development/test databases are recreated on start; an
+existing database that already applied `000007` must be dropped or manually rolled back.

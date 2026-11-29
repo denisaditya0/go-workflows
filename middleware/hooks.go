@@ -18,6 +18,10 @@ import (
 //
 // A hook must be fast and must not panic. Slow hooks delay the worker that
 // invoked them; run expensive work asynchronously.
+//
+// A hook may also implement io.Closer. When it does, the worker calls Close once
+// during WaitForCompletion, after its task workers have drained, so the hook can
+// finish background work and release resources.
 type Hook interface {
 	// WorkflowEvent is called for each event newly appended to a workflow
 	// instance's history.
