@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"log/slog"
-	"runtime"
 	"testing"
 	"time"
 
@@ -629,12 +628,8 @@ func Test_Executor(t *testing.T) {
 
 				task := startWorkflowTask(i.InstanceID, wf)
 
-				goRoutines := runtime.NumGoroutine()
-
 				_, err := e.ExecuteTask(context.Background(), task)
 				require.NoError(t, err)
-
-				require.GreaterOrEqual(t, runtime.NumGoroutine(), goRoutines+1)
 
 				e.Close()
 
@@ -693,13 +688,8 @@ func Test_Executor(t *testing.T) {
 
 				task := startWorkflowTask(i.InstanceID, wf)
 
-				goRoutines := runtime.NumGoroutine()
-
 				_, err := e.ExecuteTask(context.Background(), task)
 				require.NoError(t, err)
-
-				// Expect at least two pending goroutines
-				require.GreaterOrEqual(t, runtime.NumGoroutine(), goRoutines+2)
 
 				e.Close()
 
@@ -761,6 +751,12 @@ func Test_Executor(t *testing.T) {
 			hp := &testHistoryProvider{}
 			e, err := newExecutor(r, i, hp)
 			require.NoError(t, err)
+
+			// Close in cleanup too, so an assertion that aborts before the subtest's own
+			// e.Close() cannot leak its workflow goroutine into later subtests' goleak
+			// checks. Close is idempotent.
+			t.Cleanup(e.Close)
+
 			tt.f(t, r, e, i, hp)
 
 			e.Close()

@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
+	stdsync "sync"
 	"testing"
 
 	"github.com/benbjohnson/clock"
@@ -50,6 +51,8 @@ type executor struct {
 	lastSequenceID    int64
 
 	maxHistorySize int64
+
+	closeOnce stdsync.Once
 }
 
 func NewExecutor(
@@ -299,12 +302,14 @@ func (e *executor) executeNewEvents(newEvents []*history.Event) ([]*history.Even
 }
 
 func (e *executor) Close() {
-	if e.workflow != nil {
-		e.logger.Debug("Stopping workflow executor")
+	e.closeOnce.Do(func() {
+		if e.workflow != nil {
+			e.logger.Debug("Stopping workflow executor")
 
-		// End workflow if running to prevent leaking goroutines
-		e.workflow.Close()
-	}
+			// End workflow if running to prevent leaking goroutines
+			e.workflow.Close()
+		}
+	})
 }
 
 func (e *executor) executeEvent(event *history.Event) error {
