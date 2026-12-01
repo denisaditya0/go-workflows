@@ -254,7 +254,7 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 
 	res, err := tx.ExecContext(
 		ctx,
-		`UPDATE instances SET locked_until = NULL, sticky_until = $1, completed_at = $2, state = $3, result = COALESCE($7, result), error = COALESCE($8, error), task_failure_count = 0 WHERE instance_id = $4 AND execution_id = $5 AND worker = $6 AND locked_until IS NOT NULL`,
+		`UPDATE instances SET locked_until = NULL, sticky_until = $1, completed_at = $2, state = $3, result = COALESCE($7, result), error = COALESCE($8, error), task_failure_count = CASE WHEN $9 THEN task_failure_count ELSE 0 END, quarantined = quarantined OR $9 WHERE instance_id = $4 AND execution_id = $5 AND worker = $6 AND locked_until IS NOT NULL`,
 		time.Now().Add(pb.options.StickyTimeout),
 		completedAt,
 		state,
@@ -263,6 +263,7 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 		pb.workerName,
 		resultJSON,
 		errorJSON,
+		task.Quarantined,
 	)
 	if err != nil {
 		return fmt.Errorf("unlocking instance: %w", err)

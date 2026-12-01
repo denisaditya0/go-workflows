@@ -27,6 +27,13 @@ type WorkflowTask struct {
 	// LastSequenceID is the sequence ID of the newest event in the workflow instances's history
 	LastSequenceID int64
 
+	// Quarantined is a transient hint set by the worker when it is completing this
+	// task because the instance is being quarantined after repeated task-execution
+	// failures. Backends that support quarantining persist it on completion so the
+	// instance can be distinguished from an ordinary failure. It is not read back
+	// from the database into the task.
+	Quarantined bool
+
 	// NewEvents are new events since the last task execution
 	NewEvents []*history.Event
 

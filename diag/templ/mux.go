@@ -95,6 +95,10 @@ func handleHome(w http.ResponseWriter, r *http.Request, b diag.Backend) {
 		s := core.WorkflowInstanceStateFinished
 		filter.State = &s
 		filter.FailedOnly = true
+	case "quarantined":
+		s := core.WorkflowInstanceStateFinished
+		filter.State = &s
+		filter.QuarantinedOnly = true
 	}
 
 	instances, err := b.GetWorkflowInstancesFiltered(r.Context(), filter, afterInstanceID, afterExecutionID, count)

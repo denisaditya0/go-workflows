@@ -18,7 +18,7 @@ var _ diag.Backend = (*postgresBackend)(nil)
 // the real state column so the UI can show the workflow name and distinguish
 // failed/completed/continued without decoding the full history (#469).
 const diagInstanceColumns = `instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, ` +
-	`created_at, completed_at, queue, state, workflow_name, (error IS NOT NULL) AS has_error, previous_execution_id`
+	`created_at, completed_at, queue, state, workflow_name, (error IS NOT NULL) AS has_error, previous_execution_id, quarantined`
 
 // scanInstanceRef scans a row selected with diagInstanceColumns into a ref.
 func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, error) {
@@ -31,10 +31,11 @@ func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, e
 	var workflowName *string
 	var hasError bool
 	var previousExecutionID *string
+	var quarantined bool
 
 	if err := scan(
 		&id, &executionID, &parentID, &parentExecutionID, &parentScheduleEventID,
-		&createdAt, &completedAt, &queue, &stateVal, &workflowName, &hasError, &previousExecutionID,
+		&createdAt, &completedAt, &queue, &stateVal, &workflowName, &hasError, &previousExecutionID, &quarantined,
 	); err != nil {
 		return nil, err
 	}
@@ -54,6 +55,7 @@ func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, e
 		State:       core.WorkflowInstanceState(stateVal),
 		Queue:       queue,
 		HasError:    hasError,
+		Quarantined: quarantined,
 	}
 	if workflowName != nil {
 		ref.WorkflowName = *workflowName
@@ -108,6 +110,9 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 	}
 	if filter.FailedOnly {
 		conds = append(conds, "i.error IS NOT NULL")
+	}
+	if filter.QuarantinedOnly {
+		conds = append(conds, "i.quarantined")
 	}
 
 	where := ""

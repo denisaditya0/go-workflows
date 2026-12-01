@@ -490,8 +490,11 @@ capability, not part of `Backend`, so implementations and mocks keep compiling).
 execute-error path the worker increments `instances.task_failure_count` and, at
 `MaxWorkflowTaskAttempts`, completes the instance as failed with the last error through
 the normal completion path (so history and the promoted `error` column stay correct).
-The counter resets to 0 on every successful task completion. Cancellations
-(`context.Canceled`/`DeadlineExceeded`) never count.
+The counter resets to 0 on every non-quarantine completion and is kept on quarantine,
+and the worker sets `task.Quarantined` so completion persists `instances.quarantined`.
+That marker distinguishes a dead-lettered instance from an ordinary failure and is
+queryable via `diag.InstanceFilter.QuarantinedOnly` (`?state=quarantined` in the diag UI).
+Cancellations (`context.Canceled`/`DeadlineExceeded`) never count.
 
 **Why opt-in:** `MaxWorkflowTaskAttempts` defaults to 0 (disabled) so existing behavior is
 unchanged; enabling it is a deliberate dead-letter policy, River-style but per instance.

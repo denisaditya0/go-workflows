@@ -193,8 +193,10 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 				log.ExecutionIDKey, t.WorkflowInstance.ExecutionID,
 				"error", err)
 
-			// Fail the instance through the normal completion path so its history and
-			// promoted error column stay consistent, and it stops being scheduled.
+			// Mark the task so the backend persists the quarantine marker, then fail the
+			// instance through the normal completion path so its history and promoted
+			// error column stay consistent, and it stops being scheduled.
+			t.Quarantined = true
 			return &executor.ExecutionResult{
 				State:    core.WorkflowInstanceStateFinished,
 				Executed: []*history.Event{terminalFailureEvent(t, err)},

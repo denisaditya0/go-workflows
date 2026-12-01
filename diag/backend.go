@@ -33,6 +33,11 @@ type WorkflowInstanceRef struct {
 	// PreviousExecutionID is the predecessor execution for a ContinueAsNew'd instance
 	// (instances.previous_execution_id), or empty for a first/original run.
 	PreviousExecutionID string `json:"previous_execution_id,omitempty"`
+
+	// Quarantined is true when the instance was failed because its workflow tasks
+	// kept failing to execute (instances.quarantined), i.e. a dead-lettered instance
+	// rather than an ordinary workflow failure.
+	Quarantined bool `json:"quarantined,omitempty"`
 }
 
 type Event struct {
@@ -102,9 +107,13 @@ type InstanceFilter struct {
 	// FailedOnly, when true, restricts to instances that finished with an error
 	// (error column IS NOT NULL). Combine with State=Finished for "failed runs".
 	FailedOnly bool
+
+	// QuarantinedOnly, when true, restricts to dead-lettered instances: those that
+	// were failed because their workflow tasks kept failing to execute.
+	QuarantinedOnly bool
 }
 
 // IsZero reports whether the filter would narrow nothing.
 func (f InstanceFilter) IsZero() bool {
-	return f.State == nil && f.Queue == "" && f.WorkflowName == "" && !f.FailedOnly
+	return f.State == nil && f.Queue == "" && f.WorkflowName == "" && !f.FailedOnly && !f.QuarantinedOnly
 }
