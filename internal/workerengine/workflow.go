@@ -16,6 +16,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/internal/workflowengine"
+	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
@@ -174,6 +175,32 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	timer.Stop()
 
 	if err != nil {
+		// A cancellation (e.g. shutdown/drain or a failed heartbeat) is not a poison
+		// failure and must never count toward quarantine.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+
+		quarantined, recErr := wtw.recordTaskFailure(ctx, t)
+		if recErr != nil {
+			wtw.logger.ErrorContext(ctx, "could not record workflow task failure", "error", recErr)
+		}
+
+		if quarantined {
+			wtw.backend.Metrics().Counter(metrickeys.WorkflowTaskFailed, metrics.Tags{}, 1)
+			wtw.logger.ErrorContext(ctx, "quarantining workflow after repeated task failures",
+				log.InstanceIDKey, t.WorkflowInstance.InstanceID,
+				log.ExecutionIDKey, t.WorkflowInstance.ExecutionID,
+				"error", err)
+
+			// Fail the instance through the normal completion path so its history and
+			// promoted error column stay consistent, and it stops being scheduled.
+			return &executor.ExecutionResult{
+				State:    core.WorkflowInstanceStateFinished,
+				Executed: []*history.Event{terminalFailureEvent(t, err)},
+			}, nil
+		}
+
 		return nil, err
 	}
 
@@ -182,6 +209,36 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	}
 
 	return params.Result, nil
+}
+
+// recordTaskFailure increments the instance's consecutive task-failure count when the
+// backend supports it, and reports whether the instance has reached the quarantine
+// threshold. It is a no-op when quarantining is disabled (MaxWorkflowTaskAttempts <= 0).
+func (wtw *WorkflowTaskWorker) recordTaskFailure(ctx context.Context, t *backend.WorkflowTask) (bool, error) {
+	if wtw.backend.Options().MaxWorkflowTaskAttempts <= 0 {
+		return false, nil
+	}
+
+	recorder, ok := wtw.backend.(backend.WorkflowTaskFailureRecorder)
+	if !ok {
+		return false, nil
+	}
+
+	return recorder.RecordWorkflowTaskFailure(ctx, t)
+}
+
+// terminalFailureEvent builds the WorkflowExecutionFinished event used to quarantine
+// an instance. The sequence id continues from the task's last sequence id because no
+// events are executed on this failure path.
+func terminalFailureEvent(t *backend.WorkflowTask, cause error) *history.Event {
+	return history.NewHistoryEvent(
+		t.LastSequenceID+1,
+		time.Now(),
+		history.EventType_WorkflowExecutionFinished,
+		&history.ExecutionCompletedAttributes{
+			Error: workflowerrors.FromError(cause),
+		},
+	)
 }
 
 func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *backend.WorkflowTask) error {

@@ -475,3 +475,29 @@ when ownership or durability matters."
 **Migration:** `v1.12.0` removes `backend/chains.go`, `backend/postgres/chains.go`, and the
 `000007_workflow_chains` migration. Development/test databases are recreated on start; an
 existing database that already applied `000007` must be dropped or manually rolled back.
+
+## Poisoned workflows: fail fast, quarantine opt-in
+
+**Decision:** the engine already fails a workflow for deterministic failures — workflow
+and activity panics are recovered and fail the instance, `MaxHistorySize` overruns fail it,
+and replay/non-determinism errors fail it (`workflowCompleted(nil, err)`). Those never
+loop. What can loop is a task that fails *before* producing a result (executor
+construction, metadata/propagator errors, `catchupOnHistory` mismatches): the task is not
+completed, its lock expires, and it is retried forever.
+
+**Mechanism:** backends may implement `backend.WorkflowTaskFailureRecorder` (an optional
+capability, not part of `Backend`, so implementations and mocks keep compiling). On the
+execute-error path the worker increments `instances.task_failure_count` and, at
+`MaxWorkflowTaskAttempts`, completes the instance as failed with the last error through
+the normal completion path (so history and the promoted `error` column stay correct).
+The counter resets to 0 on every successful task completion. Cancellations
+(`context.Canceled`/`DeadlineExceeded`) never count.
+
+**Why opt-in:** `MaxWorkflowTaskAttempts` defaults to 0 (disabled) so existing behavior is
+unchanged; enabling it is a deliberate dead-letter policy, River-style but per instance.
+
+**Deferred:** a *stuck* sweep (active instances with no progress for `StuckWorkflowTimeout`)
+and a manual/automatic `Terminate` primitive (the `WorkflowExecutionTerminated` event and
+`ErrWorkflowTerminated` already exist but terminate is not implemented). The quarantine
+transition is the same terminal state terminate writes, so building terminate first makes
+the sweep trivial.

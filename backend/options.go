@@ -42,6 +42,13 @@ type Options struct {
 	// MaxHistorySize is the maximum size of a workflow history. If a workflow exceeds this size, it will be failed.
 	MaxHistorySize int64
 
+	// MaxWorkflowTaskAttempts bounds how many consecutive times a workflow task may
+	// fail to execute before the instance is quarantined (failed with the last error)
+	// instead of being retried indefinitely. 0 (default) disables quarantining.
+	//
+	// Only backends that implement backend.WorkflowTaskFailureRecorder honor this.
+	MaxWorkflowTaskAttempts int
+
 	// WorkerName allows setting a custom worker name. If not set, backends will generate a default name.
 	WorkerName string
 }
@@ -117,6 +124,16 @@ func WithRemoveContinuedAsNewInstances() BackendOption {
 func WithMaxHistorySize(size int64) BackendOption {
 	return func(o *Options) {
 		o.MaxHistorySize = size
+	}
+}
+
+// WithMaxWorkflowTaskAttempts enables quarantining of workflows whose tasks keep
+// failing to execute. After attempts consecutive failures the instance is failed
+// with the last error and stops being scheduled, instead of being retried forever.
+// 0 (the default) disables quarantining.
+func WithMaxWorkflowTaskAttempts(attempts int) BackendOption {
+	return func(o *Options) {
+		o.MaxWorkflowTaskAttempts = attempts
 	}
 }
 
