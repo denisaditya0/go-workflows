@@ -195,3 +195,59 @@ func Test_PostgresBackend_QuarantineMarksInstance(t *testing.T) {
 		t.Fatal("expected quarantined = false for a healthy instance")
 	}
 }
+
+// Test_PostgresBackend_RescueQuarantine verifies crash-loop detection: a task whose
+// lease keeps expiring without completing is counted (task_rescue_count) and eventually
+// handed back already flagged for quarantine.
+func Test_PostgresBackend_RescueQuarantine(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
+	b := newPoisonBackend(t, 3)
+	ctx := context.Background()
+
+	instance := core.NewWorkflowInstance("stuck-"+uuid.NewString(), uuid.NewString())
+	if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
+		1, time.Now(), history.EventType_WorkflowExecutionStarted,
+		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
+	)); err != nil {
+		t.Fatalf("creating instance: %v", err)
+	}
+
+	expire := func() {
+		if _, err := b.db.ExecContext(ctx,
+			"UPDATE instances SET locked_until = now() - interval '1 second' WHERE instance_id = $1 AND execution_id = $2",
+			instance.InstanceID, instance.ExecutionID,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Claim 1 is a fresh task; claims 2..4 each follow an expired lease, so the rescue
+	// count reaches the threshold on claim 4.
+	for i := 0; i < 4; i++ {
+		task, err := b.GetWorkflowTask(ctx, []workflow.Queue{workflow.QueueDefault})
+		if err != nil {
+			t.Fatalf("claim %d: %v", i+1, err)
+		}
+		if task == nil {
+			t.Fatalf("claim %d: expected a task", i+1)
+		}
+		if wantQuarantine := i >= 3; task.Quarantined != wantQuarantine {
+			t.Fatalf("claim %d: Quarantined=%v, want %v", i+1, task.Quarantined, wantQuarantine)
+		}
+		expire()
+	}
+
+	var rescueCount int
+	if err := b.db.QueryRowContext(ctx,
+		"SELECT task_rescue_count FROM instances WHERE instance_id = $1 AND execution_id = $2",
+		instance.InstanceID, instance.ExecutionID,
+	).Scan(&rescueCount); err != nil {
+		t.Fatal(err)
+	}
+	if rescueCount != 3 {
+		t.Fatalf("task_rescue_count = %d, want 3", rescueCount)
+	}
+}

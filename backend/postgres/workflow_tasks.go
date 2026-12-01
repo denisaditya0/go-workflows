@@ -49,7 +49,7 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 	// Lock next workflow task by finding an unlocked instance with new events to process.
 	row := tx.QueryRowContext(
 		ctx,
-		fmt.Sprintf(`SELECT i.id, i.queue, i.instance_id, i.execution_id, i.parent_instance_id, i.parent_execution_id, i.parent_schedule_event_id, i.metadata, i.sticky_until
+		fmt.Sprintf(`SELECT i.id, i.queue, i.instance_id, i.execution_id, i.parent_instance_id, i.parent_execution_id, i.parent_schedule_event_id, i.metadata, i.sticky_until, i.locked_until
 			FROM instances i
 			INNER JOIN pending_events pe ON i.instance_id = pe.instance_id AND i.execution_id = pe.execution_id
 			WHERE
@@ -69,7 +69,8 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 	var parentEventID sql.NullInt64
 	var metadataJson sql.NullString
 	var stickyUntil sql.NullTime
-	if err := row.Scan(&id, &queue, &instanceID, &executionID, &parentInstanceID, &parentExecutionID, &parentEventID, &metadataJson, &stickyUntil); err != nil {
+	var lockedUntil sql.NullTime
+	if err := row.Scan(&id, &queue, &instanceID, &executionID, &parentInstanceID, &parentExecutionID, &parentEventID, &metadataJson, &stickyUntil, &lockedUntil); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -77,24 +78,31 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 		return nil, fmt.Errorf("scanning workflow instance: %w", err)
 	}
 
-	res, err := tx.ExecContext(
-		ctx,
-		`UPDATE instances i
-			SET locked_until = $1, worker = $2
-			WHERE id = $3`,
-		now.Add(pb.options.WorkflowLockTimeout),
-		pb.workerName,
-		id,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("locking workflow instance: %w", err)
+	// A selected row with a non-NULL locked_until has an expired lease (the SELECT only
+	// matches NULL or expired locks): the previous claim never completed, so this claim is
+	// a rescue. Count it only when quarantining is enabled, and atomically read back the
+	// running total to decide whether this instance has now exhausted its attempts.
+	increment := 0
+	if pb.options.MaxWorkflowTaskAttempts > 0 && lockedUntil.Valid {
+		increment = 1
 	}
 
-	if affectedRows, err := res.RowsAffected(); err != nil {
+	var newRescueCount int
+	if err := tx.QueryRowContext(
+		ctx,
+		`UPDATE instances
+			SET locked_until = $1, worker = $2, task_rescue_count = task_rescue_count + $3
+			WHERE id = $4
+			RETURNING task_rescue_count`,
+		now.Add(pb.options.WorkflowLockTimeout),
+		pb.workerName,
+		increment,
+		id,
+	).Scan(&newRescueCount); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("locking workflow instance: %w", err)
-	} else if affectedRows == 0 {
-		// No instance locked?
-		return nil, nil
 	}
 
 	var wfi *workflow.Instance
@@ -118,6 +126,13 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 		Metadata:              metadata,
 		NewEvents:             []*history.Event{},
 		Queue:                 workflow.Queue(queue),
+	}
+
+	// If this instance has been rescued (lease expired) too many times, hand the task
+	// to the worker already flagged for quarantine. The worker fails it without running
+	// the workflow code, which breaks hard-crash loops that never return an error.
+	if pb.options.MaxWorkflowTaskAttempts > 0 && newRescueCount >= pb.options.MaxWorkflowTaskAttempts {
+		t.Quarantined = true
 	}
 
 	// Get new events
@@ -254,7 +269,7 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 
 	res, err := tx.ExecContext(
 		ctx,
-		`UPDATE instances SET locked_until = NULL, sticky_until = $1, completed_at = $2, state = $3, result = COALESCE($7, result), error = COALESCE($8, error), task_failure_count = CASE WHEN $9 THEN task_failure_count ELSE 0 END, quarantined = quarantined OR $9 WHERE instance_id = $4 AND execution_id = $5 AND worker = $6 AND locked_until IS NOT NULL`,
+		`UPDATE instances SET locked_until = NULL, sticky_until = $1, completed_at = $2, state = $3, result = COALESCE($7, result), error = COALESCE($8, error), task_failure_count = CASE WHEN $9 THEN task_failure_count ELSE 0 END, task_rescue_count = CASE WHEN $9 THEN task_rescue_count ELSE 0 END, quarantined = quarantined OR $9 WHERE instance_id = $4 AND execution_id = $5 AND worker = $6 AND locked_until IS NOT NULL`,
 		time.Now().Add(pb.options.StickyTimeout),
 		completedAt,
 		state,

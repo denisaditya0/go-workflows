@@ -132,6 +132,21 @@ func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.Ex
 }
 
 func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowTask) (*executor.ExecutionResult, error) {
+	// The backend may have already decided to quarantine this task: its lease expired
+	// without completing too many times (a hard-crash loop that never returns an error).
+	// Fail it without running the workflow code so the loop is broken.
+	if t.Quarantined {
+		wtw.backend.Metrics().Counter(metrickeys.WorkflowTaskFailed, metrics.Tags{}, 1)
+		wtw.logger.ErrorContext(ctx, "quarantining workflow: task repeatedly failed to make progress",
+			log.InstanceIDKey, t.WorkflowInstance.InstanceID,
+			log.ExecutionIDKey, t.WorkflowInstance.ExecutionID)
+
+		return &executor.ExecutionResult{
+			State:    core.WorkflowInstanceStateFinished,
+			Executed: []*history.Event{terminalFailureEvent(t, errors.New("workflow task repeatedly failed to make progress"))},
+		}, nil
+	}
+
 	// Record how long this task was in the queue
 	firstEvent := t.NewEvents[0]
 	var scheduledAt time.Time

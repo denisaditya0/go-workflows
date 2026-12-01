@@ -83,3 +83,23 @@ func Test_TerminalFailureEvent(t *testing.T) {
 	require.NotNil(t, attrs.Error)
 	require.Contains(t, attrs.Error.Error(), "boom")
 }
+
+func Test_WorkflowTaskWorker_ExecuteQuarantinedShortCircuits(t *testing.T) {
+	mb := &backend.MockBackend{}
+	mb.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	w := &WorkflowTaskWorker{backend: mb, logger: slog.Default()}
+
+	task := &backend.WorkflowTask{
+		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
+		Quarantined:      true,
+	}
+
+	res, err := w.Execute(context.Background(), task)
+
+	require.NoError(t, err)
+	require.Equal(t, core.WorkflowInstanceStateFinished, res.State)
+	require.Len(t, res.Executed, 1)
+	attrs, ok := res.Executed[0].Attributes.(*history.ExecutionCompletedAttributes)
+	require.True(t, ok)
+	require.NotNil(t, attrs.Error)
+}

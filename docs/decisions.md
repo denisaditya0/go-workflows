@@ -496,11 +496,18 @@ That marker distinguishes a dead-lettered instance from an ordinary failure and 
 queryable via `diag.InstanceFilter.QuarantinedOnly` (`?state=quarantined` in the diag UI).
 Cancellations (`context.Canceled`/`DeadlineExceeded`) never count.
 
+**Hard-crash loops.** A task that kills the worker process never returns an error, so
+graceful-error counting can't see it. `GetWorkflowTask` therefore also counts
+`instances.task_rescue_count` when it claims a task whose lease had already expired (the
+previous claim never completed). Once that reaches `MaxWorkflowTaskAttempts` the task is
+handed back already flagged `Quarantined`, and the worker fails it without executing the
+workflow code — breaking the crash loop. Both counters reset on completion and feed the
+same quarantine transition. Counting only happens when `MaxWorkflowTaskAttempts > 0`.
+
 **Why opt-in:** `MaxWorkflowTaskAttempts` defaults to 0 (disabled) so existing behavior is
 unchanged; enabling it is a deliberate dead-letter policy, River-style but per instance.
 
-**Deferred:** a *stuck* sweep (active instances with no progress for `StuckWorkflowTimeout`)
-and a manual/automatic `Terminate` primitive (the `WorkflowExecutionTerminated` event and
-`ErrWorkflowTerminated` already exist but terminate is not implemented). The quarantine
-transition is the same terminal state terminate writes, so building terminate first makes
-the sweep trivial.
+**Deferred:** a `Terminate` primitive (the `WorkflowExecutionTerminated` event and
+`ErrWorkflowTerminated` already exist but terminate is not implemented) and a retention
+cleaner. Quarantine is the same terminal state terminate writes, so terminate becomes a
+manual trigger for it.
