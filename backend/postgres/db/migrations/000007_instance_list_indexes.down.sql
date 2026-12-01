@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_instances_created_at_instance_id;
