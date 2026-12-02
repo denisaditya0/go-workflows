@@ -241,6 +241,15 @@ w := worker.New(b, &worker.Options{
 })
 ```
 
+To shut down cleanly, cancel the context passed to `worker.Start` and then call
+`worker.WaitForCompletion`. Pollers stop, in-flight tasks drain (bounded by
+`DrainTimeout`), and hooks implementing `io.Closer` (e.g. chain hooks) are closed; the
+retention cleaner and the LISTEN/NOTIFY listener stop with the worker/backend.
+
+**Set `DrainTimeout` in production.** With the default `0`, `WaitForCompletion` waits
+indefinitely, so a genuinely stuck task can hang shutdown; a bounded value cancels
+in-flight tasks so the process can exit.
+
 ### Task-ready notifications (PostgreSQL)
 
 Workers poll on a fixed cadence by default. On PostgreSQL you can opt into
@@ -930,5 +939,37 @@ with the action buttons they can cancel, terminate, and remove instances. Mount 
 behind your own authentication/authorization, or restrict them to an internal network —
 do not expose <code>/diag</code> publicly.
 </aside>
+
+Because both `templ.NewServeMux` and `diag.NewServeMux` return an `http.Handler`, wrap them
+with standard `net/http` middleware (this is *not* the workflow `middleware` package):
+
+```go
+func requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+mux.Handle("/diag/", http.StripPrefix("/diag", requireAuth(templ.NewServeMux(b))))
+```
+
+### Monitoring and alerts
+
+Signals worth wiring up:
+
+- `workflows.notify.listener.connected` (gauge) — `0` means wakeups are not flowing and
+  workers fall back to polling.
+- `workflows.notify.listener.reconnects` (counter) — listener churn / missed-wakeup windows.
+- `workflows.workflow.task.failed` (counter) — task execution failures heading toward
+  quarantine.
+- Quarantined instances: `SELECT count(*) FROM instances WHERE quarantined;`.
+- Backlog: `backend.GetStats` (per-queue active/pending) or the diag list filters.
+
+Suggested alerts: a sustained rate of listener reconnects, a rising `workflow.task.failed`,
+and a quarantined count that grows without operator action.
 
 
