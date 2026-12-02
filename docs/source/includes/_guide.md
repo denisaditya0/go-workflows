@@ -924,4 +924,11 @@ The instance detail page also offers **Cancel**, **Terminate**, and **Remove** a
 (POST, with confirmation). Terminate requires a backend that implements
 `backend.WorkflowTerminator`.
 
+<aside class="warning">
+The diagnostics UI and the <code>diag.NewServeMux</code> JSON API are unauthenticated, and
+with the action buttons they can cancel, terminate, and remove instances. Mount them
+behind your own authentication/authorization, or restrict them to an internal network —
+do not expose <code>/diag</code> publicly.
+</aside>
+
 
