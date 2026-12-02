@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/denisaditya0/go-workflows/backend/metrics"
+	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -39,14 +41,20 @@ func (pb *postgresBackend) startListener() {
 
 func (pb *postgresBackend) listenLoop(ctx context.Context) {
 	logger := pb.options.Logger
+	m := pb.options.Metrics
 	backoff := time.Second
 
 	for {
 		err := pb.listenOnce(ctx)
+
+		// Connection lost (or shutting down): record it as disconnected.
+		m.Gauge(metrickeys.NotifyListenerConnected, metrics.Tags{}, 0)
+
 		if ctx.Err() != nil || errors.Is(err, sql.ErrConnDone) {
 			return
 		}
 
+		m.Counter(metrickeys.NotifyListenerReconnects, metrics.Tags{}, 1)
 		logger.Warn("task notification listener disconnected; retrying", "error", err)
 
 		select {
@@ -73,6 +81,8 @@ func (pb *postgresBackend) listenOnce(ctx context.Context) error {
 	if _, err := conn.ExecContext(ctx, "LISTEN "+taskReadyChannel); err != nil {
 		return err
 	}
+
+	pb.options.Metrics.Gauge(metrickeys.NotifyListenerConnected, metrics.Tags{}, 1)
 
 	return conn.Raw(func(driverConn any) error {
 		pgConn, ok := driverConn.(*pgxstdlib.Conn)

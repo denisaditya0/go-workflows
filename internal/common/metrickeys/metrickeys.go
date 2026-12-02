@@ -18,6 +18,10 @@ const (
 	ActivityTaskScheduled = Prefix + "activity.task.scheduled"
 	ActivityTaskProcessed = Prefix + "activity.task.processed"
 	ActivityTaskDelay     = Prefix + "activity.task.time_in_queue"
+
+	// Task notification listener (LISTEN/NOTIFY)
+	NotifyListenerConnected  = Prefix + "notify.listener.connected"
+	NotifyListenerReconnects = Prefix + "notify.listener.reconnects"
 )
 
 // Tag names

@@ -514,4 +514,12 @@ event, discards queued work, and marks the instance finished — the same termin
 quarantine writes, as a manual trigger. `WithRetentionPeriod` enables a `RetentionWorker`
 that periodically calls `RemoveWorkflowInstances(RemoveFinishedBefore(now-period))` to bound
 growth; there is no leader election and the deletes are idempotent, so concurrent cleaners
-are harmless. A `LISTEN/NOTIFY` wakeup to replace polling is the remaining, purely-perf item.
+are harmless.
+
+**Notifications.** Task-ready notifications (`backend.WithTaskNotifications`) use a
+trigger-fired `pg_notify` channel and an opt-in LISTEN connection; polling stays the
+default and fallback, and idle poll backoff turns on automatically when notifications are
+active. The listener exposes `notify.listener.connected` (gauge) and
+`notify.listener.reconnects` (counter) so missed-wakeup windows are visible. Flipping
+notifications on by default is deferred to a major release, once that telemetry shows the
+connection/write profile is safe.
