@@ -168,6 +168,18 @@ func Test_PostgresBackend_QuarantineMarksInstance(t *testing.T) {
 		t.Fatal("expected error column to be set")
 	}
 
+	// Quarantine is a terminal completion; queued work must be discarded.
+	var pending int
+	if err := b.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pending_events WHERE instance_id = $1 AND execution_id = $2",
+		poisoned.InstanceID, poisoned.ExecutionID,
+	).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 0 {
+		t.Fatalf("pending events after quarantine = %d, want 0", pending)
+	}
+
 	// --- Reset path: an active completion clears the counter ---
 	healthy := create("healthy")
 	task = getTask()

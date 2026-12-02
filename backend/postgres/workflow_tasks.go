@@ -308,6 +308,38 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 		}
 	}
 
+	// A terminal task is never scheduled again: discard any pending events that were not
+	// executed (e.g. signals that arrived during the task, or a quarantined instance's
+	// queued work) and their attribute blobs, plus any scheduled activities. Without this,
+	// a quarantined instance would leave orphaned rows (and runnable activities) behind.
+	if state == core.WorkflowInstanceStateFinished || state == core.WorkflowInstanceStateContinuedAsNew {
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM attributes a
+			USING pending_events pe
+			WHERE a.event_id = pe.event_id
+			  AND a.instance_id = pe.instance_id
+			  AND a.execution_id = pe.execution_id
+			  AND pe.instance_id = $1 AND pe.execution_id = $2`,
+			instance.InstanceID, instance.ExecutionID,
+		); err != nil {
+			return fmt.Errorf("cleaning pending event attributes: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM pending_events WHERE instance_id = $1 AND execution_id = $2",
+			instance.InstanceID, instance.ExecutionID,
+		); err != nil {
+			return fmt.Errorf("cleaning pending events: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM activities WHERE instance_id = $1 AND execution_id = $2",
+			instance.InstanceID, instance.ExecutionID,
+		); err != nil {
+			return fmt.Errorf("cleaning activities: %w", err)
+		}
+	}
+
 	// Insert new events generated during this workflow execution to the history. The
 	// terminal result/error now live in the instances.result/error columns, so strip
 	// them from the WorkflowExecutionFinished blob to avoid duplication (no-op for other
