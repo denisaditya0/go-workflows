@@ -260,47 +260,69 @@ func GetWorkflowResult[T any](ctx context.Context, c *Client, instance *workflow
 		return *new(T), fmt.Errorf("workflow did not finish in time: %w", err)
 	}
 
-	h, err := b.GetWorkflowInstanceHistory(ctx, instance, nil) // future: could optimize this by retriving only the very last entry in the history
+	// Fast path: fetch only the terminal event (its result/error are promoted onto the
+	// instance row), instead of loading the entire history.
+	if reader, ok := b.(backend.WorkflowTerminalEventReader); ok {
+		event, err := reader.GetWorkflowInstanceTerminalEvent(ctx, instance)
+		if err != nil {
+			return *new(T), fmt.Errorf("getting workflow result: %w", err)
+		}
+		if event != nil {
+			if result, err, ok := resultFromEvent[T](b, event); ok {
+				return result, err
+			}
+		}
+	}
+
+	// Fallback for backends without the capability or legacy instances without a
+	// terminal event: scan history backwards for the terminal event.
+	h, err := b.GetWorkflowInstanceHistory(ctx, instance, nil)
 	if err != nil {
 		return *new(T), fmt.Errorf("getting workflow history: %w", err)
 	}
 
-	// Iterate over history backwards
 	for i := len(h) - 1; i >= 0; i-- {
-		event := h[i]
-		switch event.Type {
-		case history.EventType_WorkflowExecutionFinished:
-			a := event.Attributes.(*history.ExecutionCompletedAttributes)
-			if a.Error != nil {
-				return *new(T), workflowerrors.ToError(a.Error)
-			}
-
-			var r T
-			if err := b.Options().Converter.From(a.Result, &r); err != nil {
-				return *new(T), fmt.Errorf("converting result: %w", err)
-			}
-
-			return r, nil
-
-		case history.EventType_WorkflowExecutionContinuedAsNew:
-			a := event.Attributes.(*history.ExecutionContinuedAsNewAttributes)
-
-			var r T
-			if err := b.Options().Converter.From(a.Result, &r); err != nil {
-				return *new(T), fmt.Errorf("converting result: %w", err)
-			}
-
-			return r, nil
-
-		case history.EventType_WorkflowExecutionCanceled:
-			return *new(T), ErrWorkflowCanceled
-
-		case history.EventType_WorkflowExecutionTerminated:
-			return *new(T), ErrWorkflowTerminated
+		if result, err, ok := resultFromEvent[T](b, h[i]); ok {
+			return result, err
 		}
 	}
 
 	return *new(T), errors.New("workflow finished, but could not find result event")
+}
+
+// resultFromEvent extracts the result (or terminal error) from a terminal event. The
+// bool is false when the event is not terminal.
+func resultFromEvent[T any](b backend.Backend, event *history.Event) (T, error, bool) {
+	switch event.Type {
+	case history.EventType_WorkflowExecutionFinished:
+		a := event.Attributes.(*history.ExecutionCompletedAttributes)
+		if a.Error != nil {
+			return *new(T), workflowerrors.ToError(a.Error), true
+		}
+
+		var r T
+		if err := b.Options().Converter.From(a.Result, &r); err != nil {
+			return *new(T), fmt.Errorf("converting result: %w", err), true
+		}
+		return r, nil, true
+
+	case history.EventType_WorkflowExecutionContinuedAsNew:
+		a := event.Attributes.(*history.ExecutionContinuedAsNewAttributes)
+
+		var r T
+		if err := b.Options().Converter.From(a.Result, &r); err != nil {
+			return *new(T), fmt.Errorf("converting result: %w", err), true
+		}
+		return r, nil, true
+
+	case history.EventType_WorkflowExecutionCanceled:
+		return *new(T), ErrWorkflowCanceled, true
+
+	case history.EventType_WorkflowExecutionTerminated:
+		return *new(T), ErrWorkflowTerminated, true
+	}
+
+	return *new(T), nil, false
 }
 
 // RemoveWorkflowInstance removes the given workflow instance from the backend.

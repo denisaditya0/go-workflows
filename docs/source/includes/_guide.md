@@ -500,6 +500,11 @@ func Activity1(ctx context.Context, name string) (int, error) {
 
 With the default `DefaultActivityOptions`, Activities are retried up to three times when they return an error. If you want to keep automatic retries, but want to avoid them when hitting certain error types, you can wrap an error with `workflow.NewPermanentError`.
 
+When a `FirstRetryInterval` is configured, retry delays are jittered by a deterministic
+±10% (derived from the workflow's clock and attempt number), so retries from many
+workflows don't fire in lockstep. The jitter is replay-stable. Tune the schedule with
+`FirstRetryInterval`, `BackoffCoefficient`, `MaxRetryInterval`, and `RetryTimeout`.
+
 ```go
 func Activity1(ctx context.Context, name string) (int, error) {
 	// Current retry attempt

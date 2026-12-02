@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"encoding/binary"
+	"hash/fnv"
 	"math"
 	"time"
 
@@ -85,6 +87,7 @@ func WithRetries[T any](ctx Context, retryOptions RetryOptions, fn func(ctx Cont
 			}
 
 			backoffDuration := time.Duration(float64(retryOptions.FirstRetryInterval) * math.Pow(retryOptions.BackoffCoefficient, float64(attempt)))
+			backoffDuration = retryJitter(backoffDuration, firstAttempt, attempt)
 			if retryOptions.MaxRetryInterval > 0 {
 				backoffDuration = time.Duration(math.Min(float64(backoffDuration), float64(retryOptions.MaxRetryInterval)))
 			}
@@ -107,4 +110,32 @@ func WithRetries[T any](ctx Context, retryOptions RetryOptions, fn func(ctx Cont
 	})
 
 	return r
+}
+
+// retryJitter spreads a retry delay by ±10%. It is derived deterministically from the
+// workflow's first-attempt time and the attempt number, so it is stable across replay
+// (jitter must never affect determinism).
+func retryJitter(base time.Duration, firstAttempt time.Time, attempt int) time.Duration {
+	if base <= 0 {
+		return base
+	}
+
+	h := fnv.New64a()
+
+	var ts [8]byte
+	binary.LittleEndian.PutUint64(ts[:], uint64(firstAttempt.UnixNano()))
+	_, _ = h.Write(ts[:])
+
+	var at [8]byte
+	binary.LittleEndian.PutUint64(at[:], uint64(attempt))
+	_, _ = h.Write(at[:])
+
+	// h % 2001 maps to [0, 2000]; scale to [-0.1, +0.1].
+	factor := 1 + (float64(h.Sum64()%2001)/10000.0 - 0.1)
+
+	jittered := time.Duration(float64(base) * factor)
+	if jittered < 0 {
+		return 0
+	}
+	return jittered
 }
