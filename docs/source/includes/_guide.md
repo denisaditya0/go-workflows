@@ -713,6 +713,13 @@ if err != nil {
 
 `RemoveWorkflowInstance` on a client instance will remove that workflow instance including all history data from the backend. A workflow instance needs to be in the finished state before calling this, otherwise an error will be returned.
 
+It removes only the stored data for that `(instance_id, execution_id)` — the instance row,
+history, attributes, and any queued pending events/activities. It does not touch your
+deployed workflow code or the worker's registry: the workflow remains registered and you
+can start a new instance with the same ID once the record is gone. Other executions of
+the same instance ID (e.g. ContinueAsNew predecessors) are separate rows and are not
+affected.
+
 <div style="clear: both"></div>
 
 ```go

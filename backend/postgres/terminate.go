@@ -80,6 +80,14 @@ func (pb *postgresBackend) TerminateWorkflowInstance(ctx context.Context, instan
 		return err
 	}
 
+	// Discard scheduled activities too so nothing queued for this instance runs.
+	if _, err := tx.ExecContext(ctx,
+		"DELETE FROM activities WHERE instance_id = $1 AND execution_id = $2",
+		instance.InstanceID, instance.ExecutionID,
+	); err != nil {
+		return err
+	}
+
 	// Promoted error column so the instance reads as failed in diag.
 	termErr, err := json.Marshal(workflowerrors.FromError(errors.New("workflow terminated")))
 	if err != nil {

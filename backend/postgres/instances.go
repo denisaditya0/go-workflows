@@ -79,7 +79,8 @@ func (pb *postgresBackend) removeWorkflowInstance(ctx context.Context, instance 
 		return backend.ErrInstanceNotFinished
 	}
 
-	// Delete from instances and history tables
+	// Delete the execution's rows from every table that keys on (instance_id, execution_id),
+	// so no orphaned pending events or activities are left behind.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM instances WHERE instance_id = $1 AND execution_id = $2", instance.InstanceID, instance.ExecutionID); err != nil {
 		return err
 	}
@@ -89,6 +90,14 @@ func (pb *postgresBackend) removeWorkflowInstance(ctx context.Context, instance 
 	}
 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM attributes WHERE instance_id = $1 AND execution_id = $2", instance.InstanceID, instance.ExecutionID); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM pending_events WHERE instance_id = $1 AND execution_id = $2", instance.InstanceID, instance.ExecutionID); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM activities WHERE instance_id = $1 AND execution_id = $2", instance.InstanceID, instance.ExecutionID); err != nil {
 		return err
 	}
 
@@ -155,7 +164,8 @@ func (pb *postgresBackend) RemoveWorkflowInstances(ctx context.Context, options 
 			args = append(args, batch[j].executionID)
 		}
 
-		// Delete from instances, history and attributes tables
+		// Delete every table keyed on (instance_id, execution_id) so no orphaned rows
+		// (pending events, activities) are left behind.
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM instances WHERE %v", whereCondition), args...); err != nil {
 			_ = tx.Rollback()
 			return err
@@ -167,6 +177,16 @@ func (pb *postgresBackend) RemoveWorkflowInstances(ctx context.Context, options 
 		}
 
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM attributes WHERE %v", whereCondition), args...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM pending_events WHERE %v", whereCondition), args...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM activities WHERE %v", whereCondition), args...); err != nil {
 			_ = tx.Rollback()
 			return err
 		}
