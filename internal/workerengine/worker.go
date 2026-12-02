@@ -97,12 +97,15 @@ func NewWorker[Task, TaskResult any](
 		options.MaxPollingInterval = options.PollingInterval
 	}
 
+	ready := taskReady(b)
+	applyNotifyDefaults(options, ready)
+
 	return &Worker[Task, TaskResult]{
 		tw:             tw,
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
 		logger:         b.Options().Logger,
-		ready:          taskReady(b),
+		ready:          ready,
 		dispatcherDone: make(chan struct{}, 1),
 	}
 }
@@ -252,6 +255,29 @@ func taskReady(b backend.Backend) <-chan struct{} {
 		return n.TaskReady()
 	}
 	return nil
+}
+
+// defaultNotifyMaxPollingInterval caps the idle poll backoff when notifications are
+// enabled. Notifications give low-latency wakeups, so a long idle interval is cheap;
+// the cap is the safety net if a notification is ever missed (e.g. listener reconnect).
+const defaultNotifyMaxPollingInterval = 30 * time.Second
+
+// applyNotifyDefaults turns on adaptive polling backoff when the backend can notify,
+// so workers poll frequently only after work appears and back off while idle. User
+// settings are preserved.
+func applyNotifyDefaults(options *WorkerOptions, ready <-chan struct{}) {
+	if ready == nil {
+		return
+	}
+	if options.MaxPollingInterval <= 0 {
+		options.MaxPollingInterval = defaultNotifyMaxPollingInterval
+	}
+	if options.MaxPollingInterval < options.PollingInterval {
+		options.MaxPollingInterval = options.PollingInterval
+	}
+	if options.BackoffMultiplier <= 0 {
+		options.BackoffMultiplier = 2.0
+	}
 }
 
 func (w *Worker[Task, TaskResult]) dispatcher() {
