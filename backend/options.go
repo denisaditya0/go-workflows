@@ -49,6 +49,15 @@ type Options struct {
 	// Only backends that implement backend.WorkflowTaskFailureRecorder honor this.
 	MaxWorkflowTaskAttempts int
 
+	// RetentionPeriod, when non-zero, deletes terminal workflow instances (finished,
+	// canceled, or continued-as-new) and their history/attributes once they have been
+	// terminal for longer than this. 0 (the default) disables automatic cleanup.
+	RetentionPeriod time.Duration
+
+	// RetentionCleanInterval is how often the retention cleaner runs. 0 uses a
+	// one-hour default when RetentionPeriod is set.
+	RetentionCleanInterval time.Duration
+
 	// WorkerName allows setting a custom worker name. If not set, backends will generate a default name.
 	WorkerName string
 }
@@ -134,6 +143,23 @@ func WithMaxHistorySize(size int64) BackendOption {
 func WithMaxWorkflowTaskAttempts(attempts int) BackendOption {
 	return func(o *Options) {
 		o.MaxWorkflowTaskAttempts = attempts
+	}
+}
+
+// WithRetentionPeriod enables automatic deletion of terminal workflow instances
+// (and their history/attributes) once they have been terminal for longer than period.
+// 0 (the default) disables automatic cleanup.
+func WithRetentionPeriod(period time.Duration) BackendOption {
+	return func(o *Options) {
+		o.RetentionPeriod = period
+	}
+}
+
+// WithRetentionCleanInterval sets how often the retention cleaner runs. 0 uses a
+// one-hour default. It has no effect unless RetentionPeriod is set.
+func WithRetentionCleanInterval(interval time.Duration) BackendOption {
+	return func(o *Options) {
+		o.RetentionCleanInterval = interval
 	}
 }
 

@@ -507,7 +507,11 @@ same quarantine transition. Counting only happens when `MaxWorkflowTaskAttempts 
 **Why opt-in:** `MaxWorkflowTaskAttempts` defaults to 0 (disabled) so existing behavior is
 unchanged; enabling it is a deliberate dead-letter policy, River-style but per instance.
 
-**Deferred:** a `Terminate` primitive (the `WorkflowExecutionTerminated` event and
-`ErrWorkflowTerminated` already exist but terminate is not implemented) and a retention
-cleaner. Quarantine is the same terminal state terminate writes, so terminate becomes a
-manual trigger for it.
+**Terminate and retention.** `TerminateWorkflowInstance` (client method + the optional
+`backend.WorkflowTerminator` capability on the Postgres backend) force-stops an active
+instance without running workflow code: it appends a `WorkflowExecutionTerminated` history
+event, discards queued work, and marks the instance finished — the same terminal state
+quarantine writes, as a manual trigger. `WithRetentionPeriod` enables a `RetentionWorker`
+that periodically calls `RemoveWorkflowInstances(RemoveFinishedBefore(now-period))` to bound
+growth; there is no leader election and the deletes are idempotent, so concurrent cleaners
+are harmless. A `LISTEN/NOTIFY` wakeup to replace polling is the remaining, purely-perf item.

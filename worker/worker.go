@@ -75,6 +75,10 @@ func New(backend backend.Backend, options *Options) *Worker {
 		workers = append(workers, sched)
 	}
 
+	if backend.Options().RetentionPeriod > 0 {
+		workers = append(workers, internal.NewRetentionWorker(backend))
+	}
+
 	// Register internal activities
 	w := newWorker(backend, registry, workers)
 	w.hooks = options.Hooks
