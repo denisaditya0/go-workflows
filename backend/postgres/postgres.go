@@ -71,7 +71,10 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 		workerName:     getWorkerName(options),
 		options:        options,
 		ownsConnection: true,
+		ready:          make(chan struct{}, 1),
 	}
+
+	b.startListener()
 
 	if options.ApplyMigrations {
 		if err := b.Migrate(); err != nil {
@@ -106,7 +109,10 @@ func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
 		workerName:     getWorkerName(options),
 		options:        options,
 		ownsConnection: false,
+		ready:          make(chan struct{}, 1),
 	}
+
+	b.startListener()
 
 	if options.ApplyMigrations {
 		if err := b.Migrate(); err != nil {
@@ -123,6 +129,10 @@ type postgresBackend struct {
 	workerName     string
 	options        *options
 	ownsConnection bool
+
+	notifyCtx    context.Context
+	notifyCancel context.CancelFunc
+	ready        chan struct{}
 }
 
 func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {
@@ -130,6 +140,9 @@ func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {
 }
 
 func (pb *postgresBackend) Close() error {
+	if pb.notifyCancel != nil {
+		pb.notifyCancel()
+	}
 	if !pb.ownsConnection {
 		return nil
 	}

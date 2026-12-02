@@ -31,6 +31,10 @@ type Worker[Task, TaskResult any] struct {
 
 	logger *slog.Logger
 
+	// ready, when non-nil, receives a signal when new work may be available so the
+	// poller can wake immediately instead of waiting for the poll interval.
+	ready <-chan struct{}
+
 	pollersWg sync.WaitGroup
 
 	dispatcherDone chan struct{}
@@ -98,6 +102,7 @@ func NewWorker[Task, TaskResult any](
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
 		logger:         b.Options().Logger,
+		ready:          taskReady(b),
 		dispatcherDone: make(chan struct{}, 1),
 	}
 }
@@ -215,6 +220,11 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			timer.Reset(currentInterval)
 			select {
 			case <-timer.C:
+			case <-w.ready:
+				// New work was signalled: poll again immediately and reset backoff.
+				timer.Stop()
+				currentInterval = w.options.PollingInterval
+				continue
 			case <-ctx.Done():
 				return
 			}
@@ -233,6 +243,15 @@ func (w *Worker[Task, TaskResult]) backoff(current time.Duration) time.Duration 
 		next = w.options.MaxPollingInterval
 	}
 	return next
+}
+
+// taskReady returns the backend's task-ready signal channel, or nil if the backend
+// does not support notifications (which disables the wakeup case in the poller).
+func taskReady(b backend.Backend) <-chan struct{} {
+	if n, ok := b.(backend.TaskNotifier); ok {
+		return n.TaskReady()
+	}
+	return nil
 }
 
 func (w *Worker[Task, TaskResult]) dispatcher() {

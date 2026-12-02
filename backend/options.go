@@ -58,6 +58,11 @@ type Options struct {
 	// one-hour default when RetentionPeriod is set.
 	RetentionCleanInterval time.Duration
 
+	// TaskNotifications, when true, lets the backend signal workers when new work may
+	// be available (Postgres: LISTEN/NOTIFY) so they can poll immediately instead of
+	// waiting for the next poll interval. Polling remains the fallback. Off by default.
+	TaskNotifications bool
+
 	// WorkerName allows setting a custom worker name. If not set, backends will generate a default name.
 	WorkerName string
 }
@@ -160,6 +165,15 @@ func WithRetentionPeriod(period time.Duration) BackendOption {
 func WithRetentionCleanInterval(interval time.Duration) BackendOption {
 	return func(o *Options) {
 		o.RetentionCleanInterval = interval
+	}
+}
+
+// WithTaskNotifications enables backend task-ready notifications (Postgres
+// LISTEN/NOTIFY) so opt-in workers can poll immediately when new work arrives.
+// Polling remains the fallback. Off by default.
+func WithTaskNotifications() BackendOption {
+	return func(o *Options) {
+		o.TaskNotifications = true
 	}
 }
 
