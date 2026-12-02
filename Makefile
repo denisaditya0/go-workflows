@@ -17,7 +17,7 @@ TEST_FLAGS=-race -count=1 -v
 TEST_SHORT_FLAGS=-short $(TEST_FLAGS)
 
 # Build targets
-.PHONY: all build clean test test-analyzer test-integration test-postgres test-backends lint fmt
+.PHONY: all build clean test test-analyzer test-integration test-postgres test-backends lint fmt release
 
 # Default target
 all: build test lint
@@ -72,4 +72,29 @@ clean:
 	$(GOCLEAN)
 	rm -f coverage.out coverage.html
 	rm -f report.xml
+
+# Tag, push, and create the GitHub Release in one step so a pushed tag is never
+# missing its Release. Usage:
+#   make release TAG=v1.13.3 [NOTES=docs/release-notes/v1.13.3.md]
+# NOTES is recommended; without it gh --generate-notes may be sparse for direct pushes.
+release:
+	@test -n "$(TAG)" || (echo "TAG is required: make release TAG=v1.13.3" && exit 1)
+	@if [ "$$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then echo "Must be on main."; exit 1; fi
+	@if [ -n "$$(git status --porcelain)" ]; then echo "Working tree is not clean; commit first."; exit 1; fi
+	@if git rev-parse -q --verify refs/tags/$(TAG) >/dev/null; then echo "Tag $(TAG) already exists."; exit 1; fi
+	@if [ -n "$(NOTES)" ] && [ ! -f "$(NOTES)" ]; then echo "Notes file not found: $(NOTES)"; exit 1; fi
+	@command -v gh >/dev/null || (echo "GitHub CLI (gh) is required." && exit 1)
+	@echo "Building and vetting $(TAG)..."
+	$(GOBUILD) ./...
+	$(GOCMD) vet ./...
+	@echo "Tagging $(TAG)..."
+	git tag -a $(TAG) -m "$(TAG)"
+	git push origin main $(TAG)
+	@echo "Creating GitHub Release $(TAG)..."
+	@if [ -n "$(NOTES)" ]; then \
+		gh release create $(TAG) --title "$(TAG)" --notes-file "$(NOTES)" --verify-tag --latest; \
+	else \
+		gh release create $(TAG) --title "$(TAG)" --generate-notes --verify-tag --latest; \
+	fi
+	@echo "Released $(TAG): https://github.com/denisaditya0/go-workflows/releases/tag/$(TAG)"
 
