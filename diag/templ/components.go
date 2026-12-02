@@ -65,6 +65,11 @@ type instanceData struct {
 	Result       string   // decoded result payload, if any
 	ErrorJSON    string   // pretty-printed error, if any
 	HasError     bool
+
+	// Action availability, derived from the instance state.
+	CanCancel    bool
+	CanTerminate bool
+	CanRemove    bool
 }
 
 // renderHome executes the home template set against the layout.

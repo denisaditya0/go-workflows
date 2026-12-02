@@ -359,14 +359,14 @@ func createInstance(ctx context.Context, tx *sql.Tx, queue workflow.Queue, wfi *
 
 	_, err = tx.ExecContext(
 		ctx,
-		"INSERT INTO instances (queue, instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, metadata, state, workflow_name, input, previous_execution_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+		"INSERT INTO instances (queue, instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, metadata, state, workflow_name, input, previous_execution_id) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)",
 		string(queue),
 		wfi.InstanceID,
 		wfi.ExecutionID,
 		parentInstanceID,
 		parentExecutionID,
 		parentEventID,
-		metadataJson,
+		string(metadataJson),
 		core.WorkflowInstanceStateActive,
 		name,
 		input,

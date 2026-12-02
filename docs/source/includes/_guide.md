@@ -106,6 +106,24 @@ if err != nil {
 
 `CreateWorkflowInstance` on a client instance will start a new workflow instance. Pass options, a workflow to run, and any inputs.
 
+## Listing workflow instances
+
+`ListWorkflowInstances` pages through instances newest-first and supports filters. It
+requires a backend that implements `diag.Backend` (PostgreSQL does).
+
+```go
+active := core.WorkflowInstanceStateActive
+instances, err := c.ListWorkflowInstances(ctx, diag.InstanceFilter{
+	State:    &active,                             // active / continued / finished
+	Queue:    "default",
+	Metadata: map[string]string{"source": "batch"}, // JSONB containment
+}, "", "", 50)
+```
+
+Filters: `State`, `Queue`, `WorkflowName` (substring), `FailedOnly`, `QuarantinedOnly`,
+and `Metadata` (all key/value pairs must match). Pagination is keyset-based
+(`created_at DESC, instance_id DESC`); pass the last row's `InstanceID`/`ExecutionID` as
+the `after` cursor to get the next page. Metadata containment is backed by a GIN index.
 
 ## Canceling workflows
 
@@ -894,5 +912,9 @@ dead-lettered instances:
 And a way to inspect the history of a workflow instance:
 
 <img src="./images/diag-details.png" width="700">
+
+The instance detail page also offers **Cancel**, **Terminate**, and **Remove** actions
+(POST, with confirmation). Terminate requires a backend that implements
+`backend.WorkflowTerminator`.
 
 

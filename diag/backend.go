@@ -104,6 +104,10 @@ type InstanceFilter struct {
 	// workflow_name contains this substring (case-insensitive).
 	WorkflowName string
 
+	// Metadata, when non-empty, restricts to instances whose metadata contains all of
+	// these key/value pairs (JSONB containment: metadata @> filter).
+	Metadata map[string]string
+
 	// FailedOnly, when true, restricts to instances that finished with an error
 	// (error column IS NOT NULL). Combine with State=Finished for "failed runs".
 	FailedOnly bool
@@ -115,5 +119,5 @@ type InstanceFilter struct {
 
 // IsZero reports whether the filter would narrow nothing.
 func (f InstanceFilter) IsZero() bool {
-	return f.State == nil && f.Queue == "" && f.WorkflowName == "" && !f.FailedOnly && !f.QuarantinedOnly
+	return f.State == nil && f.Queue == "" && f.WorkflowName == "" && len(f.Metadata) == 0 && !f.FailedOnly && !f.QuarantinedOnly
 }

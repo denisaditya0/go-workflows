@@ -5,7 +5,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 )
@@ -28,24 +31,33 @@ func NewServeMux(backend diag.Backend) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-
 		path := strings.Trim(r.URL.Path, "/")
 		if path == "" {
+			if r.Method != http.MethodGet {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
 			handleHome(w, r, backend)
 			return
 		}
 
 		segments := strings.Split(path, "/")
-		if len(segments) == 2 {
+		switch len(segments) {
+		case 2:
+			if r.Method != http.MethodGet {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
 			handleInstance(w, r, backend, segments[0], segments[1])
-			return
+		case 3:
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			handleAction(w, r, backend, segments[0], segments[1], segments[2])
+		default:
+			http.NotFound(w, r)
 		}
-
-		http.NotFound(w, r)
 	})
 
 	return mux
@@ -222,12 +234,56 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 		Result:       result,
 		ErrorJSON:    errJSON,
 		HasError:     hasError,
+		CanCancel:    ref.State == core.WorkflowInstanceStateActive,
+		CanTerminate: ref.State == core.WorkflowInstanceStateActive,
+		CanRemove:    ref.State != core.WorkflowInstanceStateActive,
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := renderInstance(w, d); err != nil {
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// handleAction performs a state-changing action on an instance (cancel, terminate, or
+// remove) and redirects back to the instance or the list.
+func handleAction(w http.ResponseWriter, r *http.Request, b diag.Backend, instanceID, executionID, action string) {
+	instance := core.NewWorkflowInstance(instanceID, executionID)
+	ctx := r.Context()
+
+	var err error
+	switch action {
+	case "cancel":
+		err = b.CancelWorkflowInstance(ctx, instance, history.NewWorkflowCancellationEvent(time.Now()))
+	case "terminate":
+		terminator, ok := b.(backend.WorkflowTerminator)
+		if !ok {
+			http.Error(w, "terminate is not supported by this backend", http.StatusNotImplemented)
+			return
+		}
+		err = terminator.TerminateWorkflowInstance(ctx, instance, history.NewPendingEvent(
+			time.Now(),
+			history.EventType_WorkflowExecutionTerminated,
+			&history.WorkflowExecutionTerminatedAttributes{Reason: "diag"},
+		))
+	case "remove":
+		err = b.RemoveWorkflowInstance(ctx, instance)
+	default:
+		http.NotFound(w, r)
+		return
+	}
+
+	if err != nil {
+		http.Error(w, action+" failed: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if action == "remove" {
+		http.Redirect(w, r, basePath(r)+"/", http.StatusSeeOther)
+		return
+	}
+
+	http.Redirect(w, r, basePath(r)+"/"+instanceID+"/"+executionID, http.StatusSeeOther)
 }
 
 // basePath reconstructs the external mount prefix for building absolute links.

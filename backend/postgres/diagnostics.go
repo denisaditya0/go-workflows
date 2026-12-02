@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -113,6 +114,13 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 	}
 	if filter.QuarantinedOnly {
 		conds = append(conds, "i.quarantined")
+	}
+	if len(filter.Metadata) > 0 {
+		md, err := json.Marshal(filter.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		conds = append(conds, "i.metadata @> "+param(string(md))+"::jsonb")
 	}
 
 	where := ""

@@ -38,6 +38,26 @@
     <dd class="col-sm-9"><code>{{.Info.Queue}}</code></dd>
   </dl>
 
+  {{if or .CanCancel .CanTerminate .CanRemove}}
+  <div class="mb-3 d-flex gap-2">
+    {{if .CanCancel}}
+    <form method="post" action="{{.BasePath}}/{{.Info.Instance.InstanceID}}/{{.Info.Instance.ExecutionID}}/cancel">
+      <button class="btn btn-sm btn-outline-warning" type="submit">Cancel</button>
+    </form>
+    {{end}}
+    {{if .CanTerminate}}
+    <form method="post" action="{{.BasePath}}/{{.Info.Instance.InstanceID}}/{{.Info.Instance.ExecutionID}}/terminate">
+      <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('Force-terminate this workflow? Its queued work will be discarded.');">Terminate</button>
+    </form>
+    {{end}}
+    {{if .CanRemove}}
+    <form method="post" action="{{.BasePath}}/{{.Info.Instance.InstanceID}}/{{.Info.Instance.ExecutionID}}/remove">
+      <button class="btn btn-sm btn-outline-secondary" type="submit" onclick="return confirm('Remove this instance and its history?');">Remove</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+
   <div class="card mb-3">
     <div class="card-header">Input</div>
     <div class="card-body">
