@@ -51,6 +51,12 @@ feature-rich PostgreSQL backend.
 - **Durable scheduler.** Cron and fixed-interval schedules live in PostgreSQL and can run
   embedded in the worker or as a standalone process. See [`scheduler/`](scheduler) and
   [`docs/scheduler.md`](docs/scheduler.md).
+- **Lifecycle controls.** Opt-in quarantine for poisoned workflows — repeated graceful
+  task failures *and* hard-crash loops (expired leases) — plus
+  `client.TerminateWorkflowInstance` for forced stops and backend retention cleanup
+  (`WithRetentionPeriod`).
+- **Low-latency wakeups.** Opt-in PostgreSQL `LISTEN/NOTIFY` task notifications with
+  automatic idle poll backoff and listener health metrics.
 
 For the full design rationale, roadmap, and the explicit caveats behind these decisions, see
 [`docs/decisions.md`](docs/decisions.md), [`docs/architecture.md`](docs/architecture.md), and

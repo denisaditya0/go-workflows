@@ -45,6 +45,16 @@ backend := postgres.NewPostgresBackendWithDB(db, postgres.WithApplyMigrations(tr
 - `WithApplyMigrations(applyMigrations bool)` - Set whether migrations should be applied on startup. Defaults to `true` for `NewPostgresBackend`, `false` for `NewPostgresBackendWithDB`
 - `WithSchema(schema string)` - Target a specific Postgres schema for all tables instead of the role's default (normally `public`). The schema name must be a valid unquoted identifier; it is created if missing, and `search_path` is pinned to it for both migrations and runtime queries. When using `NewPostgresBackendWithDB`, ensure the provided connection's `search_path` includes the schema (or set it via the DSN).
 - `WithBackendOptions(opts ...backend.BackendOption)` - Apply generic backend options
+- Useful generic options via `WithBackendOptions`:
+  - `WithRetentionPeriod(d)` / `WithRetentionCleanInterval(d)` — a worker periodically
+    removes terminal instances older than `d` (see the guide).
+  - `WithTaskNotifications()` — PostgreSQL `LISTEN/NOTIFY` wakeups (opt-in; workers
+    auto-enable poll backoff when active).
+  - `WithMaxWorkflowTaskAttempts(n)` — quarantine after `n` failed task executions
+    (`0` = disabled).
+  - Also: `WithLogger`, `WithMetrics`, `WithConverter`, `WithContextPropagator`,
+    `WithStickyTimeout`, `WithWorkflowLockTimeout`, `WithActivityLockTimeout`,
+    `WithMaxHistorySize`, `WithWorkerName`, `WithRemoveContinuedAsNewInstances`.
 
 
 ### Schema
@@ -57,6 +67,12 @@ See `backend/postgres/db/migrations` for the schema and migrations. Main tables:
 - `activities` - Queue of pending activities
 - `attributes` - Payloads of events
 - `schedules` - Durable cron/interval triggers read by the scheduler (`backend.ScheduleStore`)
+
+Lifecycle columns on `instances`: promoted `workflow_name` / `input` / `result` / `error`,
+`previous_execution_id` (ContinueAsNew lineage), and the quarantine counters
+`task_failure_count` / `task_rescue_count` plus the `quarantined` flag. Migration `000011`
+adds `pg_notify` triggers on `pending_events` and `activities` used by opt-in task
+notifications; `000007` indexes the paginated instance list.
 
 The PostgreSQL backend also implements `backend.ScheduleStore`, which the `scheduler` package uses to persist and claim schedules. Backends that do not implement it cannot host a scheduler.
 

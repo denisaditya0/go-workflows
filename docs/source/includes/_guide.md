@@ -155,6 +155,26 @@ func Workflow2(ctx workflow.Context, msg string) (string, error) {
 
 If you need to run any activities or make calls using `workflow.Context` you need to create a new context with `workflow.NewDisconnectedContext`, since the original context is canceled at this point.
 
+## Terminating workflows
+
+Cancellation is cooperative: a workflow that never yields (or ignores cancellation) keeps
+running. To force-stop an instance without running any of its code, terminate it:
+
+```go
+err := c.TerminateWorkflowInstance(ctx, workflowInstance, "stuck after deploy")
+if err != nil {
+	// backend.ErrInstanceNotFound, or ErrNotSupported on a backend that cannot terminate
+}
+```
+
+Terminate transitions the instance to `Finished` immediately, appends a
+`WorkflowExecutionTerminated` history event (so `GetWorkflowResult` returns
+`client.ErrWorkflowTerminated`), discards its queued work, and records the promoted error.
+It is idempotent — terminating an already-terminal instance is a no-op. It requires a
+backend that implements `backend.WorkflowTerminator` (the PostgreSQL backend does).
+
+Use **cancel** when the workflow should clean up; use **terminate** when it must stop now.
+
 ## Workers
 
 ```go
@@ -202,6 +222,27 @@ w := worker.New(b, &worker.Options{
 	DrainTimeout:               30 * time.Second,
 })
 ```
+
+### Task-ready notifications (PostgreSQL)
+
+Workers poll on a fixed cadence by default. On PostgreSQL you can opt into
+`LISTEN/NOTIFY` so a worker polls immediately when new work is enqueued:
+
+```go
+b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
+	backend.WithTaskNotifications(),
+))
+```
+
+With notifications enabled the worker also turns on adaptive backoff automatically
+(`MaxPollingInterval` defaults to 30s, multiplier 2.0), so it polls frequently only after
+a wakeup and backs off while idle. Polling remains the fallback if a notification is
+missed; tune the cap with `MaxWorkflowPollingInterval` / `MaxActivityPollingInterval`.
+
+The listener uses one connection from the pool and reports
+`workflows.notify.listener.connected` (gauge) and `workflows.notify.listener.reconnects`
+(counter) so missed-wakeup windows are visible. It is opt-in; disabling it restores plain
+periodic polling.
 
 ## Queues
 
@@ -470,6 +511,26 @@ func Activity1(ctx context.Context, name string) (int, error) {
 
 `activity.Attempt` returns the current attempt retry.
 
+### Poisoned workflows (quarantine)
+
+The engine already fails a workflow for deterministic failures (panics, history-size
+overruns, replay mismatches). A task that fails *before* producing a result — executor
+construction, metadata/propagator, or replay-load errors — is retried indefinitely by
+default. To bound that, opt into quarantine:
+
+```go
+b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
+	backend.WithMaxWorkflowTaskAttempts(5),
+))
+```
+
+After that many consecutive task failures (graceful errors) or expired leases (a task
+that crashes the worker and never returns), the instance is completed as failed with the
+last error and marked `instances.quarantined = true`, so it stops being scheduled. The
+counter resets on any successful completion, and cancellations never count. The default
+is `0` (disabled), and only backends implementing `backend.WorkflowTaskFailureRecorder`
+honor it. Quarantined instances are visible via `diag` (`?state=quarantined`).
+
 ## `ContinueAsNew`
 
 ```go
@@ -648,6 +709,19 @@ err := c.StartAutoExpiration(ctx, 24*time.Hour)
 
 When you call this on a client, a workflow will be started in the `system` queue that will periodically run and remove finished workflow instances that are older than the specified delay.
 
+Alternatively, let the worker run a built-in retention cleaner (no system workflow):
+
+```go
+b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
+	backend.WithRetentionPeriod(7 * 24 * time.Hour),
+	// optional; defaults to one hour
+	backend.WithRetentionCleanInterval(time.Hour),
+))
+```
+
+It periodically calls `RemoveWorkflowInstances(RemoveFinishedBefore(now - period))`.
+There is no leader election; the deletes are idempotent, so every worker may run it.
+
 ## Scheduling workflows
 
 The scheduler adds durable, cron- and interval-driven triggers. A schedule is stored in Postgres; when due it creates a workflow instance, which then runs through the normal worker flow. Because the trigger state lives in the database, the scheduler can run **embedded in a worker** or **standalone** in its own process.
@@ -806,7 +880,9 @@ go http.ListenAndServe(":3000", m)
 
 For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `diag.Backend`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
 
-It provides a simple paginated list of workflow instances:
+It provides a simple paginated list of workflow instances. The list supports filters
+(state, queue, workflow name) and a `quarantined` filter (`?state=quarantined`) for
+dead-lettered instances:
 
 <img src="./images/diag-list.png" width="700">
 
