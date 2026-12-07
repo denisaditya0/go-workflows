@@ -19,6 +19,129 @@ func (pb *postgresBackend) PrepareActivityQueues(ctx context.Context, queues []w
 
 // GetActivityTask returns a pending activity task or nil if there are no pending activities
 func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
+	tasks, err := pb.GetActivityTasks(ctx, queues, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+	return tasks[0], nil
+}
+
+// GetActivityTasks claims up to limit pending activities in a single transaction.
+func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	if limit == 1 {
+		t, err := pb.getActivityTaskSingle(ctx, queues)
+		if err != nil || t == nil {
+			return nil, err
+		}
+		return []*backend.ActivityTask{t}, nil
+	}
+	return pb.getActivityTasksBatch(ctx, queues, limit)
+}
+
+func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+	if len(queues) == 0 {
+		return nil, errors.New("no queues provided")
+	}
+
+	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelReadCommitted,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	now := time.Now()
+
+	args := make([]any, 0, len(queues)+4)
+	args = append(args,
+		now,                                     // $1 locked_until compare
+		now.Add(pb.options.ActivityLockTimeout), // $2 new locked_until
+		pb.workerName,                           // $3 worker
+	)
+	for _, q := range queues {
+		args = append(args, string(q))
+	}
+	queuePH := pgPlaceholders(4, len(queues))
+	limitIdx := len(args) + 1
+	args = append(args, limit)
+
+	query := fmt.Sprintf(`WITH due AS (
+			SELECT a.id
+			FROM activities a
+			WHERE (a.locked_until IS NULL OR a.locked_until < $1) AND a.queue IN (%s)
+			ORDER BY a.id
+			LIMIT $%d
+			FOR UPDATE OF a SKIP LOCKED
+		),
+		claimed AS (
+			UPDATE activities a
+			SET locked_until = $2, worker = $3
+			FROM due
+			WHERE a.id = due.id
+			RETURNING a.id, a.activity_id, a.instance_id, a.execution_id, a.queue,
+				a.event_type, a.timestamp, a.schedule_event_id, a.visible_at
+		)
+		SELECT c.id, c.activity_id, c.instance_id, c.execution_id, c.queue,
+			c.event_type, c.timestamp, c.schedule_event_id, at.data, c.visible_at
+		FROM claimed c
+		LEFT JOIN attributes at ON at.event_id = c.activity_id AND at.instance_id = c.instance_id AND at.execution_id = c.execution_id
+		ORDER BY c.id`, queuePH, limitIdx)
+
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("claiming activity tasks: %w", err)
+	}
+
+	tasks := make([]*backend.ActivityTask, 0, limit)
+	for rows.Next() {
+		var id int64
+		var instanceID, executionID, queue string
+		var attributes []byte
+		event := &history.Event{}
+
+		if err := rows.Scan(
+			&id, &event.ID, &instanceID, &executionID, &queue, &event.Type,
+			&event.Timestamp, &event.ScheduleEventID, &attributes, &event.VisibleAt); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scanning activity task: %w", err)
+		}
+
+		a, err := history.DeserializeAttributes(event.Type, attributes)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("deserializing attributes: %w", err)
+		}
+		event.Attributes = a
+
+		tasks = append(tasks, &backend.ActivityTask{
+			ID:               event.ID,
+			ActivityID:       event.ID,
+			Queue:            workflow.Queue(queue),
+			WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
+			Event:            event,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return tasks, nil
+}
+
+func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}

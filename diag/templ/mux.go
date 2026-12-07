@@ -68,10 +68,11 @@ func handleHome(w http.ResponseWriter, r *http.Request, b diag.Backend) {
 
 	count := 20
 	if c := q.Get("count"); c != "" {
-		if n, err := strconv.Atoi(c); err == nil && n > 0 {
+		if n, err := strconv.Atoi(c); err == nil {
 			count = n
 		}
 	}
+	count = diag.ClampPageSize(count, 20)
 
 	page := 1
 	if p := q.Get("page"); p != "" {

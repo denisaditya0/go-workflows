@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -22,6 +23,279 @@ func (pb *postgresBackend) PrepareWorkflowQueues(ctx context.Context, queues []w
 
 // GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
 func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
+	tasks, err := pb.GetWorkflowTasks(ctx, queues, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+	return tasks[0], nil
+}
+
+// GetWorkflowTasks claims up to limit ready workflow tasks in a single transaction.
+func (pb *postgresBackend) GetWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	if limit == 1 {
+		t, err := pb.getWorkflowTaskSingle(ctx, queues)
+		if err != nil || t == nil {
+			return nil, err
+		}
+		return []*backend.WorkflowTask{t}, nil
+	}
+	return pb.getWorkflowTasksBatch(ctx, queues, limit)
+}
+
+// instanceKey builds a map key for an (instance_id, execution_id) pair.
+func instanceKey(instanceID, executionID string) string {
+	return instanceID + "\x00" + executionID
+}
+
+func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+	if len(queues) == 0 {
+		return nil, errors.New("no queues provided")
+	}
+
+	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelReadCommitted,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	now := time.Now()
+	rescueEnabled := pb.options.MaxWorkflowTaskAttempts > 0
+
+	args := []any{
+		core.WorkflowInstanceStateActive, // $1 state
+		now,                              // $2 event visible_at
+		now,                              // $3 locked_until compare
+		now,                              // $4 sticky_until compare
+		pb.workerName,                    // $5 worker
+	}
+	for _, q := range queues {
+		args = append(args, string(q))
+	}
+	queuePH := pgPlaceholders(6, len(queues))
+	limitIdx := len(args) + 1
+	args = append(args, limit)
+	rescueIdx := len(args) + 1
+	args = append(args, rescueEnabled)
+	lockIdx := len(args) + 1
+	args = append(args, now.Add(pb.options.WorkflowLockTimeout))
+
+	claimQuery := fmt.Sprintf(`WITH due AS (
+			SELECT i.id
+			FROM instances i
+			WHERE i.state = $1 AND i.completed_at IS NULL
+				AND (i.locked_until IS NULL OR i.locked_until < $3)
+				AND (i.sticky_until IS NULL OR i.sticky_until < $4 OR i.worker = $5)
+				AND i.queue IN (%s)
+				AND EXISTS (
+					SELECT 1 FROM pending_events pe
+					WHERE pe.instance_id = i.instance_id
+					  AND pe.execution_id = i.execution_id
+					  AND (pe.visible_at IS NULL OR pe.visible_at <= $2)
+				)
+			ORDER BY i.id
+			LIMIT $%d
+			FOR UPDATE OF i SKIP LOCKED
+		)
+		UPDATE instances i
+		SET locked_until = $%d,
+			worker = $5,
+			task_rescue_count = task_rescue_count + CASE WHEN $%d AND i.locked_until IS NOT NULL THEN 1 ELSE 0 END
+		FROM due
+		WHERE i.id = due.id
+		RETURNING i.id, i.queue, i.instance_id, i.execution_id, i.parent_instance_id, i.parent_execution_id,
+			i.parent_schedule_event_id, i.metadata, i.sticky_until, i.task_rescue_count`,
+		queuePH, limitIdx, lockIdx, rescueIdx)
+
+	type claimedInstance struct {
+		id                int
+		queue             string
+		instanceID        string
+		executionID       string
+		parentInstanceID  sql.NullString
+		parentExecutionID sql.NullString
+		parentEventID     sql.NullInt64
+		metadataJSON      sql.NullString
+		stickyUntil       sql.NullTime
+		rescueCount       int
+	}
+
+	rows, err := tx.QueryContext(ctx, claimQuery, args...)
+	if err != nil {
+		return nil, fmt.Errorf("claiming workflow tasks: %w", err)
+	}
+
+	var claimed []*claimedInstance
+	for rows.Next() {
+		c := &claimedInstance{}
+		if err := rows.Scan(
+			&c.id, &c.queue, &c.instanceID, &c.executionID, &c.parentInstanceID, &c.parentExecutionID,
+			&c.parentEventID, &c.metadataJSON, &c.stickyUntil, &c.rescueCount,
+		); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scanning claimed instance: %w", err)
+		}
+		claimed = append(claimed, c)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	if len(claimed) == 0 {
+		return nil, nil
+	}
+
+	// Pair placeholders for the claimed (instance_id, execution_id) set.
+	pairPlaceholders := func(startIdx int) (string, []any) {
+		placeholders := make([]string, len(claimed))
+		pairArgs := make([]any, 0, len(claimed)*2)
+		for i, c := range claimed {
+			s := startIdx + i*2
+			placeholders[i] = fmt.Sprintf("($%d, $%d)", s, s+1)
+			pairArgs = append(pairArgs, c.instanceID, c.executionID)
+		}
+		return strings.Join(placeholders, ", "), pairArgs
+	}
+
+	// Fetch all visible pending events for the claimed instances in one query.
+	pairPH, pairArgs := pairPlaceholders(2)
+	eventsQuery := fmt.Sprintf(`SELECT pe.instance_id, pe.execution_id, pe.event_id, pe.sequence_id, pe.event_type, pe.timestamp, pe.schedule_event_id, a.data, pe.visible_at
+			FROM pending_events pe
+			LEFT JOIN attributes a ON pe.instance_id = a.instance_id AND pe.execution_id = a.execution_id AND pe.event_id = a.event_id
+			WHERE (pe.instance_id, pe.execution_id) IN (%s)
+			  AND (pe.visible_at IS NULL OR pe.visible_at <= $1)
+			ORDER BY pe.id`, pairPH)
+	eventArgs := append([]any{now}, pairArgs...)
+
+	evRows, err := tx.QueryContext(ctx, eventsQuery, eventArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("fetching workflow task events: %w", err)
+	}
+
+	eventsByInstance := make(map[string][]*history.Event, len(claimed))
+	for evRows.Next() {
+		var instanceID, executionID string
+		var attributes []byte
+		ev := &history.Event{}
+		if err := evRows.Scan(
+			&instanceID, &executionID, &ev.ID, &ev.SequenceID, &ev.Type,
+			&ev.Timestamp, &ev.ScheduleEventID, &attributes, &ev.VisibleAt,
+		); err != nil {
+			evRows.Close()
+			return nil, fmt.Errorf("scanning workflow task event: %w", err)
+		}
+		a, err := history.DeserializeAttributes(ev.Type, attributes)
+		if err != nil {
+			evRows.Close()
+			return nil, fmt.Errorf("deserializing attributes: %w", err)
+		}
+		ev.Attributes = a
+		key := instanceKey(instanceID, executionID)
+		eventsByInstance[key] = append(eventsByInstance[key], ev)
+	}
+	if err := evRows.Err(); err != nil {
+		evRows.Close()
+		return nil, err
+	}
+	evRows.Close()
+
+	// Fetch the latest sequence id per claimed instance in one query.
+	pairPH2, pairArgs2 := pairPlaceholders(1)
+	seqQuery := fmt.Sprintf(`SELECT instance_id, execution_id, MAX(sequence_id)
+			FROM history
+			WHERE (instance_id, execution_id) IN (%s)
+			GROUP BY instance_id, execution_id`, pairPH2)
+	seqRows, err := tx.QueryContext(ctx, seqQuery, pairArgs2...)
+	if err != nil {
+		return nil, fmt.Errorf("fetching last sequence ids: %w", err)
+	}
+
+	lastSequence := make(map[string]int64, len(claimed))
+	for seqRows.Next() {
+		var instanceID, executionID string
+		var seq int64
+		if err := seqRows.Scan(&instanceID, &executionID, &seq); err != nil {
+			seqRows.Close()
+			return nil, fmt.Errorf("scanning last sequence id: %w", err)
+		}
+		lastSequence[instanceKey(instanceID, executionID)] = seq
+	}
+	if err := seqRows.Err(); err != nil {
+		seqRows.Close()
+		return nil, err
+	}
+	seqRows.Close()
+
+	tasks := make([]*backend.WorkflowTask, 0, len(claimed))
+	for _, c := range claimed {
+		key := instanceKey(c.instanceID, c.executionID)
+		events := eventsByInstance[key]
+		if len(events) == 0 {
+			// Defensive: the EXISTS filter should guarantee events. If they vanished,
+			// release the lock instead of holding it until the lease expires.
+			if _, err := tx.ExecContext(ctx, "UPDATE instances SET locked_until = NULL WHERE id = $1", c.id); err != nil {
+				return nil, err
+			}
+			continue
+		}
+
+		var wfi *workflow.Instance
+		if c.parentInstanceID.Valid && c.parentExecutionID.Valid && c.parentEventID.Valid {
+			wfi = core.NewSubWorkflowInstance(c.instanceID, c.executionID, core.NewWorkflowInstance(c.parentInstanceID.String, c.parentExecutionID.String), c.parentEventID.Int64)
+		} else {
+			wfi = core.NewWorkflowInstance(c.instanceID, c.executionID)
+		}
+
+		var md *metadata.WorkflowMetadata
+		if c.metadataJSON.Valid {
+			if err := json.Unmarshal([]byte(c.metadataJSON.String), &md); err != nil {
+				return nil, fmt.Errorf("parsing workflow metadata: %w", err)
+			}
+		}
+
+		t := &backend.WorkflowTask{
+			ID:                    wfi.InstanceID,
+			WorkflowInstance:      wfi,
+			WorkflowInstanceState: core.WorkflowInstanceStateActive,
+			Metadata:              md,
+			NewEvents:             events,
+			Queue:                 workflow.Queue(c.queue),
+		}
+
+		if pb.options.MaxWorkflowTaskAttempts > 0 && c.rescueCount >= pb.options.MaxWorkflowTaskAttempts {
+			t.Quarantined = true
+		}
+
+		for _, ev := range t.NewEvents {
+			if err := injectPromotedInput(ctx, tx, c.instanceID, c.executionID, ev); err != nil {
+				return nil, err
+			}
+			if err := injectPromotedResult(ctx, tx, c.instanceID, c.executionID, ev); err != nil {
+				return nil, err
+			}
+		}
+
+		t.LastSequenceID = lastSequence[key]
+		tasks = append(tasks, t)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return tasks, nil
+}
+
+func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}

@@ -275,6 +275,31 @@ func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*b
 	return t, nil
 }
 
+// GetBatch claims up to limit workflow tasks in one round-trip when the backend
+// supports batching, otherwise it falls back to claiming one at a time.
+func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.WorkflowTask, error) {
+	if bg, ok := wtw.backend.(backend.WorkflowTaskBatchGetter); ok {
+		tasks, err := bg.GetWorkflowTasks(ctx, queues, limit)
+		if err != nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil, nil
+		}
+		return tasks, err
+	}
+
+	tasks := make([]*backend.WorkflowTask, 0, limit)
+	for len(tasks) < limit {
+		t, err := wtw.Get(ctx, queues)
+		if err != nil {
+			return tasks, err
+		}
+		if t == nil {
+			break
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, nil
+}
+
 func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.WorkflowTask) (executor.WorkflowExecutor, error) {
 	// Try to get a cached executor
 	e, ok, err := wtw.cache.Get(ctx, t.WorkflowInstance)

@@ -39,8 +39,22 @@ type Options struct {
 	// retention period or never.
 	RemoveContinuedAsNewInstances bool
 
-	// MaxHistorySize is the maximum size of a workflow history. If a workflow exceeds this size, it will be failed.
+	// MaxHistorySize is the maximum number of history events a workflow may
+	// accumulate. When a task would push the replayed history past this count the
+	// workflow is failed, bounding unbounded growth. This is an event count, not a
+	// byte size; see MaxPayloadSize for the per-payload budget.
 	MaxHistorySize int64
+
+	// MaxPayloadSize, when > 0, bounds the serialized size in bytes of any single
+	// payload written by the engine (workflow/activity inputs, results, signals,
+	// sub-workflow inputs). Payloads over the limit are rejected at conversion time.
+	// 0 (the default) disables the check. This is applied when the backend is
+	// constructed; see Options.Finalize.
+	MaxPayloadSize int64
+
+	// converterWrapped guards against wrapping the converter more than once when
+	// Finalize is called by multiple constructors.
+	converterWrapped bool
 
 	// MaxWorkflowTaskAttempts bounds how many consecutive times a workflow task may
 	// fail to execute before the instance is quarantined (failed with the last error)
@@ -109,10 +123,11 @@ func WithMetrics(client metrics.Client) BackendOption {
 }
 
 // WithConverter sets a custom converter for serializing and deserializing workflow inputs and results.
-// If not set, converter.DefaultConverter will be used.
+// If not explicitly set, converter.DefaultConverter is used.
 func WithConverter(converter converter.Converter) BackendOption {
 	return func(o *Options) {
 		o.Converter = converter
+		o.converterWrapped = false
 	}
 }
 
@@ -133,8 +148,9 @@ func WithRemoveContinuedAsNewInstances() BackendOption {
 	}
 }
 
-// WithMaxHistorySize sets the maximum size of a workflow history in bytes.
-// If a workflow exceeds this size, it will be failed to prevent unbounded growth.
+// WithMaxHistorySize sets the maximum number of history events a workflow may
+// accumulate. When a task would push the history past this count the workflow is
+// failed, preventing unbounded growth.
 func WithMaxHistorySize(size int64) BackendOption {
 	return func(o *Options) {
 		o.MaxHistorySize = size
@@ -201,6 +217,27 @@ func WithActivityLockTimeout(timeout time.Duration) BackendOption {
 	}
 }
 
+// WithMaxPayloadSize bounds the serialized size in bytes of any single payload
+// written by the engine (inputs, results, signals). A payload over the limit is
+// rejected at conversion time with converter.ErrPayloadTooLarge. 0 disables the
+// check. The limit is applied when the backend is constructed.
+func WithMaxPayloadSize(size int64) BackendOption {
+	return func(o *Options) {
+		o.MaxPayloadSize = size
+		o.converterWrapped = false
+	}
+}
+
+// Finalize applies derived defaults that depend on the final combination of
+// options, such as wrapping the converter with the payload-size limit. It is
+// idempotent and safe to call from multiple backend constructors.
+func (o *Options) Finalize() {
+	if o.MaxPayloadSize > 0 && !o.converterWrapped {
+		o.Converter = converter.WithMaxSize(o.Converter, o.MaxPayloadSize)
+		o.converterWrapped = true
+	}
+}
+
 func ApplyOptions(opts ...BackendOption) *Options {
 	options := DefaultOptions
 
@@ -211,6 +248,8 @@ func ApplyOptions(opts ...BackendOption) *Options {
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
+
+	options.Finalize()
 
 	return &options
 }

@@ -17,6 +17,9 @@ import (
 type TaskWorker[Task, Result any] interface {
 	Start(context.Context, []core.Queue) error
 	Get(context.Context, []core.Queue) (*Task, error)
+	// GetBatch claims up to limit tasks in one round-trip. The worker only calls it
+	// when BatchSize > 1; backends without batch support may return fewer tasks.
+	GetBatch(context.Context, []core.Queue, int) ([]*Task, error)
 	Extend(context.Context, *Task) error
 	Execute(context.Context, *Task) (*Result, error)
 	Complete(context.Context, *Result, *Task) error
@@ -28,6 +31,9 @@ type Worker[Task, TaskResult any] struct {
 	tw TaskWorker[Task, TaskResult]
 
 	taskQueue *workQueue[Task]
+
+	// batchSize is the maximum number of tasks claimed per poll. 1 disables batching.
+	batchSize int
 
 	logger *slog.Logger
 
@@ -76,7 +82,12 @@ type WorkerOptions struct {
 	// before canceling them. 0 waits indefinitely.
 	DrainTimeout time.Duration
 
+	// Queues is the set of queues this worker consumes.
 	Queues []core.Queue
+
+	// BatchSize is the maximum number of tasks claimed per poll. Values below 2
+	// disable batching (one task per poll).
+	BatchSize int
 }
 
 func NewWorker[Task, TaskResult any](
@@ -100,10 +111,16 @@ func NewWorker[Task, TaskResult any](
 	ready := taskReady(b)
 	applyNotifyDefaults(options, ready)
 
+	batchSize := options.BatchSize
+	if batchSize < 2 {
+		batchSize = 1
+	}
+
 	return &Worker[Task, TaskResult]{
 		tw:             tw,
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
+		batchSize:      batchSize,
 		logger:         b.Options().Logger,
 		ready:          ready,
 		dispatcherDone: make(chan struct{}, 1),
@@ -185,32 +202,72 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 		default:
 		}
 
-		// Reserve slot for work we might get. This blocks if there are no slots available.
-		if err := w.taskQueue.reserve(ctx); err != nil {
-			if errors.Is(err, context.Canceled) {
-				return
+		// Reserve slots for the work we are about to claim. When batching is
+		// enabled this may reserve several slots at once; otherwise it reserves
+		// exactly one. If no slots are free, block until one becomes available.
+		batch := w.batchSize
+		reserved := w.taskQueue.reserveUpTo(batch)
+		if reserved == 0 {
+			if err := w.taskQueue.reserve(ctx); err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+			}
+			reserved = 1
+		}
+
+		var tasks []*Task
+		var err error
+		if batch > 1 {
+			tasks, err = w.pollBatch(ctx, reserved)
+		} else {
+			var task *Task
+			task, err = w.poll(ctx, w.options.PollTimeout)
+			if task != nil {
+				tasks = []*Task{task}
 			}
 		}
 
-		task, err := w.poll(ctx, w.options.PollTimeout)
 		if err != nil {
-			if !errors.Is(err, context.Canceled) {
-				w.logger.ErrorContext(ctx, "error polling task", "error", err)
-				w.taskQueue.release()
+			w.taskQueue.releaseN(reserved)
+			if errors.Is(err, context.Canceled) {
+				return
 			}
-		} else if task != nil {
-			if err := w.taskQueue.add(ctx, task); err != nil {
-				if !errors.Is(err, context.Canceled) {
-					w.logger.ErrorContext(ctx, "error adding task to queue", "error", err)
-					w.taskQueue.release()
+			w.logger.ErrorContext(ctx, "error polling task", "error", err)
+			// Fall through to the backoff/wait below.
+		} else if len(tasks) > 0 {
+			// Never enqueue more tasks than we reserved slots for: each enqueued task
+			// causes the dispatcher to release exactly one slot. A backend that
+			// ignores the limit would otherwise over-release and block.
+			if len(tasks) > reserved {
+				tasks = tasks[:reserved]
+			}
+
+			added := 0
+			var addErr error
+			for _, t := range tasks {
+				if addErr = w.taskQueue.add(ctx, t); addErr != nil {
+					break
 				}
+				added++
 			}
-			// Got task — reset to base interval
+			// Release slots reserved for tasks we did not enqueue (fewer tasks
+			// were ready, or adding failed mid-batch).
+			w.taskQueue.releaseN(reserved - added)
+
+			if addErr != nil {
+				if errors.Is(addErr, context.Canceled) {
+					return
+				}
+				w.logger.ErrorContext(ctx, "error adding task to queue", "error", addErr)
+			}
+
+			// Got work — reset to base interval and check again right away.
 			currentInterval = w.options.PollingInterval
-			continue // check for new tasks right away
+			continue
 		} else {
-			// Did not use the reserved slot, release
-			w.taskQueue.release()
+			// Did not use the reserved slots, release them.
+			w.taskQueue.releaseN(reserved)
 
 			// Back off on empty poll if adaptive polling is enabled
 			if w.options.MaxPollingInterval > 0 {
@@ -233,6 +290,30 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			}
 		}
 	}
+}
+
+func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]*Task, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	timeout := w.options.PollTimeout
+	if timeout == 0 {
+		timeout = 30 * time.Second
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	tasks, err := w.tw.GetBatch(ctx, w.options.Queues, limit)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return tasks, nil
 }
 
 func (w *Worker[Task, TaskResult]) backoff(current time.Duration) time.Duration {

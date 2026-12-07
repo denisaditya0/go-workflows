@@ -229,6 +229,11 @@ Each worker polls its queue(s). `WorkflowPollingInterval` / `ActivityPollingInte
 `MaxActivityPollingInterval` enable adaptive backoff on empty polls — useful when
 running many idle workers.
 
+`WorkflowBatchSize` / `ActivityBatchSize` control how many tasks one poll may claim
+(default 1; set `N > 1` to batch). Batching claims several tasks in a single
+`FOR UPDATE SKIP LOCKED` transaction, cutting round-trips under load. Claimed tasks
+still respect `MaxParallelWorkflowTasks` / `MaxParallelActivityTasks`.
+
 `WaitForCompletion` waits for in-flight tasks to finish. Set `Options.DrainTimeout`
 to bound that wait: tasks still running when it elapses are canceled so shutdown
 cannot hang on a stuck task. The zero value waits indefinitely.

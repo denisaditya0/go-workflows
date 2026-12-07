@@ -44,8 +44,10 @@ backend := postgres.NewPostgresBackendWithDB(db, postgres.WithApplyMigrations(tr
 - `WithPostgresOptions(f func(db *sql.DB))` - Apply custom options to the PostgreSQL database connection
 - `WithApplyMigrations(applyMigrations bool)` - Set whether migrations should be applied on startup. Defaults to `true` for `NewPostgresBackend`, `false` for `NewPostgresBackendWithDB`
 - `WithSchema(schema string)` - Target a specific Postgres schema for all tables instead of the role's default (normally `public`). The schema name must be a valid unquoted identifier; it is created if missing, and `search_path` is pinned to it for both migrations and runtime queries. When using `NewPostgresBackendWithDB`, ensure the provided connection's `search_path` includes the schema (or set it via the DSN).
+- `WithSSLMode(mode string)` - The `sslmode` used when building the DSN: `disable`, `allow`, `prefer`, `require`, `verify-ca`, or `verify-full`. Defaults to `disable` (historical behavior). Use `prefer` to encrypt when the server supports it, or `verify-full` together with a CA for full certificate verification.
 - `WithBackendOptions(opts ...backend.BackendOption)` - Apply generic backend options
 - Useful generic options via `WithBackendOptions`:
+  - `WithMaxPayloadSize(bytes int64)` — reject any single serialized payload (workflow/activity inputs, results, signals) larger than `bytes`. `0` (default) disables the check.
   - `WithRetentionPeriod(d)` / `WithRetentionCleanInterval(d)` — a worker periodically
     removes terminal instances older than `d` (see the guide).
   - `WithTaskNotifications()` — PostgreSQL `LISTEN/NOTIFY` wakeups (opt-in; workers
@@ -74,7 +76,10 @@ Lifecycle columns on `instances`: promoted `workflow_name` / `input` / `result` 
 `jsonb` with a GIN index (migration `000012`) backing containment filters
 (`client.ListWorkflowInstances` / `diag.InstanceFilter.Metadata`). Migration `000011`
 adds `pg_notify` triggers on `pending_events` and `activities` used by opt-in task
-notifications; `000007` indexes the paginated instance list.
+notifications; `000007` indexes the paginated instance list. `000013` adds the
+batch-claim/stats indexes (`idx_instances_claim`, `idx_activities_claim`,
+`idx_activities_queue`) plus an optional `pg_trgm` index for workflow-name search
+(created only when the extension is available).
 
 The PostgreSQL backend also implements `backend.ScheduleStore`, which the `scheduler` package uses to persist and claim schedules. Backends that do not implement it cannot host a scheduler.
 

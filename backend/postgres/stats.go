@@ -44,7 +44,7 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 		ctx,
 		`SELECT i.queue, COUNT(*)
 			FROM instances i
-			INNER JOIN pending_events pe ON i.instance_id = pe.instance_id
+			INNER JOIN pending_events pe ON i.instance_id = pe.instance_id AND i.execution_id = pe.execution_id
 			WHERE
 				i.state = $1 AND i.completed_at IS NULL
 				AND (pe.visible_at IS NULL OR pe.visible_at <= $2)

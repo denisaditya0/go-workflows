@@ -45,11 +45,14 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 		opt(options)
 	}
 
-	if err := options.validateSchema(); err != nil {
+	if err := options.validate(); err != nil {
 		panic(err)
 	}
 
-	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable", host, port, user, password, database)
+	// Apply payload-size limits and other derived defaults after all options are set.
+	options.Options.Finalize()
+
+	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=%s", host, port, user, password, database, options.sslMode())
 	if options.Schema != "" {
 		// pgx accepts search_path as a DSN keyword; applied per physical connection
 		// so it survives pool churn.
@@ -99,9 +102,12 @@ func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
 		opt(options)
 	}
 
-	if err := options.validateSchema(); err != nil {
+	if err := options.validate(); err != nil {
 		panic(err)
 	}
+
+	// Apply payload-size limits and other derived defaults after all options are set.
+	options.Options.Finalize()
 
 	b := &postgresBackend{
 		dsn:            "",

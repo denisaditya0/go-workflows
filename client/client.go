@@ -13,6 +13,7 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/cenkalti/backoff/v4"
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/backend/payload"
@@ -103,12 +104,22 @@ func (c *Client) CreateWorkflowInstance(ctx context.Context, options WorkflowIns
 // components such as the scheduler, which persist encoded inputs and must not
 // re-encode them (re-encoding an `any` value can change its representation).
 func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options WorkflowInstanceOptions, workflowName string, inputs []payload.Payload) (*workflow.Instance, error) {
-	if workflowName == "" {
-		return nil, errors.New("workflow name must not be empty")
+	if err := core.ValidateWorkflowName(workflowName); err != nil {
+		return nil, err
 	}
 
 	if err := core.ValidateInstanceID(options.InstanceID); err != nil {
 		return nil, err
+	}
+
+	// Inputs may arrive already encoded (e.g. from the scheduler), bypassing the
+	// converter. Enforce the payload-size budget here for that path as well.
+	if max := c.backend.Options().MaxPayloadSize; max > 0 {
+		for _, in := range inputs {
+			if int64(len(in)) > max {
+				return nil, fmt.Errorf("%w: %d > %d bytes", converter.ErrPayloadTooLarge, len(in), max)
+			}
+		}
 	}
 
 	if options.Queue == "" {

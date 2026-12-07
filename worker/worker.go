@@ -129,12 +129,18 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 
 	validateQueues(options.ActivityQueues)
 
+	activityBatchSize := options.ActivityBatchSize
+	if activityBatchSize == 0 {
+		activityBatchSize = 1
+	}
+
 	activityWorker := internal.NewActivityWorker(backend, registry, clock.New(), internal.WorkerOptions{
 		Pollers:            options.ActivityPollers,
 		PollingInterval:    options.ActivityPollingInterval,
 		MaxPollingInterval: options.MaxActivityPollingInterval,
 		BackoffMultiplier:  options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:   options.MaxParallelActivityTasks,
+		BatchSize:          activityBatchSize,
 		HeartbeatInterval:  options.ActivityHeartbeatInterval,
 		PollTimeout:        options.ActivityPollTimeout,
 		DrainTimeout:       drainTimeout,
@@ -152,6 +158,11 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 
 	validateQueues(options.WorkflowQueues)
 
+	workflowBatchSize := options.WorkflowBatchSize
+	if workflowBatchSize == 0 {
+		workflowBatchSize = 1
+	}
+
 	workflowWorker := internal.NewWorkflowWorker(backend, registry, internal.WorkflowWorkerOptions{
 		WorkerOptions: internal.WorkerOptions{
 			Pollers:            options.WorkflowPollers,
@@ -159,6 +170,7 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			MaxPollingInterval: options.MaxWorkflowPollingInterval,
 			BackoffMultiplier:  options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:   options.MaxParallelWorkflowTasks,
+			BatchSize:          workflowBatchSize,
 			HeartbeatInterval:  options.WorkflowHeartbeatInterval,
 			PollTimeout:        options.WorkflowPollTimeout,
 			DrainTimeout:       drainTimeout,

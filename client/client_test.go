@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -66,6 +68,37 @@ func Test_Client_CreateWorkflowInstance_NameGiven(t *testing.T) {
 	}, "workflowName", "foo")
 	require.NoError(t, err)
 	require.NotZero(t, result)
+	b.AssertExpectations(t)
+}
+
+func Test_Client_CreateWorkflowInstance_WorkflowNameTooLong(t *testing.T) {
+	ctx := context.Background()
+
+	b := &backend.MockBackend{}
+	c := &Client{
+		backend: b,
+		clock:   clock.New(),
+	}
+
+	name := strings.Repeat("a", core.MaxWorkflowNameLength+1)
+	_, err := c.CreateWorkflowInstanceWithInputs(ctx, WorkflowInstanceOptions{InstanceID: "id"}, name, nil)
+	require.ErrorIs(t, err, core.ErrWorkflowNameTooLong)
+	b.AssertExpectations(t)
+}
+
+func Test_Client_CreateWorkflowInstanceWithInputs_PayloadTooLarge(t *testing.T) {
+	ctx := context.Background()
+
+	b := &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions(backend.WithMaxPayloadSize(4)))
+	c := &Client{
+		backend: b,
+		clock:   clock.New(),
+	}
+
+	_, err := c.CreateWorkflowInstanceWithInputs(ctx, WorkflowInstanceOptions{InstanceID: "id"}, "wf",
+		[]payload.Payload{payload.Payload("12345")})
+	require.ErrorIs(t, err, converter.ErrPayloadTooLarge)
 	b.AssertExpectations(t)
 }
 

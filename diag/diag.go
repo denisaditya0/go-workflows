@@ -57,6 +57,7 @@ func NewServeMux(backend Backend) *http.ServeMux {
 					return
 				}
 			}
+			count = ClampPageSize(count, 25)
 			after := query.Get("after")
 			segments := strings.Split(after, ":")
 			var afterInstanceID, afterExecutionID string

@@ -3,6 +3,7 @@ package core
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 )
 
@@ -15,8 +16,18 @@ func (q Queue) Value() (string, error) {
 }
 
 func (q *Queue) Scan(value interface{}) error {
-	*q = Queue(value.(string))
-	return nil
+	switch v := value.(type) {
+	case string:
+		*q = Queue(v)
+		return nil
+	case []byte:
+		*q = Queue(v)
+		return nil
+	case nil:
+		return errors.New("cannot scan NULL into queue")
+	default:
+		return fmt.Errorf("cannot scan %T into queue", value)
+	}
 }
 
 const (

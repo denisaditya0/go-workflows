@@ -125,6 +125,14 @@ func (m *mockTaskWorker) Get(ctx context.Context, queues []core.Queue) (*testTas
 	return args.Get(0).(*testTask), args.Error(1)
 }
 
+func (m *mockTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*testTask, error) {
+	args := m.Called(ctx, queues, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*testTask), args.Error(1)
+}
+
 func (m *mockTaskWorker) Extend(ctx context.Context, task *testTask) error {
 	args := m.Called(ctx, task)
 	return args.Error(0)
@@ -1322,6 +1330,14 @@ func (b *blockingTaskWorker) Get(ctx context.Context, _ []core.Queue) (*testTask
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+func (b *blockingTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, _ int) ([]*testTask, error) {
+	t, err := b.Get(ctx, queues)
+	if t == nil {
+		return nil, err
+	}
+	return []*testTask{t}, err
 }
 
 func (b *blockingTaskWorker) Extend(context.Context, *testTask) error { return nil }

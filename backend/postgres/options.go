@@ -16,6 +16,12 @@ type options struct {
 	// ApplyMigrations automatically applies database migrations on startup.
 	ApplyMigrations bool
 
+	// SSLMode is the libpq/pgx sslmode used when building the connection DSN.
+	// Empty defaults to "disable" (no TLS), preserving historical behavior. Pass
+	// "prefer" to encrypt when the server supports it, or "verify-full" (with a CA)
+	// for full certificate verification.
+	SSLMode string
+
 	// Schema is the Postgres schema to use for all tables. If empty, the role's
 	// default search_path is used (normally "public"). When set, the schema is
 	// created if missing and search_path is pinned to it for both migrations and
@@ -29,6 +35,27 @@ type option func(*options)
 // cannot be passed as bind parameters, so they are validated and quoted when used
 // in DDL / DSN to avoid injection.
 var validSchemaName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// validSSLModes are the libpq sslmode values accepted by pgx. The mode is
+// interpolated into the DSN string, so it must be validated against a fixed set.
+var validSSLModes = map[string]struct{}{
+	"disable":     {},
+	"allow":       {},
+	"prefer":      {},
+	"require":     {},
+	"verify-ca":   {},
+	"verify-full": {},
+}
+
+// WithSSLMode sets the sslmode used when building the connection DSN.
+// Supported values: disable, allow, prefer, require, verify-ca, verify-full.
+// The default is "disable" (no TLS). Use "prefer" to encrypt when supported, or
+// "verify-full" (with a CA) for full verification.
+func WithSSLMode(mode string) option {
+	return func(o *options) {
+		o.SSLMode = mode
+	}
+}
 
 // WithSchema targets a specific Postgres schema for all tables (default: the
 // role's search_path, normally "public"). The schema name must be a valid,
@@ -59,6 +86,24 @@ func WithBackendOptions(opts ...backend.BackendOption) option {
 			opt(o.Options)
 		}
 	}
+}
+
+func (o *options) validate() error {
+	if o.SSLMode != "" {
+		if _, ok := validSSLModes[o.SSLMode]; !ok {
+			return fmt.Errorf("invalid sslmode %q: must be one of disable, allow, prefer, require, verify-ca, verify-full", o.SSLMode)
+		}
+	}
+	return o.validateSchema()
+}
+
+// sslMode returns the configured sslmode, defaulting to "disable" to preserve the
+// historical constructor behavior. TLS is opt-in via WithSSLMode.
+func (o *options) sslMode() string {
+	if o.SSLMode == "" {
+		return "disable"
+	}
+	return o.SSLMode
 }
 
 // validateSchema returns an error if the configured schema name is not a valid identifier.

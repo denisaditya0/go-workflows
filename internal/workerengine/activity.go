@@ -105,6 +105,27 @@ func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*b
 	return atw.backend.GetActivityTask(ctx, queues)
 }
 
+// GetBatch claims up to limit activity tasks in one round-trip when the backend
+// supports batching, otherwise it falls back to claiming one at a time.
+func (atw *ActivityTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
+	if bg, ok := atw.backend.(backend.ActivityTaskBatchGetter); ok {
+		return bg.GetActivityTasks(ctx, queues, limit)
+	}
+
+	tasks := make([]*backend.ActivityTask, 0, limit)
+	for len(tasks) < limit {
+		t, err := atw.Get(ctx, queues)
+		if err != nil {
+			return tasks, err
+		}
+		if t == nil {
+			break
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, nil
+}
+
 func (atw *ActivityTaskWorker) resultToEvent(scheduleEventID int64, result payload.Payload, err error) *history.Event {
 	if err != nil {
 		return history.NewPendingEvent(

@@ -51,6 +51,11 @@ type WorkflowWorkerOptions struct {
 
 	// WorkflowQueues are the queue the worker listens to
 	WorkflowQueues []workflow.Queue
+
+	// WorkflowBatchSize is the maximum number of workflow tasks claimed per poll.
+	// Batching claims several tasks in one transaction, reducing round-trips under
+	// load. Default 1 (one task per poll). Set N > 1 to claim up to N per poll.
+	WorkflowBatchSize int
 }
 
 type Options struct {
@@ -116,6 +121,11 @@ type ActivityWorkerOptions struct {
 
 	// ActivityQueues are the queues the worker listens to
 	ActivityQueues []workflow.Queue
+
+	// ActivityBatchSize is the maximum number of activity tasks claimed per poll.
+	// Batching claims several tasks in one transaction, reducing round-trips under
+	// load. Default 1 (one task per poll). Set N > 1 to claim up to N per poll.
+	ActivityBatchSize int
 }
 
 var DefaultOptions = Options{
@@ -125,6 +135,7 @@ var DefaultOptions = Options{
 		WorkflowPollTimeout:       30 * time.Second,
 		MaxParallelWorkflowTasks:  0,
 		WorkflowHeartbeatInterval: 25 * time.Second,
+		WorkflowBatchSize:         1,
 
 		WorkflowExecutorCacheSize: 128,
 		WorkflowExecutorCacheTTL:  time.Second * 10,
@@ -137,6 +148,7 @@ var DefaultOptions = Options{
 		ActivityPollTimeout:       30 * time.Second,
 		MaxParallelActivityTasks:  0,
 		ActivityHeartbeatInterval: 25 * time.Second,
+		ActivityBatchSize:         1,
 	},
 
 	// By default, SingleWorkerMode is disabled
