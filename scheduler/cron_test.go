@@ -77,6 +77,30 @@ func TestCronNext(t *testing.T) {
 			from: time.Date(2024, 1, 1, 0, 0, 0, 0, utc), // Monday
 			want: time.Date(2024, 1, 7, 0, 0, 0, 0, utc), // Sunday
 		},
+		{
+			name: "value step every 5 minutes",
+			expr: "0/5 * * * *",
+			from: time.Date(2024, 1, 1, 0, 2, 0, 0, utc),
+			want: time.Date(2024, 1, 1, 0, 5, 0, 0, utc),
+		},
+		{
+			name: "value step from 5",
+			expr: "5/15 * * * *",
+			from: time.Date(2024, 1, 1, 0, 6, 0, 0, utc),
+			want: time.Date(2024, 1, 1, 0, 20, 0, 0, utc),
+		},
+		{
+			name: "range step",
+			expr: "0-30/10 * * * *",
+			from: time.Date(2024, 1, 1, 0, 21, 0, 0, utc),
+			want: time.Date(2024, 1, 1, 0, 30, 0, 0, utc),
+		},
+		{
+			name: "seconds value step",
+			expr: "10/20 * * * * *",
+			from: time.Date(2024, 1, 1, 0, 0, 11, 0, utc),
+			want: time.Date(2024, 1, 1, 0, 0, 30, 0, utc),
+		},
 	}
 
 	for _, tt := range tests {
@@ -100,17 +124,28 @@ func TestCronNeverMatches(t *testing.T) {
 
 func TestCronInvalid(t *testing.T) {
 	for _, expr := range []string{
-		"",
 		"* * * *",
+		"* * *",
 		"* * * * * * *",
 		"60 * * * *",
+		"-1 * * * *",
 		"* 24 * * *",
 		"* * 0 * *",
+		"* * 32 * *",
+		"* * * 0 *",
 		"* * * 13 *",
+		"* * * * 8",
+		"1- * * * *",
+		"5-1 * * * *",
+		"1,,2 * * * *",
 		"*/0 * * * *",
+		"*/x * * * *",
+		"a-b * * * *",
 		"@unknown",
 		"@every",
 		"@every nope",
+		"@every 0s",
+		"@every -5m",
 	} {
 		if err := validateCron(expr); err == nil {
 			t.Errorf("expected error for %q", expr)

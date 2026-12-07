@@ -14,8 +14,9 @@ const maxSearchYears = 5
 
 // cronSchedule is a parsed cron expression. It supports the standard 5-field
 // format (minute hour day-of-month month day-of-week), an optional leading
-// seconds field (6 fields), and the common @macros. The parser is dependency-free
-// so the engine keeps a zero-dependency footprint.
+// seconds field (6 fields), and the common @macros. Parser and matcher are our
+// own; next() follows the standard add-and-recheck algorithm so DST gaps and
+// repeated hours are handled monotonically.
 type cronSchedule struct {
 	seconds  set
 	minutes  set
@@ -25,7 +26,6 @@ type cronSchedule struct {
 	dow      set
 	domAny   bool
 	dowAny   bool
-	hasSecs  bool
 	every    time.Duration // set for @every, disables field matching
 	original string
 }
@@ -75,7 +75,6 @@ func parseCron(expr string) (*cronSchedule, error) {
 
 	idx := 0
 	if len(fields) == 6 {
-		c.hasSecs = true
 		secs, err := parseField(fields[0], 0, 59, nil)
 		if err != nil {
 			return nil, fmt.Errorf("seconds: %w", err)
@@ -182,6 +181,7 @@ func parseFieldWithAny(field string, minVal, maxVal int, names map[string]int) (
 		}
 
 		step := 1
+		hasStep := false
 		base := part
 		if slash := strings.IndexByte(part, '/'); slash >= 0 {
 			base = part[:slash]
@@ -191,6 +191,7 @@ func parseFieldWithAny(field string, minVal, maxVal int, names map[string]int) (
 				return 0, false, fmt.Errorf("invalid step %q", rawStep)
 			}
 			step = n
+			hasStep = true
 		}
 
 		var lo, hi int
@@ -215,6 +216,10 @@ func parseFieldWithAny(field string, minVal, maxVal int, names map[string]int) (
 				return 0, false, err
 			}
 			lo, hi = v, v
+			// "N/step" means "N-max/step", matching Vixie cron and robfig.
+			if hasStep {
+				hi = maxVal
+			}
 		}
 
 		if lo < minVal || hi > maxVal {
@@ -257,52 +262,92 @@ func validateCron(expr string) error {
 }
 
 // next returns the first fire time strictly after t. For @every schedules it is
-// simply t + interval. The returned time uses t's location. A zero time is
-// returned if no occurrence exists within maxSearchYears.
+// simply t + interval. For cron schedules it advances with Add/AddDate (never by
+// rebuilding wall-clock times through time.Date), so a DST gap cannot loop and a
+// repeated hour is not skipped. Algorithm follows robfig/cron's SpecSchedule.Next.
 func (c *cronSchedule) next(t time.Time) time.Time {
 	if c.every > 0 {
 		return t.Add(c.every)
 	}
 
+	origLocation := t.Location()
 	loc := t.Location()
-	var cursor time.Time
-	if c.hasSecs {
-		cursor = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, loc).Add(time.Second)
-	} else {
-		cursor = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, loc).Add(time.Minute)
+
+	// Start at the next whole second.
+	t = t.Add(time.Second - time.Duration(t.Nanosecond()))
+
+	added := false
+	yearLimit := t.Year() + maxSearchYears
+
+WRAP:
+	if t.Year() > yearLimit {
+		return time.Time{}
 	}
 
-	limit := cursor.AddDate(maxSearchYears, 0, 0)
-	for cursor.Before(limit) {
-		if !c.months.has(int(cursor.Month())) {
-			cursor = time.Date(cursor.Year(), cursor.Month()+1, 1, 0, 0, 0, 0, loc)
-			continue
+	for !c.months.has(int(t.Month())) {
+		if !added {
+			added = true
+			t = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
 		}
-
-		if !c.dayMatches(cursor) {
-			cursor = time.Date(cursor.Year(), cursor.Month(), cursor.Day()+1, 0, 0, 0, 0, loc)
-			continue
+		t = t.AddDate(0, 1, 0)
+		if t.Month() == time.January {
+			goto WRAP
 		}
-
-		if !c.hours.has(cursor.Hour()) {
-			cursor = time.Date(cursor.Year(), cursor.Month(), cursor.Day(), cursor.Hour()+1, 0, 0, 0, loc)
-			continue
-		}
-
-		if !c.minutes.has(cursor.Minute()) {
-			cursor = time.Date(cursor.Year(), cursor.Month(), cursor.Day(), cursor.Hour(), cursor.Minute()+1, 0, 0, loc)
-			continue
-		}
-
-		if c.hasSecs && !c.seconds.has(cursor.Second()) {
-			cursor = cursor.Add(time.Second)
-			continue
-		}
-
-		return cursor
 	}
 
-	return time.Time{}
+	for !c.dayMatches(t) {
+		if !added {
+			added = true
+			t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+		}
+		t = t.AddDate(0, 0, 1)
+		// DST can make midnight nonexistent; keep the cursor at midnight.
+		if t.Hour() != 0 {
+			if t.Hour() > 12 {
+				t = t.Add(time.Duration(24-t.Hour()) * time.Hour)
+			} else {
+				t = t.Add(-time.Duration(t.Hour()) * time.Hour)
+			}
+		}
+		if t.Day() == 1 {
+			goto WRAP
+		}
+	}
+
+	for !c.hours.has(t.Hour()) {
+		if !added {
+			added = true
+			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, loc)
+		}
+		t = t.Add(time.Hour)
+		if t.Hour() == 0 {
+			goto WRAP
+		}
+	}
+
+	for !c.minutes.has(t.Minute()) {
+		if !added {
+			added = true
+			t = t.Truncate(time.Minute)
+		}
+		t = t.Add(time.Minute)
+		if t.Minute() == 0 {
+			goto WRAP
+		}
+	}
+
+	for !c.seconds.has(t.Second()) {
+		if !added {
+			added = true
+			t = t.Truncate(time.Second)
+		}
+		t = t.Add(time.Second)
+		if t.Second() == 0 {
+			goto WRAP
+		}
+	}
+
+	return t.In(origLocation)
 }
 
 // dayMatches applies the standard cron rule: when both day-of-month and
