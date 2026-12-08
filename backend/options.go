@@ -42,8 +42,12 @@ type Options struct {
 	// MaxHistorySize is the maximum number of history events a workflow may
 	// accumulate. When a task would push the replayed history past this count the
 	// workflow is failed, bounding unbounded growth. This is an event count, not a
-	// byte size; see MaxPayloadSize for the per-payload budget.
+	// byte size; see MaxPayloadSize and MaxHistoryBytes.
 	MaxHistorySize int64
+
+	// MaxHistoryBytes, when > 0, bounds the estimated serialized size of a
+	// workflow's history. Exceeding it fails the workflow. 0 disables the check.
+	MaxHistoryBytes int64
 
 	// MaxPayloadSize, when > 0, bounds the serialized size in bytes of any single
 	// payload written by the engine (workflow/activity inputs, results, signals,
@@ -58,7 +62,7 @@ type Options struct {
 
 	// MaxWorkflowTaskAttempts bounds how many consecutive times a workflow task may
 	// fail to execute before the instance is quarantined (failed with the last error)
-	// instead of being retried indefinitely. 0 (default) disables quarantining.
+	// instead of being retried indefinitely. Defaults to 10; 0 disables quarantining.
 	//
 	// Only backends that implement backend.WorkflowTaskFailureRecorder honor this.
 	MaxWorkflowTaskAttempts int
@@ -93,6 +97,8 @@ var DefaultOptions Options = Options{
 	RemoveContinuedAsNewInstances: false,
 
 	MaxHistorySize: 10_000,
+
+	MaxWorkflowTaskAttempts: 10,
 }
 
 type BackendOption func(*Options)
@@ -154,6 +160,13 @@ func WithRemoveContinuedAsNewInstances() BackendOption {
 func WithMaxHistorySize(size int64) BackendOption {
 	return func(o *Options) {
 		o.MaxHistorySize = size
+	}
+}
+
+// WithMaxHistoryBytes bounds the estimated serialized size of a workflow's history.
+func WithMaxHistoryBytes(size int64) BackendOption {
+	return func(o *Options) {
+		o.MaxHistoryBytes = size
 	}
 }
 

@@ -15,6 +15,7 @@ type options struct {
 	Propagators      []workflow.ContextPropagator
 	InitialTime      time.Time
 	MaxHistorySize   int64
+	MaxHistoryBytes  int64
 	SingleWorkerMode bool
 }
 
@@ -53,6 +54,13 @@ func WithInitialTime(t time.Time) WorkflowTesterOption {
 func WithMaxHistorySize(size int64) WorkflowTesterOption {
 	return func(o *options) {
 		o.MaxHistorySize = size
+	}
+}
+
+// WithMaxHistoryBytes bounds the estimated serialized history size.
+func WithMaxHistoryBytes(size int64) WorkflowTesterOption {
+	return func(o *options) {
+		o.MaxHistoryBytes = size
 	}
 }
 

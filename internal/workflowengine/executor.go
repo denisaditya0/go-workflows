@@ -50,7 +50,9 @@ type executor struct {
 	logger            *slog.Logger
 	lastSequenceID    int64
 
-	maxHistorySize int64
+	maxHistorySize  int64
+	maxHistoryBytes int64
+	historyBytes    int64
 
 	closeOnce stdsync.Once
 }
@@ -65,6 +67,7 @@ func NewExecutor(
 	metadata *metadata.WorkflowMetadata,
 	clock clock.Clock,
 	maxHistorySize int64,
+	maxHistoryBytes int64,
 ) (executorapi.WorkflowExecutor, error) {
 	s := workflowstate.NewWorkflowState(instance, logger, clock)
 
@@ -95,6 +98,7 @@ func NewExecutor(
 		cv:                cv,
 		clock:             clock,
 		maxHistorySize:    maxHistorySize,
+		maxHistoryBytes:   maxHistoryBytes,
 		logger:            logger,
 	}, nil
 }
@@ -150,6 +154,13 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 	// Enforce max history size limit
 	if e.lastSequenceID+int64(len(executedEvents)) >= e.maxHistorySize {
 		e.workflowCompleted(nil, fmt.Errorf("workflow history size exceeded %d events", e.maxHistorySize))
+	} else if e.maxHistoryBytes > 0 && e.historyBytes <= e.maxHistoryBytes {
+		for _, ev := range executedEvents {
+			e.historyBytes += eventSize(ev)
+		}
+		if e.historyBytes > e.maxHistoryBytes {
+			e.workflowCompleted(nil, fmt.Errorf("workflow history size exceeded %d bytes", e.maxHistoryBytes))
+		}
 	}
 
 	// Process any commands added while executing new events
@@ -204,6 +215,14 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 	}, nil
 }
 
+func eventSize(event *history.Event) int64 {
+	attrs, err := history.SerializeAttributes(event.Attributes)
+	if err != nil {
+		return 64
+	}
+	return int64(len(attrs)) + 64
+}
+
 func (e *executor) catchupOnHistory(ctx context.Context, t *backend.WorkflowTask, logger *slog.Logger) (bool, error) {
 	if t.LastSequenceID < e.lastSequenceID {
 		return false, fmt.Errorf("task has older history than current state, cannot execute")
@@ -247,6 +266,13 @@ func (e *executor) replayHistory(h []*history.Event) error {
 		if event.SequenceID < e.lastSequenceID {
 			e.logger.Error("history has older events than current state")
 			return errors.New("history has older events than current state")
+		}
+
+		if e.maxHistoryBytes > 0 {
+			e.historyBytes += eventSize(event)
+			if e.historyBytes > e.maxHistoryBytes {
+				return fmt.Errorf("workflow history size exceeded %d bytes", e.maxHistoryBytes)
+			}
 		}
 
 		// Note: lastSequenceID is updated below after successful event execution.

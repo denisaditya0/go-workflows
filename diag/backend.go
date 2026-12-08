@@ -61,6 +61,9 @@ type WorkflowInstanceInfo struct {
 	Error  []byte `json:"error,omitempty"`
 
 	History []*Event `json:"history,omitempty"`
+
+	// HistoryNext is the last returned sequence id when the history page was full.
+	HistoryNext int64 `json:"history_next,omitempty"`
 }
 
 type WorkflowInstanceTree struct {

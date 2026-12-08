@@ -134,11 +134,30 @@ func (d *dashboard) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 
+		var after *int64
+		if raw := r.URL.Query().Get("history_after"); raw != "" {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || n < 0 {
+				writeError(w, http.StatusBadRequest, "invalid history_after")
+				return
+			}
+			after = &n
+		}
+
 		var hist []*history.Event
 		if pager, ok := d.opts.Reader.(backend.HistoryPager); ok {
-			hist, err = pager.GetWorkflowInstanceHistoryPage(r.Context(), ref.Instance, nil, limit)
+			hist, err = pager.GetWorkflowInstanceHistoryPage(r.Context(), ref.Instance, after, limit)
 		} else {
 			hist, err = d.opts.Reader.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
+			if err == nil && after != nil {
+				filtered := make([]*history.Event, 0, len(hist))
+				for _, ev := range hist {
+					if ev.SequenceID > *after {
+						filtered = append(filtered, ev)
+					}
+				}
+				hist = filtered
+			}
 			if err == nil && len(hist) > limit {
 				hist = hist[:limit]
 			}
@@ -151,6 +170,9 @@ func (d *dashboard) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 			hist = []*history.Event{}
 		}
 		resp["history"] = hist
+		if len(hist) == limit && len(hist) > 0 {
+			resp["history_next"] = hist[len(hist)-1].SequenceID
+		}
 	}
 
 	writeJSON(w, http.StatusOK, resp)

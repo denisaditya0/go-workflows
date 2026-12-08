@@ -4,23 +4,30 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 )
 
-const defaultMaxTreeNodes = 1000
+const (
+	defaultMaxTreeNodes      = 1000
+	defaultMaxHistoryPerNode = 10000
+	treeHistoryPageSize      = 500
+)
 
 type instanceTreeBuilder struct {
-	b            Backend
-	instanceByID map[string]*WorkflowInstanceRef
-	maxNodes     int
+	b                 Backend
+	instanceByID      map[string]*WorkflowInstanceRef
+	maxNodes          int
+	maxHistoryPerNode int
 }
 
 func NewInstanceTreeBuilder(db Backend) *instanceTreeBuilder {
 	return &instanceTreeBuilder{
-		b:            db,
-		instanceByID: map[string]*WorkflowInstanceRef{},
-		maxNodes:     defaultMaxTreeNodes,
+		b:                 db,
+		instanceByID:      map[string]*WorkflowInstanceRef{},
+		maxNodes:          defaultMaxTreeNodes,
+		maxHistoryPerNode: defaultMaxHistoryPerNode,
 	}
 }
 
@@ -28,6 +35,13 @@ func NewInstanceTreeBuilder(db Backend) *instanceTreeBuilder {
 // cap is hit the root is marked Truncated and traversal stops.
 func (itb *instanceTreeBuilder) WithMaxNodes(n int) *instanceTreeBuilder {
 	itb.maxNodes = n
+	return itb
+}
+
+// WithMaxHistoryPerNode caps how many history events are scanned per node (0 =
+// unlimited). Truncation is reported on the root.
+func (itb *instanceTreeBuilder) WithMaxHistoryPerNode(n int) *instanceTreeBuilder {
+	itb.maxHistoryPerNode = n
 	return itb
 }
 
@@ -59,9 +73,12 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 		node := s[0]
 		s = s[1:]
 
-		name, hasError, children, err := itb.getNameAndChildren(ctx, node.Instance)
+		name, hasError, children, historyTruncated, err := itb.getNameAndChildren(ctx, node.Instance)
 		if err != nil {
 			return nil, fmt.Errorf("getting children of instance %s: %w", node.Instance.InstanceID, err)
+		}
+		if historyTruncated {
+			truncated = true
 		}
 
 		// Prefer the promoted columns (populated on the embedded ref by the diag
@@ -119,10 +136,10 @@ func (itb *instanceTreeBuilder) getRoot(ctx context.Context, instanceRef *Workfl
 	return instanceRef, nil
 }
 
-func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance *core.WorkflowInstance) (string, bool, []*WorkflowInstanceRef, error) {
-	h, err := itb.b.GetWorkflowInstanceHistory(ctx, instance, nil)
+func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance *core.WorkflowInstance) (string, bool, []*WorkflowInstanceRef, bool, error) {
+	h, truncated, err := itb.loadHistory(ctx, instance)
 	if err != nil {
-		return "", false, nil, fmt.Errorf("getting instance history: %w", err)
+		return "", false, nil, false, fmt.Errorf("getting instance history: %w", err)
 	}
 
 	workflowName := ""
@@ -134,7 +151,7 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 		case history.EventType_SubWorkflowScheduled:
 			childInstance, err := itb.getInstance(ctx, event.Attributes.(*history.SubWorkflowScheduledAttributes).SubWorkflowInstance)
 			if err != nil {
-				return "", false, nil, fmt.Errorf("getting child instance: %w", err)
+				return "", false, nil, false, fmt.Errorf("getting child instance: %w", err)
 			}
 
 			children = append(children, childInstance)
@@ -150,7 +167,44 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 		}
 	}
 
-	return workflowName, hasError, children, nil
+	return workflowName, hasError, children, truncated, nil
+}
+
+// loadHistory returns a node's history up to maxHistoryPerNode, paging through the
+// backend when it supports it. The bool reports whether the history was truncated.
+func (itb *instanceTreeBuilder) loadHistory(ctx context.Context, instance *core.WorkflowInstance) ([]*history.Event, bool, error) {
+	if pager, ok := itb.b.(backend.HistoryPager); ok {
+		var all []*history.Event
+		var after *int64
+		for {
+			page, err := pager.GetWorkflowInstanceHistoryPage(ctx, instance, after, treeHistoryPageSize)
+			if err != nil {
+				return nil, false, err
+			}
+			if len(page) == 0 {
+				break
+			}
+			all = append(all, page...)
+			if itb.maxHistoryPerNode > 0 && len(all) >= itb.maxHistoryPerNode {
+				return all[:itb.maxHistoryPerNode], true, nil
+			}
+			last := page[len(page)-1].SequenceID
+			after = &last
+			if len(page) < treeHistoryPageSize {
+				break
+			}
+		}
+		return all, false, nil
+	}
+
+	events, err := itb.b.GetWorkflowInstanceHistory(ctx, instance, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	if itb.maxHistoryPerNode > 0 && len(events) > itb.maxHistoryPerNode {
+		return events[:itb.maxHistoryPerNode], true, nil
+	}
+	return events, false, nil
 }
 
 func (itb *instanceTreeBuilder) getInstance(ctx context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceRef, error) {

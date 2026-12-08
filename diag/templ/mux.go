@@ -191,7 +191,14 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 		return
 	}
 
-	hist, err := historyPage(r.Context(), b, ref.Instance, historyLimit(r))
+	var after *int64
+	if raw := r.URL.Query().Get("after"); raw != "" {
+		if n, err := strconv.ParseInt(raw, 10, 64); err == nil && n >= 0 {
+			after = &n
+		}
+	}
+
+	hist, err := historyPage(r.Context(), b, ref.Instance, after, historyLimit(r))
 	if err != nil {
 		http.Error(w, "failed to load history: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -354,14 +361,23 @@ func historyLimit(r *http.Request) int {
 	return n
 }
 
-func historyPage(ctx context.Context, b diag.Backend, instance *core.WorkflowInstance, limit int) ([]*history.Event, error) {
+func historyPage(ctx context.Context, b diag.Backend, instance *core.WorkflowInstance, after *int64, limit int) ([]*history.Event, error) {
 	if pager, ok := b.(backend.HistoryPager); ok {
-		return pager.GetWorkflowInstanceHistoryPage(ctx, instance, nil, limit)
+		return pager.GetWorkflowInstanceHistoryPage(ctx, instance, after, limit)
 	}
 
 	events, err := b.GetWorkflowInstanceHistory(ctx, instance, nil)
 	if err != nil {
 		return nil, err
+	}
+	if after != nil {
+		filtered := make([]*history.Event, 0, len(events))
+		for _, event := range events {
+			if event.SequenceID > *after {
+				filtered = append(filtered, event)
+			}
+		}
+		events = filtered
 	}
 	if limit > 0 && len(events) > limit {
 		events = events[:limit]

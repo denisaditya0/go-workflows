@@ -114,7 +114,18 @@ func NewServeMux(backend Backend) *http.ServeMux {
 				return
 			}
 
-			history, err := HistoryPage(r.Context(), backend, instanceRef.Instance, clampHistoryLimit(r.URL.Query().Get("limit")))
+			historyLimit := clampHistoryLimit(r.URL.Query().Get("limit"))
+			var after *int64
+			if raw := r.URL.Query().Get("after"); raw != "" {
+				n, err := strconv.ParseInt(raw, 10, 64)
+				if err != nil || n < 0 {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				after = &n
+			}
+
+			history, err := HistoryPage(r.Context(), backend, instanceRef.Instance, after, historyLimit)
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
@@ -136,6 +147,9 @@ func NewServeMux(backend Backend) *http.ServeMux {
 			result := &WorkflowInstanceInfo{
 				WorkflowInstanceRef: instanceRef,
 				History:             newHistory,
+			}
+			if historyLimit > 0 && len(history) == historyLimit {
+				result.HistoryNext = history[len(history)-1].SequenceID
 			}
 
 			w.Header().Add("Content-Type", "application/json")

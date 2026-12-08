@@ -37,7 +37,7 @@ func (t *testHistoryProvider) GetWorkflowInstanceHistory(ctx context.Context, in
 func newExecutor(r *registry.Registry, i *core.WorkflowInstance, historyProvider executorapi.WorkflowHistoryProvider) (*executor, error) {
 	logger := slog.Default()
 
-	e, err := NewExecutor(logger, r, converter.DefaultConverter, []wf.ContextPropagator{}, historyProvider, i, &metadata.WorkflowMetadata{}, clock.New(), 10_000)
+	e, err := NewExecutor(logger, r, converter.DefaultConverter, []wf.ContextPropagator{}, historyProvider, i, &metadata.WorkflowMetadata{}, clock.New(), 10_000, 0)
 
 	return e.(*executor), err
 }

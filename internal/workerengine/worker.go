@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/middleware"
 )
@@ -34,6 +35,8 @@ type Worker[Task, TaskResult any] struct {
 
 	// batchSize is the maximum number of tasks claimed per poll. 1 disables batching.
 	batchSize int
+
+	metrics metrics.Client
 
 	logger *slog.Logger
 
@@ -88,6 +91,9 @@ type WorkerOptions struct {
 	// BatchSize is the maximum number of tasks claimed per poll. Values below 2
 	// disable batching (one task per poll).
 	BatchSize int
+
+	// BatchMetric, when set, records the number of tasks claimed per non-empty poll.
+	BatchMetric string
 }
 
 func NewWorker[Task, TaskResult any](
@@ -116,11 +122,17 @@ func NewWorker[Task, TaskResult any](
 		batchSize = 1
 	}
 
+	var m metrics.Client
+	if options.BatchMetric != "" {
+		m = b.Metrics()
+	}
+
 	return &Worker[Task, TaskResult]{
 		tw:             tw,
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
 		batchSize:      batchSize,
+		metrics:        m,
 		logger:         b.Options().Logger,
 		ready:          ready,
 		dispatcherDone: make(chan struct{}, 1),
@@ -236,6 +248,10 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			w.logger.ErrorContext(ctx, "error polling task", "error", err)
 			// Fall through to the backoff/wait below.
 		} else if len(tasks) > 0 {
+			if w.metrics != nil && w.options.BatchMetric != "" {
+				w.metrics.Distribution(w.options.BatchMetric, nil, float64(len(tasks)))
+			}
+
 			// Never enqueue more tasks than we reserved slots for: each enqueued task
 			// causes the dispatcher to release exactly one slot. A backend that
 			// ignores the limit would otherwise over-release and block.

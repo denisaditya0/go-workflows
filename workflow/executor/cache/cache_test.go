@@ -30,6 +30,7 @@ func Test_Cache_StoreAndGet(t *testing.T) {
 		slog.Default(), r, converter.DefaultConverter,
 		[]workflow.ContextPropagator{}, &testHistoryProvider{}, i, &metadata.WorkflowMetadata{}, clock.New(),
 		10_000,
+		0,
 	)
 	require.NoError(t, err)
 
@@ -38,6 +39,7 @@ func Test_Cache_StoreAndGet(t *testing.T) {
 		slog.Default(), r, converter.DefaultConverter,
 		[]workflow.ContextPropagator{}, &testHistoryProvider{}, i, &metadata.WorkflowMetadata{}, clock.New(),
 		10_000,
+		0,
 	)
 	require.NoError(t, err)
 
@@ -73,6 +75,7 @@ func Test_Cache_AutoEviction(t *testing.T) {
 		converter.DefaultConverter, []workflow.ContextPropagator{}, &testHistoryProvider{}, i,
 		&metadata.WorkflowMetadata{}, clock.New(),
 		10_000,
+		0,
 	)
 	require.NoError(t, err)
 
@@ -104,6 +107,7 @@ func Test_Cache_Evict(t *testing.T) {
 		converter.DefaultConverter, []workflow.ContextPropagator{}, &testHistoryProvider{}, i,
 		&metadata.WorkflowMetadata{}, clock.New(),
 		10_000,
+		0,
 	)
 	require.NoError(t, err)
 

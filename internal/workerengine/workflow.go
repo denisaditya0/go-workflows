@@ -321,6 +321,7 @@ func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.Workf
 			t.Metadata,
 			clock.New(),
 			wtw.backend.Options().MaxHistorySize,
+			wtw.backend.Options().MaxHistoryBytes,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("creating workflow task executor: %w", err)

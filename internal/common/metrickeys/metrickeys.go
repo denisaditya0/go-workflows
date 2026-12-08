@@ -22,6 +22,16 @@ const (
 	// Task notification listener (LISTEN/NOTIFY)
 	NotifyListenerConnected  = Prefix + "notify.listener.connected"
 	NotifyListenerReconnects = Prefix + "notify.listener.reconnects"
+
+	// Batch claiming (worker poll)
+	WorkflowTaskBatchClaimed = Prefix + "workflow.task.batch_claimed"
+	ActivityTaskBatchClaimed = Prefix + "activity.task.batch_claimed"
+
+	// Scheduler
+	SchedulerTickClaimed = Prefix + "scheduler.tick.claimed"
+	SchedulerFired       = Prefix + "scheduler.fire"
+	SchedulerSkipped     = Prefix + "scheduler.skip"
+	SchedulerErrors      = Prefix + "scheduler.error"
 )
 
 // Tag names
@@ -37,4 +47,7 @@ const (
 
 	ActivityName = "activity"
 	EventName    = "event"
+
+	// SchedulerReason is the reason a scheduler tick was skipped (e.g. overlap).
+	SchedulerReason = "reason"
 )

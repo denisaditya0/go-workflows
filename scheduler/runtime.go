@@ -16,8 +16,10 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 )
 
 // Scheduler owns schedule management and the polling loop.
@@ -113,6 +115,7 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.backend.Metrics().Counter(metrickeys.SchedulerTickClaimed, metrics.Tags{}, int64(len(claimed)))
 
 	for _, schedule := range claimed {
 		if ctx.Err() != nil {
@@ -129,6 +132,7 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 
 	// If the schedule is past its end, disable it instead of firing.
 	if schedule.EndAt != nil && fireTime.After(*schedule.EndAt) {
+		s.backend.Metrics().Counter(metrickeys.SchedulerSkipped, metrics.Tags{metrickeys.SchedulerReason: "ended"}, 1)
 		schedule.Enabled = false
 		if err := s.store.UpdateSchedule(ctx, schedule); err != nil {
 			s.logger.ErrorContext(ctx, "disabling ended schedule", "error", err, "schedule_id", schedule.ID)
@@ -140,6 +144,7 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 	// Overlap: optionally skip this fire while the previous instance is active.
 	if schedule.Overlap == backend.ScheduleOverlapSkip && schedule.LastInstanceID != "" {
 		if s.previousActive(ctx, schedule) {
+			s.backend.Metrics().Counter(metrickeys.SchedulerSkipped, metrics.Tags{metrickeys.SchedulerReason: "overlap"}, 1)
 			s.advance(ctx, schedule, fireTime, now, "", "")
 			return
 		}
@@ -156,10 +161,12 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 			// instance (e.g. a retry after its lease expired). Treat as fired.
 			s.logger.WarnContext(ctx, "schedule instance already exists; treating fire as complete",
 				"schedule_id", schedule.ID, "instance_id", instanceID)
+			s.backend.Metrics().Counter(metrickeys.SchedulerFired, metrics.Tags{}, 1)
 			s.advance(ctx, schedule, fireTime, now, "", "")
 			return
 		}
 
+		s.backend.Metrics().Counter(metrickeys.SchedulerErrors, metrics.Tags{}, 1)
 		s.logger.ErrorContext(ctx, "creating scheduled workflow instance", "error", err, "schedule_id", schedule.ID)
 		if relErr := s.store.ReleaseSchedule(ctx, schedule.ID); relErr != nil {
 			s.logger.ErrorContext(ctx, "releasing schedule", "error", relErr, "schedule_id", schedule.ID)
@@ -173,6 +180,7 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 		"instance_id", wfi.InstanceID,
 		"execution_id", wfi.ExecutionID,
 	)
+	s.backend.Metrics().Counter(metrickeys.SchedulerFired, metrics.Tags{}, 1)
 
 	s.advance(ctx, schedule, fireTime, now, wfi.InstanceID, wfi.ExecutionID)
 }

@@ -56,7 +56,7 @@ backend := postgres.NewPostgresBackendWithDB(db, postgres.WithApplyMigrations(tr
     (`0` = disabled).
   - Also: `WithLogger`, `WithMetrics`, `WithConverter`, `WithContextPropagator`,
     `WithStickyTimeout`, `WithWorkflowLockTimeout`, `WithActivityLockTimeout`,
-    `WithMaxHistorySize`, `WithWorkerName`, `WithRemoveContinuedAsNewInstances`.
+    `WithMaxHistorySize`, `WithMaxHistoryBytes`, `WithWorkerName`, `WithRemoveContinuedAsNewInstances`.
 
 
 ### Schema

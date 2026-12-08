@@ -26,6 +26,27 @@ func (f *fakeTreeBackend) GetWorkflowInstanceHistory(_ context.Context, instance
 	return f.histories[treeKey(instance)], nil
 }
 
+func (f *fakeTreeBackend) GetWorkflowInstanceHistoryPage(_ context.Context, instance *workflow.Instance, after *int64, limit int) ([]*history.Event, error) {
+	events := f.histories[treeKey(instance)]
+
+	start := 0
+	if after != nil {
+		start = len(events)
+		for i, e := range events {
+			if e.SequenceID > *after {
+				start = i
+				break
+			}
+		}
+	}
+
+	end := start + limit
+	if limit <= 0 || end > len(events) {
+		end = len(events)
+	}
+	return events[start:end], nil
+}
+
 func (f *fakeTreeBackend) GetWorkflowInstances(context.Context, string, string, int) ([]*WorkflowInstanceRef, error) {
 	return nil, nil
 }
@@ -51,6 +72,38 @@ func countTreeNodes(t *WorkflowInstanceTree) int {
 		n += countTreeNodes(c)
 	}
 	return n
+}
+
+func TestInstanceTreeBuilder_MaxHistoryPerNode(t *testing.T) {
+	root := core.NewWorkflowInstance("i0", "e0")
+	child := core.NewWorkflowInstance("i1", "e1")
+
+	instances := map[string]*WorkflowInstanceRef{
+		treeKey(root):  {Instance: root, WorkflowName: "root"},
+		treeKey(child): {Instance: child, WorkflowName: "child"},
+	}
+	// The sub-workflow event is the third event; a two-event cap must hide it.
+	histories := map[string][]*history.Event{
+		treeKey(root): {
+			history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{Name: "root"}),
+			history.NewHistoryEvent(2, time.Now(), history.EventType_WorkflowTaskStarted, &history.WorkflowTaskStartedAttributes{}),
+			history.NewHistoryEvent(3, time.Now(), history.EventType_SubWorkflowScheduled, &history.SubWorkflowScheduledAttributes{SubWorkflowInstance: child}),
+		},
+	}
+
+	b := &fakeTreeBackend{MockBackend: &backend.MockBackend{}, instances: instances, histories: histories}
+
+	tree, err := NewInstanceTreeBuilder(b).WithMaxNodes(10).WithMaxHistoryPerNode(2).BuildWorkflowInstanceTree(context.Background(), root)
+	if err != nil {
+		t.Fatalf("building tree: %v", err)
+	}
+
+	if got := countTreeNodes(tree); got != 1 {
+		t.Fatalf("tree nodes = %d, want 1 (child beyond history cap)", got)
+	}
+	if !tree.Truncated {
+		t.Fatal("expected root to be marked truncated")
+	}
 }
 
 func TestInstanceTreeBuilder_MaxNodes(t *testing.T) {
