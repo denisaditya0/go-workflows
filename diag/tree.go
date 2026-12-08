@@ -8,16 +8,27 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 )
 
+const defaultMaxTreeNodes = 1000
+
 type instanceTreeBuilder struct {
 	b            Backend
 	instanceByID map[string]*WorkflowInstanceRef
+	maxNodes     int
 }
 
 func NewInstanceTreeBuilder(db Backend) *instanceTreeBuilder {
 	return &instanceTreeBuilder{
 		b:            db,
 		instanceByID: map[string]*WorkflowInstanceRef{},
+		maxNodes:     defaultMaxTreeNodes,
 	}
+}
+
+// WithMaxNodes caps how many nodes the tree may contain (0 = unlimited). When the
+// cap is hit the root is marked Truncated and traversal stops.
+func (itb *instanceTreeBuilder) WithMaxNodes(n int) *instanceTreeBuilder {
+	itb.maxNodes = n
+	return itb
 }
 
 func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceTree, error) {
@@ -42,6 +53,8 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 	}
 
 	s := []*WorkflowInstanceTree{root}
+	seen := map[string]struct{}{treeKey(root.Instance): {}}
+	truncated := false
 	for len(s) > 0 {
 		node := s[0]
 		s = s[1:]
@@ -59,6 +72,16 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 		node.Error = refHasError(node.WorkflowInstanceRef) || hasError
 
 		for _, child := range children {
+			key := treeKey(child.Instance)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			if itb.maxNodes > 0 && len(seen) >= itb.maxNodes {
+				truncated = true
+				break
+			}
+			seen[key] = struct{}{}
+
 			t := &WorkflowInstanceTree{
 				WorkflowInstanceRef: child,
 				Children:            []*WorkflowInstanceTree{},
@@ -70,7 +93,13 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 			// Add to current node
 			node.Children = append(node.Children, t)
 		}
+
+		if truncated {
+			break
+		}
 	}
+
+	root.Truncated = truncated
 
 	return root, nil
 }
@@ -125,7 +154,7 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 }
 
 func (itb *instanceTreeBuilder) getInstance(ctx context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceRef, error) {
-	instanceKey := fmt.Sprintf("%s:%s", instance.InstanceID, instance.ExecutionID)
+	instanceKey := treeKey(instance)
 
 	if instanceRef, ok := itb.instanceByID[instanceKey]; ok {
 		return instanceRef, nil
@@ -139,6 +168,10 @@ func (itb *instanceTreeBuilder) getInstance(ctx context.Context, instance *core.
 	itb.instanceByID[instanceKey] = instanceRef
 
 	return instanceRef, nil
+}
+
+func treeKey(instance *core.WorkflowInstance) string {
+	return instance.InstanceID + ":" + instance.ExecutionID
 }
 
 func firstNonEmpty(a, b string) string {

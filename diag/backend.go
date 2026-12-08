@@ -69,6 +69,9 @@ type WorkflowInstanceTree struct {
 	WorkflowName string `json:"workflow_name,omitempty"`
 	Error        bool   `json:"error,omitempty"`
 
+	// Truncated is set on the root when the tree exceeded the builder's node cap.
+	Truncated bool `json:"truncated,omitempty"`
+
 	Children []*WorkflowInstanceTree `json:"children,omitempty"`
 }
 
