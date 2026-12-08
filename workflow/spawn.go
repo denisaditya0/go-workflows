@@ -53,6 +53,9 @@ func SpawnWorkflow(ctx Context, options SpawnOptions, wf Workflow, args ...any) 
 	if err != nil {
 		return nil, err
 	}
+	if err := core.ValidateWorkflowName(workflowName); err != nil {
+		return nil, err
+	}
 
 	inputs, err := encodeInputs(ctx, "spawn workflow", args...)
 	if err != nil {

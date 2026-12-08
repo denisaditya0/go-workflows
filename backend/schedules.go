@@ -145,3 +145,11 @@ type ScheduleStore interface {
 	// when a fire failed before an instance was created.
 	ReleaseSchedule(ctx context.Context, id string) error
 }
+
+// SchedulePager is implemented by schedule stores that support keyset pagination.
+// It is optional so ScheduleStore implementations do not break when paging is added.
+type SchedulePager interface {
+	// ListSchedulesPage returns up to limit schedules ordered by ID, starting after
+	// afterID (exclusive). A non-positive limit returns all schedules.
+	ListSchedulesPage(ctx context.Context, limit int, afterID string) ([]*Schedule, error)
+}

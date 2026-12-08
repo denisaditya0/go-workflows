@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"sync"
 
 	"github.com/denisaditya0/go-workflows/internal/args"
@@ -174,4 +175,30 @@ func (r *Registry) GetActivity(name string) (interface{}, error) {
 	}
 
 	return nil, errors.New("activity not found")
+}
+
+// WorkflowNames returns the registered workflow names, sorted.
+func (r *Registry) WorkflowNames() []string {
+	r.Lock()
+	names := make([]string, 0, len(r.workflowMap))
+	for name := range r.workflowMap {
+		names = append(names, name)
+	}
+	r.Unlock()
+
+	sort.Strings(names)
+	return names
+}
+
+// ActivityNames returns the registered activity names, sorted.
+func (r *Registry) ActivityNames() []string {
+	r.Lock()
+	names := make([]string, 0, len(r.activityMap))
+	for name := range r.activityMap {
+		names = append(names, name)
+	}
+	r.Unlock()
+
+	sort.Strings(names)
+	return names
 }

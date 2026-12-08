@@ -58,7 +58,7 @@ Exactly one of `Cron` and `Interval` is required. Cron supports `*`, lists,
 ranges, steps, month/weekday names, `?`, and the macros `@yearly`, `@monthly`,
 `@weekly`, `@daily`, `@hourly`, and `@every <duration>`.
 
-Management methods: `Get`, `List`, `Pause`, `Resume`, `Trigger`, `Delete`.
+Management methods: `Get`, `List`, `ListPage`, `Pause`, `Resume`, `Trigger`, `Delete`.
 
 ## Running the scheduler
 

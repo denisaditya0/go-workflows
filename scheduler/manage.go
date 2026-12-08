@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -143,6 +144,56 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 	}, nil
 }
 
+// Update replaces a schedule's definition. The ID is taken from spec. Its trigger
+// (cron/interval, timezone, start/end) is re-evaluated from now when it changes;
+// run metadata and the current next-run are preserved otherwise. When spec.Enabled
+// is nil the existing enabled state is kept.
+func (s *Scheduler) Update(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+	existing, err := s.store.GetSchedule(ctx, spec.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	updated, err := s.buildSchedule(ctx, spec)
+	if err != nil {
+		return nil, err
+	}
+
+	updated.LastRunAt = existing.LastRunAt
+	updated.LastInstanceID = existing.LastInstanceID
+	updated.LastExecutionID = existing.LastExecutionID
+	updated.NumFired = existing.NumFired
+	updated.CreatedAt = existing.CreatedAt
+
+	if spec.Enabled == nil {
+		updated.Enabled = existing.Enabled
+	}
+
+	triggerChanged := existing.Cron != updated.Cron ||
+		existing.Interval != updated.Interval ||
+		existing.TimeZone != updated.TimeZone ||
+		!timePtrEqual(existing.StartAt, updated.StartAt) ||
+		!timePtrEqual(existing.EndAt, updated.EndAt)
+	turningOn := !existing.Enabled && updated.Enabled
+
+	if !triggerChanged && !turningOn {
+		updated.NextRunAt = existing.NextRunAt
+	}
+
+	if err := s.store.UpdateSchedule(ctx, updated); err != nil {
+		return nil, err
+	}
+
+	return updated, nil
+}
+
+func timePtrEqual(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
 // Delete removes a schedule.
 func (s *Scheduler) Delete(ctx context.Context, id string) error {
 	return s.store.DeleteSchedule(ctx, id)
@@ -156,6 +207,33 @@ func (s *Scheduler) Get(ctx context.Context, id string) (*backend.Schedule, erro
 // List returns all schedules.
 func (s *Scheduler) List(ctx context.Context) ([]*backend.Schedule, error) {
 	return s.store.ListSchedules(ctx)
+}
+
+// ListPage returns up to limit schedules ordered by ID, starting after afterID.
+// A non-positive limit returns all schedules. It uses the backend's paginated
+// query when available and falls back to filtering List in memory otherwise.
+func (s *Scheduler) ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+	if pager, ok := s.store.(backend.SchedulePager); ok {
+		return pager.ListSchedulesPage(ctx, limit, afterID)
+	}
+
+	all, err := s.store.ListSchedules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+
+	out := make([]*backend.Schedule, 0, len(all))
+	for _, schedule := range all {
+		if afterID != "" && schedule.ID <= afterID {
+			continue
+		}
+		out = append(out, schedule)
+		if limit > 0 && len(out) == limit {
+			break
+		}
+	}
+	return out, nil
 }
 
 // Pause stops a schedule from firing until it is resumed.

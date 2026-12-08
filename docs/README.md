@@ -19,5 +19,6 @@ site, including:
 - `architecture.md` — components and control flow
 - `decisions.md` — design decisions and findings
 - `scheduler.md` — the durable scheduler reference
+- `dashboard.md` — the optional HTTP/JSON control plane (workflows + schedules)
 - `postgres-schema.md` — configurable schema support
 - `developer-guide.md`, `postgres-schema.md`, and the `fix-*.md` notes

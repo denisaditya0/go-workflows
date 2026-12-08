@@ -1,0 +1,169 @@
+package scheduler
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/benbjohnson/clock"
+	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeScheduleStore struct {
+	schedules map[string]*backend.Schedule
+	updated   *backend.Schedule
+}
+
+func (f *fakeScheduleStore) CreateSchedule(_ context.Context, s *backend.Schedule) error {
+	f.schedules[s.ID] = s
+	return nil
+}
+
+func (f *fakeScheduleStore) UpdateSchedule(_ context.Context, s *backend.Schedule) error {
+	f.updated = s
+	f.schedules[s.ID] = s
+	return nil
+}
+
+func (f *fakeScheduleStore) DeleteSchedule(_ context.Context, id string) error {
+	delete(f.schedules, id)
+	return nil
+}
+
+func (f *fakeScheduleStore) GetSchedule(_ context.Context, id string) (*backend.Schedule, error) {
+	s, ok := f.schedules[id]
+	if !ok {
+		return nil, backend.ErrScheduleNotFound
+	}
+	return s, nil
+}
+
+func (f *fakeScheduleStore) ListSchedules(context.Context) ([]*backend.Schedule, error) {
+	out := make([]*backend.Schedule, 0, len(f.schedules))
+	for _, s := range f.schedules {
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (f *fakeScheduleStore) ListSchedulesPage(ctx context.Context, _ int, _ string) ([]*backend.Schedule, error) {
+	return f.ListSchedules(ctx)
+}
+
+func (f *fakeScheduleStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*backend.Schedule, error) {
+	return nil, nil
+}
+
+func (f *fakeScheduleStore) AdvanceSchedule(context.Context, string, time.Time, time.Time, time.Time, string, string) error {
+	return nil
+}
+
+func (f *fakeScheduleStore) ReleaseSchedule(context.Context, string) error {
+	return nil
+}
+
+func newManageScheduler(store *fakeScheduleStore) *Scheduler {
+	b := &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions())
+
+	return &Scheduler{
+		backend: b,
+		store:   store,
+		clock:   clock.New(),
+		logger:  slog.Default(),
+		crons:   make(map[string]*cronSchedule),
+		locs:    make(map[string]*time.Location),
+	}
+}
+
+func TestSchedulerUpdatePreservesState(t *testing.T) {
+	next := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	created := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	existing := &backend.Schedule{
+		ID:              "s1",
+		WorkflowName:    "WF",
+		Cron:            "0 0 * * *",
+		TimeZone:        "UTC",
+		Enabled:         true,
+		NextRunAt:       next,
+		LastInstanceID:  "inst",
+		LastExecutionID: "exec",
+		NumFired:        4,
+		CreatedAt:       created,
+	}
+	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	s := newManageScheduler(store)
+
+	updated, err := s.Update(context.Background(), ScheduleSpec{
+		ID:       "s1",
+		Workflow: "WF2",
+		Cron:     "0 0 * * *",
+		TimeZone: "UTC",
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, "WF2", updated.WorkflowName)
+	require.True(t, updated.NextRunAt.Equal(next), "unchanged trigger must preserve next run")
+	require.True(t, updated.Enabled, "nil Enabled must preserve the existing state")
+	require.Equal(t, "inst", updated.LastInstanceID)
+	require.Equal(t, "exec", updated.LastExecutionID)
+	require.Equal(t, int64(4), updated.NumFired)
+	require.True(t, updated.CreatedAt.Equal(created))
+}
+
+func TestSchedulerUpdateRecomputesChangedTrigger(t *testing.T) {
+	existing := &backend.Schedule{
+		ID:           "s1",
+		WorkflowName: "WF",
+		Cron:         "0 0 * * *",
+		TimeZone:     "UTC",
+		Enabled:      true,
+		NextRunAt:    time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	s := newManageScheduler(store)
+
+	updated, err := s.Update(context.Background(), ScheduleSpec{
+		ID:       "s1",
+		Workflow: "WF",
+		Cron:     "0 12 * * *",
+		TimeZone: "UTC",
+	})
+	require.NoError(t, err)
+	require.False(t, updated.NextRunAt.Equal(existing.NextRunAt), "changed trigger should recompute next run")
+	require.Equal(t, "0 12 * * *", updated.Cron)
+}
+
+func TestSchedulerUpdateEnablesDisabled(t *testing.T) {
+	existing := &backend.Schedule{
+		ID:        "s1",
+		Cron:      "0 0 * * *",
+		TimeZone:  "UTC",
+		Enabled:   false,
+		NextRunAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	s := newManageScheduler(store)
+
+	enabled := true
+	updated, err := s.Update(context.Background(), ScheduleSpec{
+		ID:       "s1",
+		Workflow: "WF",
+		Cron:     "0 0 * * *",
+		TimeZone: "UTC",
+		Enabled:  &enabled,
+	})
+	require.NoError(t, err)
+	require.True(t, updated.Enabled)
+	require.False(t, updated.NextRunAt.Equal(existing.NextRunAt), "re-enabling should recompute the next run")
+}
+
+func TestSchedulerUpdateNotFound(t *testing.T) {
+	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
+	s := newManageScheduler(store)
+
+	_, err := s.Update(context.Background(), ScheduleSpec{ID: "missing", Workflow: "WF", Cron: "* * * * *"})
+	require.ErrorIs(t, err, backend.ErrScheduleNotFound)
+}

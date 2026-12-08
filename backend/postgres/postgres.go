@@ -17,6 +17,9 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -52,12 +55,26 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 	// Apply payload-size limits and other derived defaults after all options are set.
 	options.Options.Finalize()
 
-	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=%s", host, port, user, password, database, options.sslMode())
-	if options.Schema != "" {
-		// pgx accepts search_path as a DSN keyword; applied per physical connection
-		// so it survives pool churn.
-		dsn += fmt.Sprintf(" search_path=%s", options.Schema)
+	// Build a URL DSN so credentials and query values are escaped correctly
+	// (a keyword DSN breaks on passwords containing spaces or quotes).
+	dsnURL := &url.URL{
+		Scheme: "postgres",
+		Host:   net.JoinHostPort(host, strconv.Itoa(port)),
+		Path:   "/" + database,
 	}
+	if password != "" {
+		dsnURL.User = url.UserPassword(user, password)
+	} else if user != "" {
+		dsnURL.User = url.User(user)
+	}
+	q := dsnURL.Query()
+	q.Set("sslmode", options.sslMode())
+	if options.Schema != "" {
+		// Applied per physical connection so it survives pool churn.
+		q.Set("search_path", options.Schema)
+	}
+	dsnURL.RawQuery = q.Encode()
+	dsn := dsnURL.String()
 
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {

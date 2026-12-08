@@ -19,6 +19,7 @@ processing tasks), and all control flows *downward* into the backend.
 | **Workflow executor** | `workflow/executor` | The engine that replays history and advances a workflow function deterministically. |
 | **Orchestrator** | `worker.WorkflowOrchestrator` | Convenience combo of Worker + Client + shared Registry for single-process use. |
 | **Scheduler** | `scheduler` | Durable cron/interval triggers. Polls the `schedules` table, and creates workflow instances when due. Can run embedded in a worker or standalone. |
+| **Dashboard** | `dashboard` | Optional HTTP/JSON control plane: instance inspection/actions and schedule management. Not wired in; mount it behind auth like `diag`. |
 | **Authoring: workflow** | `workflow` | Deterministic primitives for *workflow* code (channels, futures, timers, select, …). |
 | **Authoring: activity** | `activity` | Minimal helpers (`Logger`, `Attempt`) for *activity* code, which is ordinary Go. |
 
@@ -31,6 +32,53 @@ component. In Postgres the queues are tables (`pending_events` for workflow task
 `activities` for activity tasks, `schedules` for due schedule fires) and "dequeue"
 is a `SELECT ... FOR UPDATE SKIP LOCKED`. `workflow.Queue` is just a *name/label*
 used to partition tasks.
+
+---
+
+## Registration vs runtime (workflow, activity, schedule)
+
+These are three different kinds of "register"/"create", which is the usual source
+of confusion:
+
+| Thing | Registered/created by | Stored in | Scope |
+|---|---|---|---|
+| Workflow | `worker.RegisterWorkflow` | `registry` | process (code) |
+| Activity | `worker.RegisterActivity` | `registry` | process (code) |
+| Schedule | `scheduler.Create` / `POST /api/schedules` | `schedules` table | durable (data) |
+
+A schedule only stores a **workflow name**; it cannot register code. That workflow
+must be registered in whichever worker processes the schedule's queue.
+
+### Code registration
+
+```mermaid
+flowchart LR
+    WF["Workflow func"] -->|RegisterWorkflow| REG["registry: name to func"]
+    ACT["Activity func"] -->|RegisterActivity| REG
+    ST["schedules row"] -.->|references workflow name| REG
+```
+
+### Runtime: schedule to activity
+
+```mermaid
+flowchart TB
+    ST["schedules row"] -->|claimed when due| SCH["scheduler loop"]
+    SCH -->|CreateWorkflowInstance| INST["instances"]
+    INST --> PE["pending_events"]
+    PE -->|workflow task| WW["workflow worker"]
+    WW -->|ExecuteActivity command| AQ["activities"]
+    AQ -->|activity task| AW["activity worker"]
+    AW -->|ActivityCompleted| HIST["history"]
+    WW -->|CompleteWorkflowTask| HIST
+    HIST -->|replay / continue| WW
+```
+
+- The registry is **in-process**. The dashboard's `/api/registry` only works when
+  mounted in the process that owns the worker.
+- The `schedules` table is **durable and shared**: any scheduler, worker, or
+  dashboard with the same database sees the same list (`GET /api/schedules`).
+- Restarting a process loses the registry (it is re-populated at startup) but not
+  schedules or runs.
 
 ---
 
@@ -180,6 +228,69 @@ A/B above like any other workflow.
   The created workflow still needs a worker that has registered it.
 
 See `docs/scheduler.md` for the user-facing reference.
+
+---
+
+## Workflow lifecycle (one instance at a glance)
+
+### Happy path: create -> workflow task -> activity -> complete
+
+```mermaid
+sequenceDiagram
+    participant C as Client / Dashboard / Scheduler
+    participant B as Backend (Postgres)
+    participant WW as Workflow worker
+    participant E as Executor
+    participant AW as Activity worker
+
+    C->>B: CreateWorkflowInstance(name, input)
+    Note over B: instances row + ExecutionStarted pending event
+    WW->>B: GetWorkflowTask (claim + lock)
+    WW->>E: replay history, execute new events
+    E-->>WW: commands (ScheduleActivity, timer, sub-workflow)
+    WW->>B: CompleteWorkflowTask (append history, enqueue work)
+    AW->>B: GetActivityTask (claim)
+    AW->>AW: run activity func from registry
+    AW->>B: CompleteActivityTask (ActivityCompleted)
+    WW->>B: GetWorkflowTask (activity result event)
+    WW->>E: replay + resolve future
+    E-->>WW: next commands or final result
+    WW->>B: CompleteWorkflowTask (WorkflowExecutionFinished)
+    Note over B: state finished, result/error promoted
+```
+
+### States
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: create / schedule / sub-workflow / spawn
+    Active --> Active: workflow task (commands committed)
+    Active --> Finished: CompleteWorkflow or error
+    Active --> ContinuedAsNew: ContinueAsNew
+    ContinuedAsNew --> Active: new execution starts
+    Active --> Finished: terminate (forced)
+    Active --> Finished: cancel (cooperative)
+    Finished --> Removed: remove / retention
+    Removed --> [*]
+    Finished --> [*]: result / error
+```
+
+### Variants and edge cases
+
+| Case | What happens |
+|---|---|
+| **Sub-workflow** | Parent records `SubWorkflowScheduled` and tracks a future; child runs like any instance with a parent link; parent resumes on `SubWorkflowCompleted`. Awaited. |
+| **SpawnWorkflow** | Detached top-level instance with a deterministic ID; no parent future — fire-and-forget. |
+| **ContinueAsNew** | Current execution ends as `ContinuedAsNew`; a new execution of the *same instance ID* starts, linked by `previous_execution_id`. History resets; the old execution may be removed. |
+| **Activity retry** | `ExecuteActivity` wraps the call in the retry policy; permanent errors propagate to the workflow, transient ones retry. |
+| **Panic** | Workflow/activity panics are captured as `PanicError`, never crash the worker. |
+| **Cancel** | Inserts a cancellation event; the workflow must cooperate (`ctx.Done` / `workflow.Canceled`). |
+| **Terminate** | Backend force-stop: appends the terminal event, discards queued `pending_events`/`activities`, marks finished. |
+| **Remove / retention** | Deletes the instance and its rows; removing an active instance is refused. |
+
+Warm replay: the worker's executor cache (`WorkflowExecutorCache` + `StickyTimeout`)
+keeps a live executor between tasks so a sticky task feeds only new events instead of
+replaying the whole history. It is an optimization; correctness never depends on it.
 
 ---
 

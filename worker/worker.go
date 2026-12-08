@@ -239,6 +239,13 @@ func (w *Worker) Scheduler() *scheduler.Scheduler {
 	return w.scheduler
 }
 
+// Registry returns the worker's registry, so optional in-process tooling (such as
+// the dashboard package) can list registered workflow/activity names. Do not
+// mutate it after workers have started.
+func (w *Worker) Registry() *registry.Registry {
+	return w.registry
+}
+
 // validateQueues panics if any configured queue name is invalid. Worker
 // construction already panics on internal registration errors, so this keeps the
 // same fail-fast behavior for misconfigured queue names.

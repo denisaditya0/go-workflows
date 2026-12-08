@@ -16,6 +16,7 @@ import (
 
 // Compile-time check that the Postgres backend hosts schedules.
 var _ backend.ScheduleStore = (*postgresBackend)(nil)
+var _ backend.SchedulePager = (*postgresBackend)(nil)
 
 // scheduleColumns is the canonical, ordered list of schedule columns. It is the
 // single source of truth for SELECT statements, prefixed queries, and the scan
@@ -124,7 +125,25 @@ func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend
 }
 
 func (pb *postgresBackend) ListSchedules(ctx context.Context) ([]*backend.Schedule, error) {
-	rows, err := pb.db.QueryContext(ctx, `SELECT `+scheduleSelectColumns+` FROM schedules ORDER BY id`)
+	return pb.ListSchedulesPage(ctx, 0, "")
+}
+
+// ListSchedulesPage returns up to limit schedules ordered by ID, after afterID.
+func (pb *postgresBackend) ListSchedulesPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+	args := make([]any, 0, 2)
+	where := ""
+	if afterID != "" {
+		args = append(args, afterID)
+		where = " WHERE id > $1"
+	}
+
+	query := `SELECT ` + scheduleSelectColumns + ` FROM schedules` + where + ` ORDER BY id`
+	if limit > 0 {
+		args = append(args, limit)
+		query += fmt.Sprintf(" LIMIT $%d", len(args))
+	}
+
+	rows, err := pb.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing schedules: %w", err)
 	}

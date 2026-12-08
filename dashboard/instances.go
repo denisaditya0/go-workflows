@@ -1,0 +1,270 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/diag"
+	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/google/uuid"
+)
+
+func (d *dashboard) handleStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := d.getStats(r.Context())
+	if err != nil {
+		d.serverError(w, r, "loading stats", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	count := d.pageSize
+	if raw := q.Get("count"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid count")
+			return
+		}
+		if n > maxPageSize {
+			n = maxPageSize
+		}
+		count = n
+	}
+
+	filter := diag.InstanceFilter{
+		Queue:        q.Get("queue"),
+		WorkflowName: q.Get("name"),
+	}
+	switch q.Get("state") {
+	case "":
+	case "active":
+		s := core.WorkflowInstanceStateActive
+		filter.State = &s
+	case "continued":
+		s := core.WorkflowInstanceStateContinuedAsNew
+		filter.State = &s
+	case "finished":
+		s := core.WorkflowInstanceStateFinished
+		filter.State = &s
+	case "failed":
+		s := core.WorkflowInstanceStateFinished
+		filter.State = &s
+		filter.FailedOnly = true
+	case "quarantined":
+		s := core.WorkflowInstanceStateFinished
+		filter.State = &s
+		filter.QuarantinedOnly = true
+	default:
+		writeError(w, http.StatusBadRequest, "invalid state")
+		return
+	}
+	if q.Get("failed") == "true" {
+		filter.FailedOnly = true
+	}
+	if q.Get("quarantined") == "true" {
+		filter.QuarantinedOnly = true
+	}
+
+	items, err := d.opts.Reader.GetWorkflowInstancesFiltered(
+		r.Context(), filter, q.Get("after_instance"), q.Get("after_execution"), count)
+	if err != nil {
+		d.serverError(w, r, "listing instances", err)
+		return
+	}
+	if items == nil {
+		items = []*diag.WorkflowInstanceRef{}
+	}
+
+	resp := map[string]any{"items": items}
+	if len(items) == count && len(items) > 0 {
+		if last := items[len(items)-1].Instance; last != nil {
+			resp["next"] = map[string]string{
+				"instance_id":  last.InstanceID,
+				"execution_id": last.ExecutionID,
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (d *dashboard) handleGetInstance(w http.ResponseWriter, r *http.Request) {
+	instance := instanceFromPath(r)
+
+	ref, err := d.opts.Reader.GetWorkflowInstance(r.Context(), instance)
+	if err != nil {
+		d.serverError(w, r, "loading instance", err)
+		return
+	}
+	if ref == nil {
+		writeError(w, http.StatusNotFound, "instance not found")
+		return
+	}
+
+	input, result, errPayload, _ := d.opts.Reader.GetWorkflowInstancePayloads(r.Context(), instance)
+
+	resp := map[string]any{
+		"instance": ref,
+		"input":    rawJSON(input),
+		"result":   rawJSON(result),
+		"error":    rawJSON(errPayload),
+	}
+
+	if r.URL.Query().Get("history") == "true" {
+		hist, err := d.opts.Reader.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
+		if err != nil {
+			d.serverError(w, r, "loading history", err)
+			return
+		}
+		if hist == nil {
+			hist = []*history.Event{}
+		}
+		resp["history"] = hist
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (d *dashboard) handleGetTree(w http.ResponseWriter, r *http.Request) {
+	tree, err := d.opts.Reader.GetWorkflowTree(r.Context(), instanceFromPath(r))
+	if err != nil {
+		d.serverError(w, r, "loading tree", err)
+		return
+	}
+	if tree == nil {
+		writeError(w, http.StatusNotFound, "instance not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, tree)
+}
+
+func (d *dashboard) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name       string          `json:"name"`
+		InstanceID string          `json:"instance_id"`
+		Queue      string          `json:"queue"`
+		Input      json.RawMessage `json:"input"`
+	}
+	if !d.decode(w, r, &req) {
+		return
+	}
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	if req.InstanceID == "" {
+		req.InstanceID = uuid.NewString()
+	}
+
+	var inputs []payload.Payload
+	if len(req.Input) > 0 {
+		inputs = []payload.Payload{payload.Payload(req.Input)}
+	}
+
+	instance, err := d.opts.Client.CreateWorkflowInstanceWithInputs(
+		r.Context(),
+		client.WorkflowInstanceOptions{Queue: workflow.Queue(req.Queue), InstanceID: req.InstanceID},
+		req.Name,
+		inputs,
+	)
+	if err != nil {
+		if errors.Is(err, backend.ErrInstanceAlreadyExists) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, instance)
+}
+
+func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name  string          `json:"name"`
+		Input json.RawMessage `json:"input"`
+	}
+	if !d.decode(w, r, &req) {
+		return
+	}
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+
+	var arg any
+	if len(req.Input) > 0 {
+		arg = req.Input
+	}
+
+	if err := d.opts.Client.SignalWorkflow(r.Context(), r.PathValue("instanceID"), req.Name, arg); err != nil {
+		if errors.Is(err, backend.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		d.serverError(w, r, "signaling workflow", err)
+		return
+	}
+
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}
+
+func (d *dashboard) handleCancel(w http.ResponseWriter, r *http.Request) {
+	if err := d.opts.Client.CancelWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
+		if errors.Is(err, backend.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		d.serverError(w, r, "canceling workflow", err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}
+
+func (d *dashboard) handleTerminate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if !d.decodeOptional(w, r, &req) {
+		return
+	}
+
+	err := d.opts.Client.TerminateWorkflowInstance(r.Context(), instanceFromPath(r), req.Reason)
+	if err != nil {
+		var notSupported backend.ErrNotSupported
+		if errors.As(err, &notSupported) {
+			writeError(w, http.StatusNotImplemented, err.Error())
+			return
+		}
+		if errors.Is(err, backend.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		d.serverError(w, r, "terminating workflow", err)
+		return
+	}
+
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}
+
+func (d *dashboard) handleRemove(w http.ResponseWriter, r *http.Request) {
+	if err := d.opts.Client.RemoveWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
+		if errors.Is(err, backend.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		d.serverError(w, r, "removing workflow", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

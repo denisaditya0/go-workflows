@@ -943,6 +943,12 @@ The diagnostics UI and the <code>diag.NewServeMux</code> JSON API are unauthenti
 with the action buttons they can cancel, terminate, and remove instances. Mount them
 behind your own authentication/authorization, or restrict them to an internal network —
 do not expose <code>/diag</code> publicly.
+
+State-changing UI actions are rejected unless the request is same-origin
+(<code>Origin</code>/<code>Referer</code> host matches <code>Host</code>). For a custom
+token/authorization check, use <code>diag/templ.NewServeMuxWithOptions</code> with an
+<code>ActionGuard</code>; <code>AllowCrossOriginActions</code> disables the default
+same-origin check only when an equivalent guard is in place.
 </aside>
 
 Because both `templ.NewServeMux` and `diag.NewServeMux` return an `http.Handler`, wrap them

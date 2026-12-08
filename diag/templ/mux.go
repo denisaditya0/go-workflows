@@ -13,21 +13,41 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 )
 
+// Options configures the mutable diagnostic actions (cancel/terminate/remove).
+type Options struct {
+	// ActionGuard, when set, runs before a state-changing action. Return an error
+	// to reject it with 403. Use it to enforce a CSRF token or authorization.
+	ActionGuard func(*http.Request) error
+
+	// AllowCrossOriginActions disables the default same-origin check on POST
+	// actions. Enable only when an equivalent CSRF guard is in place.
+	AllowCrossOriginActions bool
+}
+
 // NewServeMux returns an *http.ServeMux that serves a server-rendered diagnostics
 // UI built with Go's html/template and real .html files (see templates/). It
 // reads from the diag.Backend data source; no JSON API is exposed because pages
 // are rendered on the server. Use diag.NewServeMux if you need the JSON API.
 //
+// State-changing actions are accepted only from the same origin by default (see
+// Options.AllowCrossOriginActions) and can be further guarded with Options.ActionGuard.
+//
 // Routes:
 //
 //	GET /                              instance list + queue stats (paginated)
 //	GET /{instanceID}/{executionID}    instance detail + history + tree
+//	POST /{instanceID}/{executionID}/{cancel|terminate|remove}
 //
 // Usage:
 //
 //	mux := http.NewServeMux()
 //	mux.Handle("/diag/", http.StripPrefix("/diag", templ.NewServeMux(b)))
 func NewServeMux(backend diag.Backend) *http.ServeMux {
+	return NewServeMuxWithOptions(backend, Options{})
+}
+
+// NewServeMuxWithOptions is NewServeMux with action-guard and cross-origin options.
+func NewServeMuxWithOptions(backend diag.Backend, opts Options) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +74,7 @@ func NewServeMux(backend diag.Backend) *http.ServeMux {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
-			handleAction(w, r, backend, segments[0], segments[1], segments[2])
+			handleAction(w, r, backend, opts, segments[0], segments[1], segments[2])
 		default:
 			http.NotFound(w, r)
 		}
@@ -248,7 +268,18 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 
 // handleAction performs a state-changing action on an instance (cancel, terminate, or
 // remove) and redirects back to the instance or the list.
-func handleAction(w http.ResponseWriter, r *http.Request, b diag.Backend, instanceID, executionID, action string) {
+func handleAction(w http.ResponseWriter, r *http.Request, b diag.Backend, opts Options, instanceID, executionID, action string) {
+	if !opts.AllowCrossOriginActions && !sameOrigin(r) {
+		http.Error(w, "cross-origin action rejected", http.StatusForbidden)
+		return
+	}
+	if opts.ActionGuard != nil {
+		if err := opts.ActionGuard(r); err != nil {
+			http.Error(w, "action rejected", http.StatusForbidden)
+			return
+		}
+	}
+
 	instance := core.NewWorkflowInstance(instanceID, executionID)
 	ctx := r.Context()
 
@@ -285,6 +316,21 @@ func handleAction(w http.ResponseWriter, r *http.Request, b diag.Backend, instan
 	}
 
 	http.Redirect(w, r, basePath(r)+"/"+instanceID+"/"+executionID, http.StatusSeeOther)
+}
+
+// sameOrigin reports whether the request's Origin (or Referer) matches its Host.
+// State-changing actions require one of them so a cross-site form post cannot
+// trigger cancel/terminate/remove through a cookie-authenticated deployment.
+func sameOrigin(r *http.Request) bool {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		return err == nil && u.Host == r.Host
+	}
+	if ref := r.Header.Get("Referer"); ref != "" {
+		u, err := url.Parse(ref)
+		return err == nil && u.Host == r.Host
+	}
+	return false
 }
 
 // basePath reconstructs the external mount prefix for building absolute links.
