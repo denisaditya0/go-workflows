@@ -9,6 +9,20 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 )
 
+func clampHistoryLimit(raw string) int {
+	if raw == "" {
+		return 500
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 500
+	}
+	if n > 5000 {
+		return 5000
+	}
+	return n
+}
+
 // NewServeMux returns an *http.ServeMux that serves the diagnostics JSON API under
 // /api/. It does not serve a UI; use diag/templ.NewServeMux for the
 // server-rendered diagnostics UI.
@@ -100,7 +114,7 @@ func NewServeMux(backend Backend) *http.ServeMux {
 				return
 			}
 
-			history, err := backend.GetWorkflowInstanceHistory(r.Context(), instanceRef.Instance, nil)
+			history, err := HistoryPage(r.Context(), backend, instanceRef.Instance, clampHistoryLimit(r.URL.Query().Get("limit")))
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				return

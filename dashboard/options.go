@@ -78,6 +78,10 @@ type Options struct {
 	// PageSize is the default list page size (max 200). Defaults to 50.
 	PageSize int
 
+	// HistoryLimit caps events returned when history is requested. Defaults to 500,
+	// max 5000. Callers may override with ?history_limit=.
+	HistoryLimit int
+
 	// StatsCacheTTL caches the backend stats result for this long so repeated
 	// dashboard polls do not run full-table counts each time. Defaults to 2s; a
 	// negative value disables the cache.

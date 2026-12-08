@@ -121,7 +121,28 @@ func (d *dashboard) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.URL.Query().Get("history") == "true" {
-		hist, err := d.opts.Reader.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
+		limit := d.historyLimit
+		if raw := r.URL.Query().Get("history_limit"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				writeError(w, http.StatusBadRequest, "invalid history_limit")
+				return
+			}
+			if n > maxHistoryLimit {
+				n = maxHistoryLimit
+			}
+			limit = n
+		}
+
+		var hist []*history.Event
+		if pager, ok := d.opts.Reader.(backend.HistoryPager); ok {
+			hist, err = pager.GetWorkflowInstanceHistoryPage(r.Context(), ref.Instance, nil, limit)
+		} else {
+			hist, err = d.opts.Reader.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
+			if err == nil && len(hist) > limit {
+				hist = hist[:limit]
+			}
+		}
 		if err != nil {
 			d.serverError(w, r, "loading history", err)
 			return

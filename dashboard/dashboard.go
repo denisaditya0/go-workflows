@@ -19,6 +19,8 @@ const (
 	defaultPageSize      = 50
 	maxPageSize          = 200
 	defaultStatsCacheTTL = 2 * time.Second
+	defaultHistoryLimit  = 500
+	maxHistoryLimit      = 5000
 )
 
 type dashboard struct {
@@ -31,6 +33,8 @@ type dashboard struct {
 	stats       *backend.Stats
 	statsExpiry time.Time
 	statsTTL    time.Duration
+
+	historyLimit int
 }
 
 // NewServeMux returns the dashboard JSON API mux. Reader and Client are required;
@@ -44,11 +48,12 @@ func NewServeMux(opts Options) *http.ServeMux {
 	}
 
 	d := &dashboard{
-		opts:     opts,
-		logger:   opts.Logger,
-		maxBody:  opts.MaxBodyBytes,
-		pageSize: opts.PageSize,
-		statsTTL: opts.StatsCacheTTL,
+		opts:         opts,
+		logger:       opts.Logger,
+		maxBody:      opts.MaxBodyBytes,
+		pageSize:     opts.PageSize,
+		statsTTL:     opts.StatsCacheTTL,
+		historyLimit: opts.HistoryLimit,
 	}
 	if d.logger == nil {
 		d.logger = slog.Default()
@@ -64,6 +69,12 @@ func NewServeMux(opts Options) *http.ServeMux {
 	}
 	if d.statsTTL == 0 {
 		d.statsTTL = defaultStatsCacheTTL
+	}
+	if d.historyLimit <= 0 {
+		d.historyLimit = defaultHistoryLimit
+	}
+	if d.historyLimit > maxHistoryLimit {
+		d.historyLimit = maxHistoryLimit
 	}
 
 	mux := http.NewServeMux()

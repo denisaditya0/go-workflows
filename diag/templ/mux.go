@@ -1,6 +1,7 @@
 package templ
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -190,7 +191,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 		return
 	}
 
-	hist, err := b.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
+	hist, err := historyPage(r.Context(), b, ref.Instance, historyLimit(r))
 	if err != nil {
 		http.Error(w, "failed to load history: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -331,6 +332,41 @@ func sameOrigin(r *http.Request) bool {
 		return err == nil && u.Host == r.Host
 	}
 	return false
+}
+
+const (
+	defaultHistoryLimit = 500
+	maxHistoryLimit     = 5000
+)
+
+func historyLimit(r *http.Request) int {
+	raw := r.URL.Query().Get("history_limit")
+	if raw == "" {
+		return defaultHistoryLimit
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return defaultHistoryLimit
+	}
+	if n > maxHistoryLimit {
+		return maxHistoryLimit
+	}
+	return n
+}
+
+func historyPage(ctx context.Context, b diag.Backend, instance *core.WorkflowInstance, limit int) ([]*history.Event, error) {
+	if pager, ok := b.(backend.HistoryPager); ok {
+		return pager.GetWorkflowInstanceHistoryPage(ctx, instance, nil, limit)
+	}
+
+	events, err := b.GetWorkflowInstanceHistory(ctx, instance, nil)
+	if err != nil {
+		return nil, err
+	}
+	if limit > 0 && len(events) > limit {
+		events = events[:limit]
+	}
+	return events, nil
 }
 
 // basePath reconstructs the external mount prefix for building absolute links.

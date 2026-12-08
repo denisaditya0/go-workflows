@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
@@ -104,99 +105,87 @@ func (pb *postgresBackend) removeWorkflowInstance(ctx context.Context, instance 
 	return nil
 }
 
+var _ backend.HistoryPager = (*postgresBackend)(nil)
+
 func (pb *postgresBackend) RemoveWorkflowInstances(ctx context.Context, options ...backend.RemovalOption) error {
 	ro := backend.DefaultRemovalOptions
 	for _, opt := range options {
 		opt(&ro)
 	}
 
-	rows, err := pb.db.QueryContext(ctx, "SELECT instance_id, execution_id FROM instances WHERE completed_at < $1", ro.FinishedBefore)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	pairs := make([]struct {
-		instanceID  string
-		executionID string
-	}, 0)
-	for rows.Next() {
-		var id, executionID string
-		if err := rows.Scan(&id, &executionID); err != nil {
-			return err
-		}
-		pairs = append(pairs, struct {
-			instanceID  string
-			executionID string
-		}{
-			instanceID:  id,
-			executionID: executionID,
-		})
-	}
-
-	if rows.Err() != nil {
-		return rows.Err()
-	}
-
-	pgPairedPlaceholders := func(startIdx, pairCount int) string {
-		placeholders := make([]string, pairCount)
-		for i := 0; i < pairCount; i++ {
-			placeholders[i] = fmt.Sprintf("($%d, $%d)", startIdx+i*2, startIdx+i*2+1)
-		}
-		return strings.Join(placeholders, ", ")
-	}
-
 	batchSize := ro.BatchSize
-	for i := 0; i < len(pairs); i += batchSize {
-		tx, err := pb.db.BeginTx(ctx, nil)
+	if batchSize <= 0 {
+		batchSize = backend.DefaultRemovalOptions.BatchSize
+	}
+
+	// Keyset loop: select one bounded page, delete it, repeat. This keeps memory
+	// bounded regardless of how many finished instances match.
+	for {
+		pairs, err := pb.selectFinishedInstancePairs(ctx, ro.FinishedBefore, batchSize)
 		if err != nil {
 			return err
 		}
-
-		batch := pairs[i:min(i+batchSize, len(pairs))]
-		ph := pgPairedPlaceholders(1, len(batch))
-
-		whereCondition := fmt.Sprintf("(instance_id, execution_id) IN (%s)", ph)
-
-		args := make([]interface{}, 0, len(batch)*2)
-		for j := range batch {
-			args = append(args, batch[j].instanceID)
-			args = append(args, batch[j].executionID)
+		if len(pairs) == 0 {
+			return nil
 		}
-
-		// Delete every table keyed on (instance_id, execution_id) so no orphaned rows
-		// (pending events, activities) are left behind.
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM instances WHERE %v", whereCondition), args...); err != nil {
-			_ = tx.Rollback()
+		if err := pb.deleteInstancePairs(ctx, pairs); err != nil {
 			return err
 		}
+	}
+}
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM history WHERE %v", whereCondition), args...); err != nil {
-			_ = tx.Rollback()
-			return err
+type instancePair struct {
+	instanceID  string
+	executionID string
+}
+
+func (pb *postgresBackend) selectFinishedInstancePairs(ctx context.Context, before time.Time, limit int) ([]instancePair, error) {
+	rows, err := pb.db.QueryContext(ctx,
+		"SELECT instance_id, execution_id FROM instances WHERE completed_at < $1 ORDER BY id LIMIT $2",
+		before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	pairs := make([]instancePair, 0, limit)
+	for rows.Next() {
+		var p instancePair
+		if err := rows.Scan(&p.instanceID, &p.executionID); err != nil {
+			return nil, err
 		}
+		pairs = append(pairs, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return pairs, nil
+}
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM attributes WHERE %v", whereCondition), args...); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
+func (pb *postgresBackend) deleteInstancePairs(ctx context.Context, pairs []instancePair) error {
+	tx, err := pb.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM pending_events WHERE %v", whereCondition), args...); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
+	placeholders := make([]string, len(pairs))
+	args := make([]any, 0, len(pairs)*2)
+	for i, p := range pairs {
+		placeholders[i] = fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2)
+		args = append(args, p.instanceID, p.executionID)
+	}
+	condition := fmt.Sprintf("(instance_id, execution_id) IN (%s)", strings.Join(placeholders, ", "))
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM activities WHERE %v", whereCondition), args...); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-
-		if err := tx.Commit(); err != nil {
+	// Delete every table keyed on (instance_id, execution_id) so no orphaned rows
+	// (pending events, activities) are left behind. Table names are a fixed list.
+	for _, table := range []string{"instances", "history", "attributes", "pending_events", "activities"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+condition, args...); err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {
@@ -248,29 +237,34 @@ func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executi
 }
 
 func (pb *postgresBackend) GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error) {
+	return pb.getWorkflowInstanceHistory(ctx, instance, lastSequenceID, 0)
+}
+
+// GetWorkflowInstanceHistoryPage returns at most limit events after afterSequenceID.
+func (pb *postgresBackend) GetWorkflowInstanceHistoryPage(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
+	return pb.getWorkflowInstanceHistory(ctx, instance, afterSequenceID, limit)
+}
+
+func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	var historyEvents *sql.Rows
-	if lastSequenceID != nil {
-		historyEvents, err = tx.QueryContext(
-			ctx,
-			"SELECT h.event_id, h.sequence_id, h.event_type, h.timestamp, h.schedule_event_id, a.data, h.visible_at FROM history h JOIN attributes a ON h.event_id = a.event_id AND a.instance_id = h.instance_id AND a.execution_id = h.execution_id WHERE h.instance_id = $1 AND h.execution_id = $2 AND h.sequence_id > $3 ORDER BY h.sequence_id",
-			instance.InstanceID,
-			instance.ExecutionID,
-			*lastSequenceID,
-		)
-	} else {
-		historyEvents, err = tx.QueryContext(
-			ctx,
-			"SELECT h.event_id, h.sequence_id, h.event_type, h.timestamp, h.schedule_event_id, a.data, h.visible_at FROM history h JOIN attributes a ON h.event_id = a.event_id AND a.instance_id = h.instance_id AND a.execution_id = h.execution_id WHERE h.instance_id = $1 AND h.execution_id = $2 ORDER BY h.sequence_id",
-			instance.InstanceID,
-			instance.ExecutionID,
-		)
+	args := []any{instance.InstanceID, instance.ExecutionID}
+	query := "SELECT h.event_id, h.sequence_id, h.event_type, h.timestamp, h.schedule_event_id, a.data, h.visible_at FROM history h JOIN attributes a ON h.event_id = a.event_id AND a.instance_id = h.instance_id AND a.execution_id = h.execution_id WHERE h.instance_id = $1 AND h.execution_id = $2"
+	if afterSequenceID != nil {
+		args = append(args, *afterSequenceID)
+		query += fmt.Sprintf(" AND h.sequence_id > $%d", len(args))
 	}
+	query += " ORDER BY h.sequence_id"
+	if limit > 0 {
+		args = append(args, limit)
+		query += fmt.Sprintf(" LIMIT $%d", len(args))
+	}
+
+	historyEvents, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("getting history: %w", err)
 	}
