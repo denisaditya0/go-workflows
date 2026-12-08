@@ -167,3 +167,42 @@ func TestSchedulerUpdateNotFound(t *testing.T) {
 	_, err := s.Update(context.Background(), ScheduleSpec{ID: "missing", Workflow: "WF", Cron: "* * * * *"})
 	require.ErrorIs(t, err, backend.ErrScheduleNotFound)
 }
+
+func TestSchedulerSync(t *testing.T) {
+	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
+	s := newManageScheduler(store)
+	ctx := context.Background()
+
+	specs := []ScheduleSpec{
+		{ID: "app-a", Workflow: "A", Cron: "0 0 * * *", TimeZone: "UTC"},
+		{ID: "app-b", Workflow: "B", Interval: time.Minute},
+	}
+
+	result, err := s.Sync(ctx, specs, nil)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"app-a", "app-b"}, result.Created)
+	require.Empty(t, result.Updated)
+	require.Empty(t, result.Unchanged)
+	require.Len(t, store.schedules, 2)
+
+	result, err = s.Sync(ctx, specs, nil)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"app-a", "app-b"}, result.Unchanged)
+	require.Empty(t, result.Created)
+	require.Empty(t, result.Updated)
+
+	specs[1].Interval = 2 * time.Minute
+	result, err = s.Sync(ctx, specs, nil)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"app-b"}, result.Updated)
+
+	// Prefixed schedules not declared are removed; others are preserved.
+	store.schedules["app-stray"] = &backend.Schedule{ID: "app-stray", WorkflowName: "X", Cron: "* * * * *", TimeZone: "UTC"}
+	store.schedules["manual"] = &backend.Schedule{ID: "manual", WorkflowName: "Y", Cron: "* * * * *", TimeZone: "UTC"}
+
+	result, err = s.Sync(ctx, specs, &SyncOptions{DeleteMissing: true, Prefix: "app-"})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"app-stray"}, result.Deleted)
+	require.NotContains(t, store.schedules, "app-stray")
+	require.Contains(t, store.schedules, "manual")
+}

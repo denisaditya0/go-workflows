@@ -1,13 +1,16 @@
 package scheduler
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
@@ -192,6 +195,120 @@ func timePtrEqual(a, b *time.Time) bool {
 		return a == b
 	}
 	return a.Equal(*b)
+}
+
+// SyncOptions controls Sync's deletion behavior.
+type SyncOptions struct {
+	// DeleteMissing removes prefixed schedules no longer present in the specs.
+	// Prefix is required for deletion, so the zero value deletes nothing.
+	DeleteMissing bool
+	Prefix        string
+}
+
+// SyncResult reports what Sync changed.
+type SyncResult struct {
+	Created   []string
+	Updated   []string
+	Unchanged []string
+	Deleted   []string
+}
+
+// Sync reconciles declarative schedules: create missing, update changed, leave
+// identical ones alone. With DeleteMissing+Prefix it also deletes prefixed
+// schedules no longer declared. Idempotent; safe to call from every replica.
+func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOptions) (*SyncResult, error) {
+	result := &SyncResult{}
+	desired := make(map[string]struct{}, len(specs))
+
+	for _, spec := range specs {
+		desired[spec.ID] = struct{}{}
+
+		existing, err := s.store.GetSchedule(ctx, spec.ID)
+		if err != nil {
+			if !errors.Is(err, backend.ErrScheduleNotFound) {
+				return nil, fmt.Errorf("getting schedule %q: %w", spec.ID, err)
+			}
+			if _, err := s.Create(ctx, spec); err != nil {
+				return nil, fmt.Errorf("creating schedule %q: %w", spec.ID, err)
+			}
+			result.Created = append(result.Created, spec.ID)
+			continue
+		}
+
+		changed, err := s.scheduleChanged(ctx, existing, spec)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			result.Unchanged = append(result.Unchanged, spec.ID)
+			continue
+		}
+
+		if _, err := s.Update(ctx, spec); err != nil {
+			return nil, fmt.Errorf("updating schedule %q: %w", spec.ID, err)
+		}
+		result.Updated = append(result.Updated, spec.ID)
+	}
+
+	if opts != nil && opts.DeleteMissing && opts.Prefix != "" {
+		all, err := s.store.ListSchedules(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, schedule := range all {
+			if !strings.HasPrefix(schedule.ID, opts.Prefix) {
+				continue
+			}
+			if _, ok := desired[schedule.ID]; ok {
+				continue
+			}
+			if err := s.Delete(ctx, schedule.ID); err != nil {
+				return nil, fmt.Errorf("deleting schedule %q: %w", schedule.ID, err)
+			}
+			result.Deleted = append(result.Deleted, schedule.ID)
+		}
+	}
+
+	return result, nil
+}
+
+// scheduleChanged reports whether spec differs in any managed field. An unset
+// spec.Enabled means "leave as-is".
+func (s *Scheduler) scheduleChanged(ctx context.Context, existing *backend.Schedule, spec ScheduleSpec) (bool, error) {
+	desired, err := s.buildSchedule(ctx, spec)
+	if err != nil {
+		return false, fmt.Errorf("validating schedule %q: %w", spec.ID, err)
+	}
+
+	if existing.WorkflowName != desired.WorkflowName ||
+		existing.Queue != desired.Queue ||
+		existing.Cron != desired.Cron ||
+		existing.Interval != desired.Interval ||
+		existing.TimeZone != desired.TimeZone ||
+		existing.Overlap != desired.Overlap ||
+		existing.Catchup != desired.Catchup ||
+		!timePtrEqual(existing.StartAt, desired.StartAt) ||
+		!timePtrEqual(existing.EndAt, desired.EndAt) {
+		return true, nil
+	}
+
+	if spec.Enabled != nil && existing.Enabled != desired.Enabled {
+		return true, nil
+	}
+
+	return !equalInputs(existing.Inputs, desired.Inputs), nil
+}
+
+func equalInputs(a, b []payload.Payload) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !bytes.Equal(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // Delete removes a schedule.

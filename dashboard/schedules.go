@@ -104,9 +104,8 @@ func (d *dashboard) writeScheduleError(w http.ResponseWriter, err error) {
 	}
 }
 
-// isScheduleValidationError recognizes the scheduler's validation messages so
-// their detail can be returned as 400 while unknown (e.g. database) errors are
-// logged and sanitized as 500.
+// isScheduleValidationError reports whether err is a user-facing validation error
+// (400) rather than an internal one (500).
 func isScheduleValidationError(err error) bool {
 	msg := strings.ToLower(err.Error())
 	for _, marker := range []string{

@@ -33,9 +33,8 @@ type dashboard struct {
 	statsTTL    time.Duration
 }
 
-// NewServeMux returns the dashboard JSON API mux. Pass the backend as Reader and
-// client.New(backend) as Client; Scheduler is optional. The mux is unauthenticated
-// unless Options.Auth is set, so mount it behind auth or an internal network.
+// NewServeMux returns the dashboard JSON API mux. Reader and Client are required;
+// the mux is unauthenticated unless Options.Auth is set.
 func NewServeMux(opts Options) *http.ServeMux {
 	if opts.Reader == nil {
 		panic("dashboard: Options.Reader is required")

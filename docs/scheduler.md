@@ -60,6 +60,26 @@ ranges, steps, month/weekday names, `?`, and the macros `@yearly`, `@monthly`,
 
 Management methods: `Get`, `List`, `ListPage`, `Pause`, `Resume`, `Trigger`, `Delete`.
 
+## Declarative schedules (`Sync`)
+
+`Sync` reconciles a code/config-defined list into the durable store at startup, so
+schedules can be "registered" like workflows:
+
+```go
+result, err := sched.Sync(ctx, []scheduler.ScheduleSpec{
+    {ID: "app-cleanup", Workflow: CleanupWorkflow, Interval: 15 * time.Minute},
+    {ID: "app-report", Workflow: ReportWorkflow, Cron: "0 9 * * mon-fri", TimeZone: "Asia/Jakarta"},
+}, nil)
+```
+
+- Creates missing schedules, updates changed ones (preserving run state and the
+  current next-run when only non-trigger fields change), leaves identical ones alone.
+- `SyncOptions{DeleteMissing: true, Prefix: "app-"}` also removes prefixed schedules
+  that are no longer declared. The prefix is required for deletion, so dashboard- or
+  manually-created schedules are never removed by accident.
+- Returns `SyncResult{Created, Updated, Unchanged, Deleted}`.
+- Idempotent and safe to call from every replica at boot.
+
 ## Running the scheduler
 
 Embedded in the worker:

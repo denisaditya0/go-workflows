@@ -1,8 +1,6 @@
-// Package dashboard provides an optional HTTP/JSON control plane for the
-// engine: workflow inspection and actions, plus durable-schedule management. It
-// is deliberately separate from the core packages, like diag: nothing imports it
-// unless the host chooses to. The routes are unauthenticated by default; mount
-// them behind your own auth (Options.Auth) or an internal network.
+// Package dashboard is an optional HTTP/JSON control plane: workflow inspection
+// and actions, schedule management, and registry listing. Like diag, it is not
+// wired into the engine. Routes are unauthenticated unless Options.Auth is set.
 package dashboard
 
 import (
@@ -21,8 +19,7 @@ import (
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
-// Reader is the read side of the backend used by the dashboard. The PostgreSQL
-// backend (through diag.Backend) implements it.
+// Reader is the read side of the backend. The PostgreSQL backend implements it.
 type Reader interface {
 	GetStats(ctx context.Context) (*backend.Stats, error)
 	GetWorkflowInstancesFiltered(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error)

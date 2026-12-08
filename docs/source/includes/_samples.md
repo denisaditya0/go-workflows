@@ -1,5 +1,11 @@
 # Samples
 
+## Basic (all-in-one)
+
+One runnable file covering the generic path: a workflow, an activity, a worker, the
+client, a durable schedule reconciled with `scheduler.Sync`, and the optional
+`dashboard` mounted over HTTP.
+
 ## Activity Registration
 
 Shows to register activities, both as plain functions and on `struct`s to share state.

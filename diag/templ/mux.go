@@ -29,8 +29,8 @@ type Options struct {
 // reads from the diag.Backend data source; no JSON API is exposed because pages
 // are rendered on the server. Use diag.NewServeMux if you need the JSON API.
 //
-// State-changing actions are accepted only from the same origin by default (see
-// Options.AllowCrossOriginActions) and can be further guarded with Options.ActionGuard.
+// State-changing actions are same-origin by default; see Options.ActionGuard and
+// Options.AllowCrossOriginActions.
 //
 // Routes:
 //
