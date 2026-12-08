@@ -36,7 +36,7 @@ is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
 |---|---|---|
 | GET | `/api/stats` | backend stats |
 | GET | `/api/registry` | registered workflow/activity names (in-process only; 501 when `Registry` is nil) |
-| GET | `/api/instances` | list instances; `count`, `after_instance`, `after_execution`, `state` (`active/continued/finished/failed/quarantined`), `queue`, `name`, `failed`, `quarantined` |
+| GET | `/api/instances` | list instances; `count`, `after_instance`, `after_execution`, `state` (`active/continued/finished/failed/quarantined`), `queue`, `name`, `failed`, `quarantined`, `meta.<key>=<value>` |
 | POST | `/api/instances` | create an instance: `{name, instance_id?, queue?, input?}` |
 | GET | `/api/instances/{instanceID}/{executionID}` | instance ref + input/result/error; `?history=true&history_limit=500&history_after=<seq>` includes a bounded page (`history_next` when full) |
 | GET | `/api/instances/{instanceID}/{executionID}/tree` | sub-workflow tree |

@@ -24,8 +24,10 @@ const (
 	NotifyListenerReconnects = Prefix + "notify.listener.reconnects"
 
 	// Batch claiming (worker poll)
-	WorkflowTaskBatchClaimed = Prefix + "workflow.task.batch_claimed"
-	ActivityTaskBatchClaimed = Prefix + "activity.task.batch_claimed"
+	WorkflowTaskBatchClaimed  = Prefix + "workflow.task.batch_claimed"
+	ActivityTaskBatchClaimed  = Prefix + "activity.task.batch_claimed"
+	WorkflowTaskClaimDuration = Prefix + "workflow.task.claim_duration"
+	ActivityTaskClaimDuration = Prefix + "activity.task.claim_duration"
 
 	// Scheduler
 	SchedulerTickClaimed = Prefix + "scheduler.tick.claimed"

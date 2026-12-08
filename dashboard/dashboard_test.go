@@ -28,6 +28,7 @@ import (
 type fakeReader struct {
 	instances  []*diag.WorkflowInstanceRef
 	statsCalls int
+	lastFilter diag.InstanceFilter
 }
 
 func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
@@ -35,7 +36,8 @@ func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
 	return &backend.Stats{ActiveWorkflowInstances: int64(len(f.instances))}, nil
 }
 
-func (f *fakeReader) GetWorkflowInstancesFiltered(context.Context, diag.InstanceFilter, string, string, int) ([]*diag.WorkflowInstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter diag.InstanceFilter, _, _ string, _ int) ([]*diag.WorkflowInstanceRef, error) {
+	f.lastFilter = filter
 	return f.instances, nil
 }
 
@@ -390,6 +392,17 @@ func TestDashboard_RegistryNotConfigured(t *testing.T) {
 	mux := NewServeMux(Options{Reader: &fakeReader{}, Client: &fakeControl{}})
 	if rec := do(mux, http.MethodGet, "/api/registry", ""); rec.Code != http.StatusNotImplemented {
 		t.Fatalf("status = %d, want 501", rec.Code)
+	}
+}
+
+func TestDashboard_ListInstancesMetadataFilter(t *testing.T) {
+	reader := &fakeReader{}
+	mux := NewServeMux(Options{Reader: reader, Client: &fakeControl{}})
+
+	do(mux, http.MethodGet, "/api/instances?meta.env=sit&meta.tenant=acme", "")
+
+	if reader.lastFilter.Metadata["env"] != "sit" || reader.lastFilter.Metadata["tenant"] != "acme" {
+		t.Fatalf("metadata filter = %v", reader.lastFilter.Metadata)
 	}
 }
 

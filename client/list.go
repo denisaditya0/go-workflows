@@ -8,6 +8,21 @@ import (
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
+const (
+	defaultListCount = 50
+	maxListCount     = 200
+)
+
+func clampListCount(count int) int {
+	if count <= 0 {
+		return defaultListCount
+	}
+	if count > maxListCount {
+		return maxListCount
+	}
+	return count
+}
+
 // ListWorkflowInstances returns workflow instances matching filter, newest first,
 // resuming after the (afterInstanceID, afterExecutionID) cursor. count bounds the page.
 //
@@ -18,7 +33,7 @@ func (c *Client) ListWorkflowInstances(ctx context.Context, filter diag.Instance
 		return nil, backend.ErrNotSupported{Message: "listing workflow instances"}
 	}
 
-	return lister.GetWorkflowInstancesFiltered(ctx, filter, afterInstanceID, afterExecutionID, count)
+	return lister.GetWorkflowInstancesFiltered(ctx, filter, afterInstanceID, afterExecutionID, clampListCount(count))
 }
 
 // GetWorkflowInstance returns the listing/detail reference for a single instance.

@@ -137,7 +137,7 @@ func handleHome(w http.ResponseWriter, r *http.Request, b diag.Backend) {
 
 	instances, err := b.GetWorkflowInstancesFiltered(r.Context(), filter, afterInstanceID, afterExecutionID, count)
 	if err != nil {
-		http.Error(w, "failed to load instances: "+err.Error(), http.StatusInternalServerError)
+		serverError(w, r, b, "loading instances", err)
 		return
 	}
 
@@ -178,7 +178,7 @@ func handleHome(w http.ResponseWriter, r *http.Request, b diag.Backend) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := renderHome(w, d); err != nil {
-		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		serverError(w, r, b, "rendering home", err)
 	}
 }
 
@@ -200,7 +200,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 
 	hist, err := historyPage(r.Context(), b, ref.Instance, after, historyLimit(r))
 	if err != nil {
-		http.Error(w, "failed to load history: "+err.Error(), http.StatusInternalServerError)
+		serverError(w, r, b, "loading history", err)
 		return
 	}
 
@@ -270,7 +270,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := renderInstance(w, d); err != nil {
-		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		serverError(w, r, b, "rendering instance", err)
 	}
 }
 
@@ -314,7 +314,10 @@ func handleAction(w http.ResponseWriter, r *http.Request, b diag.Backend, opts O
 	}
 
 	if err != nil {
-		http.Error(w, action+" failed: "+err.Error(), http.StatusBadRequest)
+		b.Options().Logger.ErrorContext(ctx, "instance action failed",
+			"action", action, "error", err,
+			"instance_id", instanceID, "execution_id", executionID)
+		http.Error(w, action+" failed", http.StatusBadRequest)
 		return
 	}
 
@@ -345,6 +348,11 @@ const (
 	defaultHistoryLimit = 500
 	maxHistoryLimit     = 5000
 )
+
+func serverError(w http.ResponseWriter, r *http.Request, b diag.Backend, msg string, err error) {
+	b.Options().Logger.ErrorContext(r.Context(), msg, "error", err, "path", r.URL.Path)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
 
 func historyLimit(r *http.Request) int {
 	raw := r.URL.Query().Get("history_limit")

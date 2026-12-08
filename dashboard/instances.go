@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
@@ -44,6 +45,15 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 	filter := diag.InstanceFilter{
 		Queue:        q.Get("queue"),
 		WorkflowName: q.Get("name"),
+	}
+	for key, values := range q {
+		if !strings.HasPrefix(key, "meta.") || len(values) == 0 {
+			continue
+		}
+		if filter.Metadata == nil {
+			filter.Metadata = map[string]string{}
+		}
+		filter.Metadata[strings.TrimPrefix(key, "meta.")] = values[0]
 	}
 	switch q.Get("state") {
 	case "":

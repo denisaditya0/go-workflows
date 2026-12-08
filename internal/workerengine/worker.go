@@ -94,6 +94,9 @@ type WorkerOptions struct {
 
 	// BatchMetric, when set, records the number of tasks claimed per non-empty poll.
 	BatchMetric string
+
+	// ClaimDurationMetric, when set, records how long a claim query took.
+	ClaimDurationMetric string
 }
 
 func NewWorker[Task, TaskResult any](
@@ -321,6 +324,9 @@ func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	start := time.Now()
+	defer w.recordClaimDuration(start)
+
 	tasks, err := w.tw.GetBatch(ctx, w.options.Queues, limit)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -330,6 +336,12 @@ func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]
 	}
 
 	return tasks, nil
+}
+
+func (w *Worker[Task, TaskResult]) recordClaimDuration(start time.Time) {
+	if w.metrics != nil && w.options.ClaimDurationMetric != "" {
+		w.metrics.Timing(w.options.ClaimDurationMetric, nil, time.Since(start))
+	}
 }
 
 func (w *Worker[Task, TaskResult]) backoff(current time.Duration) time.Duration {
@@ -463,6 +475,9 @@ func (w *Worker[Task, TaskResult]) poll(ctx context.Context, timeout time.Durati
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	start := time.Now()
+	defer w.recordClaimDuration(start)
 
 	task, err := w.tw.Get(ctx, w.options.Queues)
 	if err != nil {
