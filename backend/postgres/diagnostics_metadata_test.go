@@ -10,8 +10,8 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 // Test_PostgresBackend_InstanceFilterMetadata verifies migration 000012's jsonb
@@ -27,7 +27,7 @@ func Test_PostgresBackend_InstanceFilterMetadata(t *testing.T) {
 	create := func(source, typ string) *core.WorkflowInstance {
 		t.Helper()
 
-		instance := core.NewWorkflowInstance("meta-"+uuid.NewString(), uuid.NewString())
+		instance := core.NewWorkflowInstance("meta-"+uuid.New().String(), uuid.New().String())
 		md := metadata.WorkflowMetadata{"source": source}
 		if typ != "" {
 			md["type"] = typ

@@ -15,8 +15,8 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/test"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 const testUser = "root"
@@ -41,7 +41,7 @@ func Test_PostgresBackend(t *testing.T) {
 		}
 		defer adminDB.Close()
 
-		dbName = "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		dbName = "test_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 		if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 			panic(fmt.Errorf("creating database: %w", err))
 		}
@@ -82,7 +82,7 @@ func TestPostgresBackendE2E(t *testing.T) {
 		}
 		defer adminDB.Close()
 
-		dbName = "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		dbName = "test_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 		if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 			panic(fmt.Errorf("creating database: %w", err))
 		}
@@ -228,7 +228,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		dbName := "test_withdb_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		dbName := "test_withdb_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 		if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 			t.Fatal(err)
 		}
@@ -273,7 +273,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		dbName := "test_withdb2_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		dbName := "test_withdb2_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 		if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +306,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		dbName := "test_withdb3_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		dbName := "test_withdb3_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 		if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 			t.Fatal(err)
 		}
@@ -349,7 +349,7 @@ func Test_PostgresBackend_ConcurrentCreate(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_race_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_race_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ func Test_PostgresBackend_ConcurrentCreate(t *testing.T) {
 	defer b.db.Close()
 
 	ctx := context.Background()
-	instanceID := "race-" + uuid.NewString()
+	instanceID := "race-" + uuid.New().String()
 
 	const n = 20
 	var wg sync.WaitGroup
@@ -373,7 +373,7 @@ func Test_PostgresBackend_ConcurrentCreate(t *testing.T) {
 			<-start // release all goroutines at once to maximize contention
 			results[idx] = b.CreateWorkflowInstance(
 				ctx,
-				core.NewWorkflowInstance(instanceID, uuid.NewString()),
+				core.NewWorkflowInstance(instanceID, uuid.New().String()),
 				history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 					Queue: workflow.QueueDefault,
 				}),
@@ -431,7 +431,7 @@ func Test_PostgresBackend_WithSchema(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_schema_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_schema_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -466,9 +466,9 @@ func Test_PostgresBackend_WithSchema(t *testing.T) {
 	}
 
 	// The backend must be usable against the schema (search_path pinned): create an instance.
-	instanceID := "schema-" + uuid.NewString()
+	instanceID := "schema-" + uuid.New().String()
 	if err := b.CreateWorkflowInstance(ctx,
-		core.NewWorkflowInstance(instanceID, uuid.NewString()),
+		core.NewWorkflowInstance(instanceID, uuid.New().String()),
 		history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 			Queue: workflow.QueueDefault,
 		}),
@@ -490,7 +490,7 @@ func Test_PostgresBackend_ReuseInstanceIDAfterCompletion(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_reuse_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_reuse_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +500,7 @@ func Test_PostgresBackend_ReuseInstanceIDAfterCompletion(t *testing.T) {
 	defer b.db.Close()
 
 	ctx := context.Background()
-	instanceID := "reuse-" + uuid.NewString()
+	instanceID := "reuse-" + uuid.New().String()
 
 	startEvent := func() *history.Event {
 		return history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
@@ -509,13 +509,13 @@ func Test_PostgresBackend_ReuseInstanceIDAfterCompletion(t *testing.T) {
 	}
 
 	// First active instance.
-	inst1 := core.NewWorkflowInstance(instanceID, uuid.NewString())
+	inst1 := core.NewWorkflowInstance(instanceID, uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, inst1, startEvent()); err != nil {
 		t.Fatal(err)
 	}
 
 	// A second create while the first is active must be rejected.
-	inst2 := core.NewWorkflowInstance(instanceID, uuid.NewString())
+	inst2 := core.NewWorkflowInstance(instanceID, uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, inst2, startEvent()); !errors.Is(err, backend.ErrInstanceAlreadyExists) {
 		t.Fatalf("expected ErrInstanceAlreadyExists for active duplicate, got %v", err)
 	}
@@ -530,7 +530,7 @@ func Test_PostgresBackend_ReuseInstanceIDAfterCompletion(t *testing.T) {
 
 	// Now reusing the same instance_id for a new run must succeed (partial index only
 	// guards active rows).
-	inst3 := core.NewWorkflowInstance(instanceID, uuid.NewString())
+	inst3 := core.NewWorkflowInstance(instanceID, uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, inst3, startEvent()); err != nil {
 		t.Fatalf("expected reuse after completion to succeed, got %v", err)
 	}
@@ -549,7 +549,7 @@ func Test_PostgresBackend_LongInstanceID(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_longid_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_longid_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +567,7 @@ func Test_PostgresBackend_LongInstanceID(t *testing.T) {
 	}
 
 	if err := b.CreateWorkflowInstance(ctx,
-		core.NewWorkflowInstance(instanceID, uuid.NewString()),
+		core.NewWorkflowInstance(instanceID, uuid.New().String()),
 		history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 			Queue: workflow.QueueDefault,
 		}),

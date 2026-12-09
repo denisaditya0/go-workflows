@@ -8,8 +8,8 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 var e2eDiagTests = []backendTest{
@@ -68,7 +68,7 @@ var e2eDiagTests = []backendTest{
 			wfi := runWorkflow(t, ctx, c, wf)
 
 			wfi2, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-				InstanceID: uuid.NewString(),
+				InstanceID: uuid.New().String(),
 				Queue:      "custom-queue",
 			}, wf)
 			require.NoError(t, err)

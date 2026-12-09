@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type EventType uint
@@ -154,7 +154,7 @@ func VisibleAt(visibleAt time.Time) HistoryEventOption {
 
 func NewHistoryEvent(sequenceID int64, timestamp time.Time, eventType EventType, attributes interface{}, opts ...HistoryEventOption) *Event {
 	e := &Event{
-		ID:         uuid.NewString(),
+		ID:         uuid.New().String(),
 		SequenceID: sequenceID,
 		Type:       eventType,
 		Timestamp:  timestamp,

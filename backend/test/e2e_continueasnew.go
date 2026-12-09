@@ -10,8 +10,8 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 var e2eContinueAsNewTests = []backendTest{
@@ -83,7 +83,7 @@ var e2eContinueAsNewTests = []backendTest{
 				return 0, workflow.ContinueAsNew(ctx, iteration+1)
 			}
 
-			swfInstanceID := uuid.NewString()
+			swfInstanceID := uuid.New().String()
 
 			wf := func(ctx workflow.Context) (int, error) {
 				l := workflow.Logger(ctx)
@@ -102,7 +102,7 @@ var e2eContinueAsNewTests = []backendTest{
 
 			wfi := runWorkflow(t, ctx, c, wf)
 
-			// // Wait for redis to expire the keys
+			// Wait for the previous execution to become terminal.
 			// time.Sleep(autoExpirationTime * 2)
 
 			// Main workflow should still be there

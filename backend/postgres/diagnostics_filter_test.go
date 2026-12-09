@@ -9,7 +9,7 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // filterWfAlpha and filterWfBeta are two distinctly-named workflows so the
@@ -38,13 +38,13 @@ func Test_Diag_GetWorkflowInstancesFiltered(t *testing.T) {
 	// Two alpha instances on the default queue, one beta on a custom queue.
 	for i := 0; i < 2; i++ {
 		if _, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-			InstanceID: "alpha-" + uuid.NewString(),
+			InstanceID: "alpha-" + uuid.New().String(),
 		}, filterWfAlpha); err != nil {
 			t.Fatal(err)
 		}
 	}
 	betaWfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "beta-" + uuid.NewString(),
+		InstanceID: "beta-" + uuid.New().String(),
 		Queue:      "custom-q",
 	}, filterWfBeta)
 	if err != nil {

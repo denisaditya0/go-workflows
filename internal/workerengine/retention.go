@@ -14,8 +14,8 @@ const defaultRetentionCleanInterval = time.Hour
 // history/attributes) that finished longer ago than the backend's RetentionPeriod.
 // It is a no-op when RetentionPeriod is 0.
 //
-// There is no leader election: every worker may run one, and the deletes are
-// idempotent, so concurrent cleaners are harmless.
+// When the backend implements MaintenanceLocker, only the replica holding the lock
+// runs cleanup; otherwise every replica may run one (deletes are idempotent).
 type RetentionWorker struct {
 	backend  backend.Backend
 	logger   *slog.Logger
@@ -75,8 +75,21 @@ func (r *RetentionWorker) loop(ctx context.Context) {
 }
 
 // cleanupOnce deletes instances that have been terminal for longer than the
-// retention period.
+// retention period. Only one replica runs it when MaintenanceLocker is supported.
 func (r *RetentionWorker) cleanupOnce(ctx context.Context) {
+	if locker, ok := r.backend.(backend.MaintenanceLocker); ok {
+		unlock, acquired, err := locker.TryAcquireMaintenanceLock(ctx, "retention")
+		if err != nil {
+			r.logger.WarnContext(ctx, "retention lock acquisition failed", "error", err)
+			return
+		}
+		if !acquired {
+			r.logger.DebugContext(ctx, "retention cleanup skipped (another replica holds the lock)")
+			return
+		}
+		defer unlock()
+	}
+
 	cutoff := time.Now().Add(-r.period)
 	if err := r.backend.RemoveWorkflowInstances(ctx, backend.RemoveFinishedBefore(cutoff)); err != nil {
 		r.logger.ErrorContext(ctx, "retention cleanup failed", "error", err, "finished_before", cutoff)

@@ -14,7 +14,7 @@ import (
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -86,14 +86,14 @@ func seed(ctx context.Context, c *client.Client) {
 	}
 
 	// A few successful trees (manual + scheduled sources).
-	start("root-"+uuid.NewString(), "manual", RootWorkflow, "manual")
-	start("root-"+uuid.NewString(), "scheduled", RootWorkflow, "scheduled")
+	start("root-"+uuid.New().String(), "manual", RootWorkflow, "manual")
+	start("root-"+uuid.New().String(), "scheduled", RootWorkflow, "scheduled")
 
 	// A failing workflow (shows Failed badge + promoted error).
-	start("failing-"+uuid.NewString(), "manual", FailingWorkflow)
+	start("failing-"+uuid.New().String(), "manual", FailingWorkflow)
 
 	// A continue-as-new loop (shows previous_execution_id lineage).
-	start("loop-"+uuid.NewString(), "scheduled", LoopWorkflow, 0)
+	start("loop-"+uuid.New().String(), "scheduled", LoopWorkflow, 0)
 
 	// Give the worker a moment to produce history before you browse.
 	time.Sleep(2 * time.Second)

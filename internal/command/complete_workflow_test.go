@@ -7,8 +7,8 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func TestCompleteWorkflowCommand_StateTransitions(t *testing.T) {
@@ -39,7 +39,7 @@ func TestCompleteWorkflowCommand_StateTransitions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clock := clock.NewMock()
-			cmd := NewCompleteWorkflowCommand(1, core.NewWorkflowInstance(uuid.NewString(), ""), payload.Payload{}, nil)
+			cmd := NewCompleteWorkflowCommand(1, core.NewWorkflowInstance(uuid.New().String(), ""), payload.Payload{}, nil)
 
 			tt.f(t, cmd, clock)
 		})

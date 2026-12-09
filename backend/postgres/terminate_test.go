@@ -11,7 +11,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Test_PostgresBackend_TerminateWorkflowInstance verifies a forced terminate marks
@@ -25,7 +25,7 @@ func Test_PostgresBackend_TerminateWorkflowInstance(t *testing.T) {
 	b := newPoisonBackend(t, 0)
 	ctx := context.Background()
 
-	instance := core.NewWorkflowInstance("term-"+uuid.NewString(), uuid.NewString())
+	instance := core.NewWorkflowInstance("term-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
@@ -89,7 +89,7 @@ func Test_PostgresBackend_TerminateWorkflowInstance(t *testing.T) {
 	}
 
 	// Unknown instance.
-	missing := core.NewWorkflowInstance("missing-"+uuid.NewString(), uuid.NewString())
+	missing := core.NewWorkflowInstance("missing-"+uuid.New().String(), uuid.New().String())
 	if err := b.TerminateWorkflowInstance(ctx, missing, event); !errors.Is(err, backend.ErrInstanceNotFound) {
 		t.Fatalf("expected ErrInstanceNotFound, got %v", err)
 	}

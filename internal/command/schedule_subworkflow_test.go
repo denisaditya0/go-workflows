@@ -8,8 +8,8 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func TestScheduleSubWorkflowCommand_StateTransitions(t *testing.T) {
@@ -95,10 +95,10 @@ func TestScheduleSubWorkflowCommand_StateTransitions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			clock := clock.NewMock()
 
-			parentInstance := core.NewWorkflowInstance(uuid.NewString(), "")
+			parentInstance := core.NewWorkflowInstance(uuid.New().String(), "")
 
 			cmd := NewScheduleSubWorkflowCommand(
-				1, parentInstance, core.QueueDefault, uuid.NewString(), "SubWorkflow", []payload.Payload{}, &metadata.WorkflowMetadata{})
+				1, parentInstance, core.QueueDefault, uuid.New().String(), "SubWorkflow", []payload.Payload{}, &metadata.WorkflowMetadata{})
 
 			tt.f(t, cmd, clock)
 		})

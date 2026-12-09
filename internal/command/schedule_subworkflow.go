@@ -6,7 +6,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type ScheduleSubWorkflowCommand struct {
@@ -40,7 +40,7 @@ func NewScheduleSubWorkflowCommand(
 		},
 
 		Queue:    subWorkflowQueue,
-		Instance: core.NewSubWorkflowInstance(subWorkflowInstanceID, uuid.NewString(), parentInstance, id),
+		Instance: core.NewSubWorkflowInstance(subWorkflowInstanceID, uuid.New().String(), parentInstance, id),
 		Metadata: metadata,
 
 		Name:   name,

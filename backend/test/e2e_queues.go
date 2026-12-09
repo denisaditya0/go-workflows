@@ -9,8 +9,8 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 var e2eQueueTests = []backendTest{
@@ -28,12 +28,12 @@ var e2eQueueTests = []backendTest{
 			register(t, ctx, w, []interface{}{wf, wfNever}, nil)
 
 			instance, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-				InstanceID: uuid.NewString(),
+				InstanceID: uuid.New().String(),
 			}, wf)
 			require.NoError(t, err)
 
 			neverInstance, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-				InstanceID: uuid.NewString(),
+				InstanceID: uuid.New().String(),
 				Queue:      "Never",
 			}, wfNever)
 			require.NoError(t, err)

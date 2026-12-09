@@ -15,13 +15,13 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/sync"
 	"github.com/denisaditya0/go-workflows/registry"
 	wf "github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func Test_InstanceExecutionDetails_SimpleWorkflow(t *testing.T) {
 	r := registry.New()
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	hp := &testHistoryProvider{}
 	e, err := newExecutor(r, i, hp)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func Test_InstanceExecutionDetails_SimpleWorkflow(t *testing.T) {
 
 func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 	r := registry.New()
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	hp := &testHistoryProvider{}
 	e, err := newExecutor(r, i, hp)
 	require.NoError(t, err)
@@ -154,7 +154,7 @@ func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 
 func Test_InstanceExecutionDetails_DuringReplay(t *testing.T) {
 	r := registry.New()
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	hp := &testHistoryProvider{}
 	e, err := newExecutor(r, i, hp)
 	require.NoError(t, err)
@@ -246,7 +246,7 @@ func Test_InstanceExecutionDetails_DuringReplay(t *testing.T) {
 
 func Test_InstanceExecutionDetails_Incremental(t *testing.T) {
 	r := registry.New()
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	hp := &testHistoryProvider{}
 	e, err := newExecutor(r, i, hp)
 	require.NoError(t, err)
@@ -311,7 +311,7 @@ func Test_InstanceExecutionDetails_Incremental(t *testing.T) {
 
 func Test_InstanceExecutionDetails_WithSubworkflow(t *testing.T) {
 	r := registry.New()
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	hp := &testHistoryProvider{}
 	e, err := newExecutor(r, i, hp)
 	require.NoError(t, err)

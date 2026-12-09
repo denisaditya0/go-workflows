@@ -7,7 +7,7 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/samples"
 	simple_split_worker "github.com/denisaditya0/go-workflows/samples/simple-split-worker"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -22,8 +22,8 @@ func main() {
 
 func startWorkflow(ctx context.Context, c *client.Client) {
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
-	}, simple_split_worker.Workflow1, "Hello world "+uuid.NewString())
+		InstanceID: uuid.New().String(),
+	}, simple_split_worker.Workflow1, "Hello world "+uuid.New().String())
 	if err != nil {
 		panic("could not start workflow")
 	}

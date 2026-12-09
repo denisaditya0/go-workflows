@@ -13,7 +13,7 @@ import (
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -39,7 +39,7 @@ func main() {
 
 func startWorkflow(ctx context.Context, c *client.Client) {
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
+		InstanceID: uuid.New().String(),
 	}, Workflow1, "Hello world")
 	if err != nil {
 		panic("could not start workflow")
@@ -94,7 +94,7 @@ func Workflow1(ctx workflow.Context, msg string) (string, error) {
 
 	logger.Debug("Run SubWorkflow: Workflow2")
 	f := workflow.CreateSubWorkflowInstance[string](ctx, workflow.SubWorkflowOptions{
-		InstanceID: uuid.NewString(),
+		InstanceID: uuid.New().String(),
 	}, Workflow2, "hello sub")
 
 	workflow.Select(ctx,

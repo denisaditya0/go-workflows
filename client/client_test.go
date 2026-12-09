@@ -16,9 +16,9 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func Test_Client_CreateWorkflowInstance_ParamMismatch(t *testing.T) {
@@ -103,7 +103,7 @@ func Test_Client_CreateWorkflowInstanceWithInputs_PayloadTooLarge(t *testing.T) 
 }
 
 func Test_Client_GetWorkflowResultTimeout(t *testing.T) {
-	instance := core.NewWorkflowInstance(uuid.NewString(), "test")
+	instance := core.NewWorkflowInstance(uuid.New().String(), "test")
 
 	ctx := context.Background()
 
@@ -122,7 +122,7 @@ func Test_Client_GetWorkflowResultTimeout(t *testing.T) {
 }
 
 func Test_Client_GetWorkflowResultSuccess(t *testing.T) {
-	instance := core.NewWorkflowInstance(uuid.NewString(), "test")
+	instance := core.NewWorkflowInstance(uuid.New().String(), "test")
 
 	ctx := context.Background()
 
@@ -157,7 +157,7 @@ func Test_Client_GetWorkflowResultSuccess(t *testing.T) {
 }
 
 func Test_Client_SignalWorkflow(t *testing.T) {
-	instanceID := uuid.NewString()
+	instanceID := uuid.New().String()
 
 	ctx := context.Background()
 
@@ -180,7 +180,7 @@ func Test_Client_SignalWorkflow(t *testing.T) {
 }
 
 func Test_Client_SignalWorkflow_WithArgs(t *testing.T) {
-	instanceID := uuid.NewString()
+	instanceID := uuid.New().String()
 
 	ctx := context.Background()
 

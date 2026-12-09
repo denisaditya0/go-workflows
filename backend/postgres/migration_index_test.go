@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 // Test_PostgresBackend_InstanceListIndex verifies migration 000007 creates the
@@ -25,7 +25,7 @@ func Test_PostgresBackend_InstanceListIndex(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_listidx_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_listidx_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}

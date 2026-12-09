@@ -6,7 +6,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // SpawnWorkflowCommand launches a new, detached, top-level workflow instance from
@@ -45,7 +45,7 @@ func NewSpawnWorkflowCommand(
 
 		Queue: spawnQueue,
 		// Top-level instance: no parent, fresh execution id captured in history.
-		Instance: core.NewWorkflowInstance(instanceID, uuid.NewString()),
+		Instance: core.NewWorkflowInstance(instanceID, uuid.New().String()),
 		Metadata: metadata,
 
 		Name:   name,

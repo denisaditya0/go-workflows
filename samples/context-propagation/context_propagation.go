@@ -10,7 +10,7 @@ import (
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
 
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -40,7 +40,7 @@ func runWorkflow(ctx context.Context, c *client.Client) {
 	})
 
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
+		InstanceID: uuid.New().String(),
 	}, Workflow1)
 	if err != nil {
 		log.Fatal(err)

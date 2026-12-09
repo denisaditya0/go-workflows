@@ -8,12 +8,12 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/sync"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func Test_PendingFutures(t *testing.T) {
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 
 	wfState := NewWorkflowState(i, slog.Default(), clock.New())
 

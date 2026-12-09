@@ -6,12 +6,12 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func Test_ReplayLogger_With(t *testing.T) {
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	wfState := NewWorkflowState(i, slog.Default(), clock.New())
 
 	with := wfState.Logger().With(slog.String("foo", "bar"))
@@ -19,7 +19,7 @@ func Test_ReplayLogger_With(t *testing.T) {
 }
 
 func Test_ReplayLogger_WithGroup(t *testing.T) {
-	i := core.NewWorkflowInstance(uuid.NewString(), "")
+	i := core.NewWorkflowInstance(uuid.New().String(), "")
 	wfState := NewWorkflowState(i, slog.Default(), clock.New())
 
 	with := wfState.Logger().WithGroup("group_name")

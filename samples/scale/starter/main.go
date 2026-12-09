@@ -11,7 +11,7 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/samples"
 	scale "github.com/denisaditya0/go-workflows/samples/scale"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 var tostart = flag.Int("count", 100, "Number of workflow instances to start")
@@ -43,8 +43,8 @@ func main() {
 
 func startWorkflow(ctx context.Context, c *client.Client, wg *sync.WaitGroup) {
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
-	}, scale.Workflow1, "Hello world "+uuid.NewString())
+		InstanceID: uuid.New().String(),
+	}, scale.Workflow1, "Hello world "+uuid.New().String())
 	if err != nil {
 		panic("could not start workflow")
 	}

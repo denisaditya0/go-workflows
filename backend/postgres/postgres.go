@@ -28,8 +28,8 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 //go:embed db/migrations/*.sql
@@ -246,7 +246,7 @@ func getWorkerName(options *options) string {
 	if options.WorkerName != "" {
 		return options.WorkerName
 	}
-	return fmt.Sprintf("worker-%v", uuid.NewString())
+	return fmt.Sprintf("worker-%v", uuid.New().String())
 }
 
 // pgPlaceholders builds a comma-separated list of pgx-style placeholders starting at a given index.

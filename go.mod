@@ -7,7 +7,6 @@ require (
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/go-errors/errors v1.4.2
 	github.com/golang-migrate/migrate/v4 v4.16.2
-	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/jellydator/ttlcache/v3 v3.0.0
 	github.com/stretchr/testify v1.11.1

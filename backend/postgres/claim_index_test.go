@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 // Test_PostgresBackend_ClaimIndexes verifies migration 000013 creates the indexes
@@ -26,7 +26,7 @@ func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 	}
 	defer adminDB.Close()
 
-	dbName := "test_claimidx_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_claimidx_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Test_PostgresBackend_GetWorkflowTasks_Batch verifies that a single claim returns
@@ -28,10 +28,10 @@ func Test_PostgresBackend_GetWorkflowTasks_Batch(t *testing.T) {
 	const n = 5
 	created := make(map[string]struct{}, n)
 	for i := 0; i < n; i++ {
-		id := fmt.Sprintf("batch-%s-%d", uuid.NewString(), i)
+		id := fmt.Sprintf("batch-%s-%d", uuid.New().String(), i)
 		created[id] = struct{}{}
 
-		inst := core.NewWorkflowInstance(id, uuid.NewString())
+		inst := core.NewWorkflowInstance(id, uuid.New().String())
 		if err := b.CreateWorkflowInstance(ctx, inst, history.NewHistoryEvent(
 			1, time.Now(), history.EventType_WorkflowExecutionStarted,
 			&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
@@ -102,7 +102,7 @@ func Test_PostgresBackend_GetWorkflowTasks_BatchRescue(t *testing.T) {
 	ctx := context.Background()
 	queues := []workflow.Queue{workflow.QueueDefault}
 
-	inst := core.NewWorkflowInstance("rescue-"+uuid.NewString(), uuid.NewString())
+	inst := core.NewWorkflowInstance("rescue-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, inst, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},

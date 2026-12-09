@@ -25,7 +25,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // ErrWorkflowCanceled is returned when a workflow was already canceled.
@@ -130,7 +130,7 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 		return nil, fmt.Errorf("invalid queue %q: %w", options.Queue, err)
 	}
 
-	wfi := core.NewWorkflowInstance(options.InstanceID, uuid.NewString())
+	wfi := core.NewWorkflowInstance(options.InstanceID, uuid.New().String())
 	metadata := &workflow.Metadata{}
 
 	// Inject state from any propagators

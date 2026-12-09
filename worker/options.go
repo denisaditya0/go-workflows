@@ -22,7 +22,8 @@ type WorkflowWorkerOptions struct {
 	WorkflowHeartbeatInterval time.Duration
 
 	// WorkflowPollingInterval is the interval between polling for new workflow tasks.
-	// Note that if you use a backend that can wait for tasks to be available (e.g. redis) this field has no effect.
+	// When backend task notifications are enabled (Postgres LISTEN/NOTIFY), workers
+	// can wake immediately instead of waiting for this interval.
 	// Defaults to 200ms.
 	WorkflowPollingInterval time.Duration
 
@@ -102,7 +103,8 @@ type ActivityWorkerOptions struct {
 	ActivityHeartbeatInterval time.Duration
 
 	// ActivityPollingInterval is the interval between polling for new activity tasks.
-	// Note that if you use a backend that can wait for tasks to be available (e.g. redis) this field has no effect.
+	// When backend task notifications are enabled (Postgres LISTEN/NOTIFY), workers
+	// can wake immediately instead of waiting for this interval.
 	// Defaults to 200ms.
 	ActivityPollingInterval time.Duration
 

@@ -15,9 +15,9 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func newNotifyBackend(t *testing.T, extra ...backend.BackendOption) *postgresBackend {
@@ -29,7 +29,7 @@ func newNotifyBackend(t *testing.T, extra ...backend.BackendOption) *postgresBac
 	}
 	t.Cleanup(func() { adminDB.Close() })
 
-	dbName := "test_notify_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_notify_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func Test_PostgresBackend_TaskReadyNotifies(t *testing.T) {
 	// retry with fresh work until a notification is observed.
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		instance := core.NewWorkflowInstance("notify-"+uuid.NewString(), uuid.NewString())
+		instance := core.NewWorkflowInstance("notify-"+uuid.New().String(), uuid.New().String())
 		if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 			1, time.Now(), history.EventType_WorkflowExecutionStarted,
 			&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},

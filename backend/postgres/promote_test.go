@@ -17,8 +17,8 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 func promoteWorkflow(ctx workflow.Context, n int) (int, error) {
@@ -53,7 +53,7 @@ func newPromoteBackend(t *testing.T, ctx context.Context, register func(*worker.
 	}
 	t.Cleanup(func() { adminDB.Close() })
 
-	dbName := "test_promote_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_promote_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func Test_Promote_InputAndName(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "promote-" + uuid.NewString(),
+		InstanceID: "promote-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func Test_Promote_ResultOnSuccess(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "promote-ok-" + uuid.NewString(),
+		InstanceID: "promote-ok-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func Test_Promote_ErrorOnFailure(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "promote-fail-" + uuid.NewString(),
+		InstanceID: "promote-fail-" + uuid.New().String(),
 	}, promoteFailWorkflow)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func Test_Promote_PreviousExecutionID_Continuation(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "cont-" + uuid.NewString(),
+		InstanceID: "cont-" + uuid.New().String(),
 	}, continueOnceWorkflow, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +293,7 @@ func Test_Promote_PreviousExecutionID_FreshAndSub(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "sub-" + uuid.NewString(),
+		InstanceID: "sub-" + uuid.New().String(),
 	}, promoteSubParent)
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func Test_Promote_InputSourcedFromColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer adminDB.Close()
-	dbName := "test_diverge_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_diverge_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func Test_Promote_InputSourcedFromColumn(t *testing.T) {
 
 	// Create with blob input = 21 (blob-sourced result would be 42).
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "diverge-" + uuid.NewString(),
+		InstanceID: "diverge-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -438,7 +438,7 @@ func Test_Promote_InputColumn_ConcurrentLoad(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-				InstanceID: fmt.Sprintf("load-%d-%s", i, uuid.NewString()),
+				InstanceID: fmt.Sprintf("load-%d-%s", i, uuid.New().String()),
 			}, promoteWorkflow, i)
 			if err != nil {
 				t.Errorf("create %d: %v", i, err)
@@ -484,7 +484,7 @@ func Test_Promote_InputStrippedFromBlob(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "strip-" + uuid.NewString(),
+		InstanceID: "strip-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -563,7 +563,7 @@ func Test_Promote_ResultSourcedFromColumn(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "res-" + uuid.NewString(),
+		InstanceID: "res-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -611,7 +611,7 @@ func Test_Promote_ResultStrippedFromBlob(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "resstrip-" + uuid.NewString(),
+		InstanceID: "resstrip-" + uuid.New().String(),
 	}, promoteWorkflow, 21)
 	if err != nil {
 		t.Fatal(err)
@@ -664,7 +664,7 @@ func Test_Promote_ErrorStrippedFromBlob(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "errstrip-" + uuid.NewString(),
+		InstanceID: "errstrip-" + uuid.New().String(),
 	}, promoteFailWorkflow)
 	if err != nil {
 		t.Fatal(err)
@@ -730,7 +730,7 @@ func Test_Promote_SubWorkflowResultIntact(t *testing.T) {
 	})
 
 	wfi, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "subres-" + uuid.NewString(),
+		InstanceID: "subres-" + uuid.New().String(),
 	}, promoteSubParent)
 	if err != nil {
 		t.Fatal(err)

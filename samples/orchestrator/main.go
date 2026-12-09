@@ -11,7 +11,7 @@ import (
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -34,7 +34,7 @@ func main() {
 	}
 
 	// Create instance ID
-	instanceID := uuid.NewString()
+	instanceID := uuid.New().String()
 
 	// Create and run workflow using the orchestrator
 	instance, err := orchestrator.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{

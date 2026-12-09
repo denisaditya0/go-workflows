@@ -8,7 +8,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Test_PostgresBackend_GetWorkflowInstanceHistoryPage verifies the bounded,
@@ -21,7 +21,7 @@ func Test_PostgresBackend_GetWorkflowInstanceHistoryPage(t *testing.T) {
 	b := newPoisonBackend(t, 0)
 	ctx := context.Background()
 
-	inst := core.NewWorkflowInstance("hist-"+uuid.NewString(), uuid.NewString())
+	inst := core.NewWorkflowInstance("hist-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, inst, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Name: "wf", Queue: workflow.QueueDefault},

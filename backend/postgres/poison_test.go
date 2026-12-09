@@ -14,8 +14,8 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 func newPoisonBackend(t *testing.T, maxAttempts int) *postgresBackend {
@@ -27,7 +27,7 @@ func newPoisonBackend(t *testing.T, maxAttempts int) *postgresBackend {
 	}
 	t.Cleanup(func() { adminDB.Close() })
 
-	dbName := "test_poison_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_poison_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := adminDB.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func Test_PostgresBackend_RecordWorkflowTaskFailure(t *testing.T) {
 	b := newPoisonBackend(t, 3)
 	ctx := context.Background()
 
-	instance := core.NewWorkflowInstance("poison-"+uuid.NewString(), uuid.NewString())
+	instance := core.NewWorkflowInstance("poison-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
@@ -95,7 +95,7 @@ func Test_PostgresBackend_QuarantineMarksInstance(t *testing.T) {
 	ctx := context.Background()
 
 	create := func(id string) *core.WorkflowInstance {
-		inst := core.NewWorkflowInstance(id, uuid.NewString())
+		inst := core.NewWorkflowInstance(id, uuid.New().String())
 		if err := b.CreateWorkflowInstance(ctx, inst, history.NewHistoryEvent(
 			1, time.Now(), history.EventType_WorkflowExecutionStarted,
 			&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
@@ -219,7 +219,7 @@ func Test_PostgresBackend_RescueQuarantine(t *testing.T) {
 	b := newPoisonBackend(t, 3)
 	ctx := context.Background()
 
-	instance := core.NewWorkflowInstance("stuck-"+uuid.NewString(), uuid.NewString())
+	instance := core.NewWorkflowInstance("stuck-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},

@@ -13,8 +13,8 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"uuid"
 )
 
 // recordingMiddleware counts client create calls so the test can verify the
@@ -52,7 +52,7 @@ func TestSchedulerPostgres(t *testing.T) {
 		t.Skipf("PostgreSQL not available: %v", err)
 	}
 
-	dbName := "sched_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "sched_test_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	if _, err := admin.Exec("CREATE DATABASE " + dbName); err != nil {
 		t.Fatalf("creating database: %v", err)
 	}

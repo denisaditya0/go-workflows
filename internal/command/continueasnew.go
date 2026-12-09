@@ -6,7 +6,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type ContinueAsNewCommand struct {
@@ -35,7 +35,7 @@ func NewContinueAsNewCommand(id int64, instance *core.WorkflowInstance, result p
 		Metadata:             metadata,
 		Inputs:               inputs,
 		Result:               result,
-		ContinuedExecutionID: uuid.NewString(),
+		ContinuedExecutionID: uuid.New().String(),
 	}
 }
 

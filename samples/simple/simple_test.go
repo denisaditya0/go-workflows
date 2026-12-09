@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/go-workflows/tester"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func Test_Workflow(t *testing.T) {
@@ -16,7 +16,7 @@ func Test_Workflow(t *testing.T) {
 	tester.OnActivity(Activity1, mock.Anything, 35, 12).Return(47, nil)
 	tester.OnActivity(Activity2, mock.Anything, mock.Anything, mock.Anything).Return(12, nil)
 
-	tester.Execute(context.Background(), "Hello world"+uuid.NewString(), 42, Inputs{
+	tester.Execute(context.Background(), "Hello world"+uuid.New().String(), 42, Inputs{
 		Msg:   "",
 		Times: 0,
 	})

@@ -5,12 +5,12 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func TestGrouping_MultipleEventsSameInstance(t *testing.T) {
-	id := uuid.NewString()
+	id := uuid.New().String()
 	instance := core.NewWorkflowInstance(id, "exid")
 
 	r := EventsByWorkflowInstance([]*WorkflowEvent{

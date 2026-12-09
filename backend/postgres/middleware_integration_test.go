@@ -14,9 +14,9 @@ import (
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func mwIntegrationAdd(_ context.Context, n int) (int, error) { return n + 1, nil }
@@ -77,7 +77,7 @@ func Test_MiddlewareAndHooks_Integration(t *testing.T) {
 	require.NoError(t, err)
 	defer adminDB.Close()
 
-	dbName := "test_middleware_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbName := "test_middleware_" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	_, err = adminDB.Exec("CREATE DATABASE " + dbName)
 	require.NoError(t, err)
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
@@ -109,7 +109,7 @@ func Test_MiddlewareAndHooks_Integration(t *testing.T) {
 	c := client.New(b, client.WithMiddleware(mw))
 
 	instance, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: "mw-" + uuid.NewString(),
+		InstanceID: "mw-" + uuid.New().String(),
 	}, mwIntegrationWorkflow)
 	require.NoError(t, err)
 

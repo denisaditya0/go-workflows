@@ -16,8 +16,8 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/registry"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func TestExecutor_ExecuteActivity(t *testing.T) {
@@ -115,7 +115,7 @@ func TestExecutor_ExecuteActivity(t *testing.T) {
 				converter: converter.DefaultConverter,
 			}
 			got, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
-				ID:               uuid.NewString(),
+				ID:               uuid.New().String(),
 				WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 				Event:            history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled, attr),
 			})

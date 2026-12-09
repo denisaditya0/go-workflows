@@ -14,7 +14,7 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func (d *dashboard) handleStats(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +216,7 @@ func (d *dashboard) handleCreateInstance(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if req.InstanceID == "" {
-		req.InstanceID = uuid.NewString()
+		req.InstanceID = uuid.New().String()
 	}
 
 	var inputs []payload.Payload

@@ -16,8 +16,8 @@ import (
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 type backendTest struct {
@@ -131,7 +131,7 @@ func EndToEndBackendTest(t *testing.T, setup func(options ...backend.BackendOpti
 				register(t, ctx, w, []interface{}{wf}, nil)
 
 				instance, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-					InstanceID: uuid.NewString(),
+					InstanceID: uuid.New().String(),
 				}, wf)
 
 				require.Nil(t, instance)
@@ -739,7 +739,7 @@ func register(t *testing.T, ctx context.Context, w *worker.Worker, workflows []i
 
 func runWorkflow(t *testing.T, ctx context.Context, c *client.Client, wf interface{}, inputs ...interface{}) *workflow.Instance {
 	instance, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
+		InstanceID: uuid.New().String(),
 	}, wf, inputs...)
 	require.NoError(t, err)
 

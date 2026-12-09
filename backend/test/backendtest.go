@@ -14,8 +14,8 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) TestBackend, teardown func(b TestBackend)) {
@@ -26,11 +26,11 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "CreateWorkflowInstance_DoesNotError",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instanceID := uuid.NewString()
+				instanceID := uuid.New().String()
 
 				err := b.CreateWorkflowInstance(
 					ctx,
-					core.NewWorkflowInstance(instanceID, uuid.NewString()),
+					core.NewWorkflowInstance(instanceID, uuid.New().String()),
 					history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 						Queue: workflow.QueueDefault,
 					}),
@@ -41,9 +41,9 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "CreateWorkflowInstance_SameInstanceIDErrors",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instanceID := uuid.NewString()
-				executionID1 := uuid.NewString()
-				executionID2 := uuid.NewString()
+				instanceID := uuid.New().String()
+				executionID1 := uuid.New().String()
+				executionID2 := uuid.New().String()
 
 				err := b.CreateWorkflowInstance(ctx,
 					core.NewWorkflowInstance(instanceID, executionID1),
@@ -67,11 +67,11 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "CreateWorkflowInstance_Metadata",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instanceID := uuid.NewString()
+				instanceID := uuid.New().String()
 
 				metadata := &workflow.Metadata{}
 
-				wfi := core.NewWorkflowInstance(instanceID, uuid.NewString())
+				wfi := core.NewWorkflowInstance(instanceID, uuid.New().String())
 
 				err := b.CreateWorkflowInstance(
 					ctx,
@@ -96,8 +96,8 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "RemoveWorkflowInstance_ErrorWhenInstanceInProgress",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instanceID := uuid.NewString()
-				wfi := core.NewWorkflowInstance(instanceID, uuid.NewString())
+				instanceID := uuid.New().String()
+				wfi := core.NewWorkflowInstance(instanceID, uuid.New().String())
 
 				err := b.CreateWorkflowInstance(
 					ctx, wfi, history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
@@ -114,8 +114,8 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "RemoveWorkflowInstance_ErrorWhenInstanceDoesNotExist",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instanceID := uuid.NewString()
-				wfi := core.NewWorkflowInstance(instanceID, uuid.NewString())
+				instanceID := uuid.New().String()
+				wfi := core.NewWorkflowInstance(instanceID, uuid.New().String())
 
 				err := b.RemoveWorkflowInstance(ctx, wfi)
 				require.Error(t, err)
@@ -139,7 +139,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "GetWorkflowTask_ReturnsTask",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(
 					ctx, wfi, history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 						Queue: workflow.QueueDefault,
@@ -159,7 +159,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "GetWorkflowTask_ReturnsTaskFromGivenQueue",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(
 					ctx, wfi, history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 						Queue: "customQueue",
@@ -189,7 +189,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "GetWorkflowTask_LocksTask",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(
 					ctx, wfi, history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 						Queue: workflow.QueueDefault,
@@ -217,7 +217,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "CompleteWorkflowTask_ReturnsErrorIfNotLocked",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(ctx, wfi, history.NewHistoryEvent(1, time.Now(), history.EventType_WorkflowExecutionStarted, &history.ExecutionStartedAttributes{
 					Queue: workflow.QueueDefault,
 				}))
@@ -242,7 +242,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "GetWorkflowInstanceHistory_ReturnsEmptyHistory",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instance := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				instance := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 
 				events, err := b.GetWorkflowInstanceHistory(ctx, instance, nil)
 
@@ -258,7 +258,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 				})
 				activityScheduledEvent := history.NewPendingEvent(time.Now(), history.EventType_ActivityScheduled, &history.ActivityScheduledAttributes{}, history.ScheduleEventID(1))
 
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(ctx, wfi, startedEvent)
 				require.NoError(t, err)
 
@@ -312,7 +312,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 					Metadata: &metadata.WorkflowMetadata{},
 				})
 
-				wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				err := b.CreateWorkflowInstance(ctx, wfi, startedEvent)
 				require.NoError(t, err)
 
@@ -350,9 +350,9 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 		{
 			name: "CompleteWorkflowTask_SendsInstanceEvents",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
-				instance := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				instance := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 
-				subInstance1 := core.NewSubWorkflowInstance(uuid.NewString(), uuid.NewString(), instance, 1)
+				subInstance1 := core.NewSubWorkflowInstance(uuid.New().String(), uuid.New().String(), instance, 1)
 				startWorkflow(t, ctx, b, subInstance1)
 
 				// Create parent instance
@@ -397,7 +397,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 			name: "CancelWorkflow_ErrorWhenInstanceDoesNotExist",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
 				c := client.New(b)
-				err := c.CancelWorkflowInstance(ctx, core.NewWorkflowInstance(uuid.NewString(), uuid.NewString()))
+				err := c.CancelWorkflowInstance(ctx, core.NewWorkflowInstance(uuid.New().String(), uuid.New().String()))
 				require.Error(t, err)
 				require.Equal(t, backend.ErrInstanceNotFound, err)
 			},
@@ -406,7 +406,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 			name: "CancelWorkflow_AddsCancelEventToPendingEvents",
 			f: func(t *testing.T, ctx context.Context, b backend.Backend) {
 				c := client.New(b)
-				instance := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+				instance := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 				startWorkflow(t, ctx, b, instance)
 
 				err := c.CancelWorkflowInstance(ctx, instance)
@@ -521,7 +521,7 @@ func runWorkflowWithActivity(t *testing.T, ctx context.Context, b backend.Backen
 		Queue: activityQueue,
 	}, history.ScheduleEventID(1))
 
-	wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+	wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 	err := b.CreateWorkflowInstance(ctx, wfi, startedEvent)
 	require.NoError(t, err)
 

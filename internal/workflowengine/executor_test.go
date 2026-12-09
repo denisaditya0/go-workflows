@@ -21,9 +21,9 @@ import (
 	"github.com/denisaditya0/go-workflows/registry"
 	wf "github.com/denisaditya0/go-workflows/workflow"
 	executorapi "github.com/denisaditya0/go-workflows/workflow/executor"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
+	"uuid"
 )
 
 type testHistoryProvider struct {
@@ -747,7 +747,7 @@ func Test_Executor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := registry.New()
 
-			i := core.NewWorkflowInstance(uuid.NewString(), "")
+			i := core.NewWorkflowInstance(uuid.New().String(), "")
 			hp := &testHistoryProvider{}
 			e, err := newExecutor(r, i, hp)
 			require.NoError(t, err)
@@ -771,7 +771,7 @@ func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...
 	}
 
 	return &backend.WorkflowTask{
-		ID:               uuid.NewString(),
+		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
 		Metadata:         &metadata.WorkflowMetadata{},
 		NewEvents: []*history.Event{
@@ -789,7 +789,7 @@ func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...
 
 func continueTask(instanceID string, newEvents []*history.Event, lastSequenceID int64) *backend.WorkflowTask {
 	return &backend.WorkflowTask{
-		ID:               uuid.NewString(),
+		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
 		Metadata:         &metadata.WorkflowMetadata{},
 		NewEvents:        newEvents,

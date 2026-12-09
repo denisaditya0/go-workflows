@@ -9,7 +9,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Test_PostgresBackend_GetWorkflowInstanceTerminalEvent verifies the single-event
@@ -23,7 +23,7 @@ func Test_PostgresBackend_GetWorkflowInstanceTerminalEvent(t *testing.T) {
 	b := newPoisonBackend(t, 0)
 	ctx := context.Background()
 
-	instance := core.NewWorkflowInstance("terminal-"+uuid.NewString(), uuid.NewString())
+	instance := core.NewWorkflowInstance("terminal-"+uuid.New().String(), uuid.New().String())
 	if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 		1, time.Now(), history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},

@@ -9,8 +9,8 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
 func countInstanceRows(t *testing.T, b *postgresBackend, table, instanceID, executionID string) int {
@@ -39,7 +39,7 @@ func Test_PostgresBackend_RemoveDeletesAllInstanceRows(t *testing.T) {
 	createFinished := func() *core.WorkflowInstance {
 		t.Helper()
 
-		instance := core.NewWorkflowInstance("rm-"+uuid.NewString(), uuid.NewString())
+		instance := core.NewWorkflowInstance("rm-"+uuid.New().String(), uuid.New().String())
 		if err := b.CreateWorkflowInstance(ctx, instance, history.NewHistoryEvent(
 			1, time.Now(), history.EventType_WorkflowExecutionStarted,
 			&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},

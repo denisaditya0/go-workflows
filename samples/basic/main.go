@@ -17,7 +17,7 @@ import (
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // BasicWorkflow runs one activity and returns its result.
@@ -57,7 +57,7 @@ func main() {
 
 	// 3) One-off run through the client and wait for the result.
 	instance, err := c.CreateWorkflowInstance(ctx,
-		client.WorkflowInstanceOptions{InstanceID: uuid.NewString()},
+		client.WorkflowInstanceOptions{InstanceID: uuid.New().String()},
 		BasicWorkflow, "one-shot", 41)
 	if err != nil {
 		panic(err)

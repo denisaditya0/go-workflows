@@ -6,6 +6,11 @@ One runnable file covering the generic path: a workflow, an activity, a worker, 
 client, a durable schedule reconciled with `scheduler.Sync`, and the optional
 `dashboard` mounted over HTTP.
 
+## Retention
+
+Shows time-based retention: `WithRetentionPeriod` removes terminal instances after
+the configured window; also notes the manual removal APIs.
+
 ## Activity Registration
 
 Shows to register activities, both as plain functions and on `struct`s to share state.

@@ -29,8 +29,8 @@ import (
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
+	"uuid"
 )
 
 type testHistoryProvider struct {
@@ -208,7 +208,7 @@ func NewWorkflowTester[TResult any](workflow workflow.Workflow, opts ...Workflow
 		c.Set(options.InitialTime)
 	}
 
-	wfi := core.NewWorkflowInstance(uuid.NewString(), uuid.NewString())
+	wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
 	registry := registry.New()
 
 	wt := &workflowTester[TResult]{
@@ -723,7 +723,7 @@ func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, 
 		} else {
 			executor := activityengine.NewExecutor(wt.logger, wt.converter, wt.propagators, wt.registry)
 			activityResult, activityErr = executor.ExecuteActivity(context.Background(), &backend.ActivityTask{
-				ID:               uuid.NewString(),
+				ID:               uuid.New().String(),
 				WorkflowInstance: wfi,
 				Event:            event,
 			})

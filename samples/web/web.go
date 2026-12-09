@@ -16,7 +16,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/worker"
 
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func main() {
@@ -70,8 +70,8 @@ func main() {
 
 func runWorkflow(ctx context.Context, c *client.Client) {
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
-	}, Workflow1, "Hello world"+uuid.NewString(), 2, Inputs{
+		InstanceID: uuid.New().String(),
+	}, Workflow1, "Hello world"+uuid.New().String(), 2, Inputs{
 		Msg:   "",
 		Times: 2,
 	})
