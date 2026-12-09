@@ -30,10 +30,11 @@ const (
 	ActivityTaskClaimDuration = Prefix + "activity.task.claim_duration"
 
 	// Scheduler
-	SchedulerTickClaimed = Prefix + "scheduler.tick.claimed"
-	SchedulerFired       = Prefix + "scheduler.fire"
-	SchedulerSkipped     = Prefix + "scheduler.skip"
-	SchedulerErrors      = Prefix + "scheduler.error"
+	SchedulerTickClaimed   = Prefix + "scheduler.tick.claimed"
+	SchedulerClaimDuration = Prefix + "scheduler.claim_duration"
+	SchedulerFired         = Prefix + "scheduler.fire"
+	SchedulerSkipped       = Prefix + "scheduler.skip"
+	SchedulerErrors        = Prefix + "scheduler.error"
 )
 
 // Tag names

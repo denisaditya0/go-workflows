@@ -67,6 +67,10 @@ func createSubWorkflowInstance[TResult any](ctx Context, options SubWorkflowOpti
 		f.Set(*new(TResult), err)
 		return f
 	}
+	if err := core.ValidateWorkflowName(workflowName); err != nil {
+		f.Set(*new(TResult), err)
+		return f
+	}
 
 	cv := contextvalue.Converter(ctx)
 	inputs, err := encodeInputs(ctx, "subworkflow", args...)

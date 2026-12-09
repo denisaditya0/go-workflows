@@ -163,29 +163,45 @@ func (pb *postgresBackend) selectFinishedInstancePairs(ctx context.Context, befo
 }
 
 func (pb *postgresBackend) deleteInstancePairs(ctx context.Context, pairs []instancePair) error {
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	if len(pairs) == 0 {
+		return nil
 	}
-	defer tx.Rollback()
 
 	placeholders := make([]string, len(pairs))
 	args := make([]any, 0, len(pairs)*2)
 	for i, p := range pairs {
-		placeholders[i] = fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2)
+		placeholders[i] = fmt.Sprintf("($%d::text, $%d::text)", i*2+1, i*2+2)
 		args = append(args, p.instanceID, p.executionID)
 	}
-	condition := fmt.Sprintf("(instance_id, execution_id) IN (%s)", strings.Join(placeholders, ", "))
 
-	// Delete every table keyed on (instance_id, execution_id) so no orphaned rows
-	// (pending events, activities) are left behind. Table names are a fixed list.
-	for _, table := range []string{"instances", "history", "attributes", "pending_events", "activities"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+condition, args...); err != nil {
-			return err
-		}
+	// Delete every table keyed on (instance_id, execution_id) in a single
+	// statement so there are no orphaned rows (pending events, activities) and
+	// only one round-trip. Table names are a fixed list.
+	query := `WITH pairs(instance_id, execution_id) AS (VALUES ` + strings.Join(placeholders, ", ") + `),
+		d_history AS (
+			DELETE FROM history h USING pairs p
+			WHERE h.instance_id = p.instance_id AND h.execution_id = p.execution_id
+		),
+		d_attributes AS (
+			DELETE FROM attributes a USING pairs p
+			WHERE a.instance_id = p.instance_id AND a.execution_id = p.execution_id
+		),
+		d_pending_events AS (
+			DELETE FROM pending_events e USING pairs p
+			WHERE e.instance_id = p.instance_id AND e.execution_id = p.execution_id
+		),
+		d_activities AS (
+			DELETE FROM activities a USING pairs p
+			WHERE a.instance_id = p.instance_id AND a.execution_id = p.execution_id
+		)
+		DELETE FROM instances i USING pairs p
+		WHERE i.instance_id = p.instance_id AND i.execution_id = p.execution_id`
+
+	if _, err := pb.db.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("deleting instances: %w", err)
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {

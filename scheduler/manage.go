@@ -251,21 +251,37 @@ func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOp
 	}
 
 	if opts != nil && opts.DeleteMissing && opts.Prefix != "" {
-		all, err := s.store.ListSchedules(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, schedule := range all {
-			if !strings.HasPrefix(schedule.ID, opts.Prefix) {
-				continue
+		// Page through the store so memory stays bounded regardless of how many
+		// schedules exist. Deleting inside a page is safe: keyset pagination
+		// continues after the last ID, which we never delete out from under it.
+		const syncPageSize = 200
+		afterID := ""
+		for {
+			page, err := s.ListPage(ctx, syncPageSize, afterID)
+			if err != nil {
+				return nil, err
 			}
-			if _, ok := desired[schedule.ID]; ok {
-				continue
+			if len(page) == 0 {
+				break
 			}
-			if err := s.Delete(ctx, schedule.ID); err != nil {
-				return nil, fmt.Errorf("deleting schedule %q: %w", schedule.ID, err)
+			previousAfterID := afterID
+			for _, schedule := range page {
+				afterID = schedule.ID
+				if !strings.HasPrefix(schedule.ID, opts.Prefix) {
+					continue
+				}
+				if _, ok := desired[schedule.ID]; ok {
+					continue
+				}
+				if err := s.Delete(ctx, schedule.ID); err != nil {
+					return nil, fmt.Errorf("deleting schedule %q: %w", schedule.ID, err)
+				}
+				result.Deleted = append(result.Deleted, schedule.ID)
 			}
-			result.Deleted = append(result.Deleted, schedule.ID)
+			if afterID == previousAfterID {
+				// Store did not advance its cursor; stop rather than spin.
+				break
+			}
 		}
 	}
 

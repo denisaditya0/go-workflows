@@ -111,7 +111,9 @@ func (s *Scheduler) loop(ctx context.Context) {
 
 func (s *Scheduler) tick(ctx context.Context) error {
 	now := s.clock.Now()
+	claimStart := time.Now()
 	claimed, err := s.store.ClaimDueSchedules(ctx, now, now.Add(s.options.LeaseDuration), s.options.BatchSize)
+	s.backend.Metrics().Timing(metrickeys.SchedulerClaimDuration, metrics.Tags{}, time.Since(claimStart))
 	if err != nil {
 		return err
 	}

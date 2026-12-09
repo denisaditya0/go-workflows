@@ -76,12 +76,15 @@ func (pb *postgresBackend) UpdateSchedule(ctx context.Context, schedule *backend
 		return err
 	}
 
+	// Clearing locked_until lets an edit take effect immediately instead of being
+	// blocked until the in-flight claim's lease expires. Fires are idempotent per
+	// fire time, so releasing an active lease is safe.
 	res, err := pb.db.ExecContext(ctx,
 		`UPDATE schedules SET
 			workflow_name = $2, queue = $3, inputs = $4, cron_expression = $5,
 			interval_ns = $6, timezone = $7, start_at = $8, end_at = $9,
 			enabled = $10, overlap_policy = $11, catchup_policy = $12,
-			next_run_at = $13, updated_at = CURRENT_TIMESTAMP
+			next_run_at = $13, locked_until = NULL, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = $1`,
 		schedule.ID,
 		schedule.WorkflowName,

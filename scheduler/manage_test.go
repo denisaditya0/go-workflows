@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"log/slog"
+	"sort"
 	"testing"
 	"time"
 
@@ -48,8 +49,24 @@ func (f *fakeScheduleStore) ListSchedules(context.Context) ([]*backend.Schedule,
 	return out, nil
 }
 
-func (f *fakeScheduleStore) ListSchedulesPage(ctx context.Context, _ int, _ string) ([]*backend.Schedule, error) {
-	return f.ListSchedules(ctx)
+func (f *fakeScheduleStore) ListSchedulesPage(_ context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+	all := make([]*backend.Schedule, 0, len(f.schedules))
+	for _, s := range f.schedules {
+		all = append(all, s)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+
+	out := make([]*backend.Schedule, 0, len(all))
+	for _, s := range all {
+		if afterID != "" && s.ID <= afterID {
+			continue
+		}
+		out = append(out, s)
+		if limit > 0 && len(out) == limit {
+			break
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeScheduleStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*backend.Schedule, error) {
