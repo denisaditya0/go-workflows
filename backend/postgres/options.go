@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 )
@@ -27,6 +28,14 @@ type options struct {
 	// created if missing and search_path is pinned to it for both migrations and
 	// runtime queries.
 	Schema string
+
+	// Connection pool limits. A nil pointer leaves database/sql's default in
+	// place. These apply only to backends that own their connection (the DSN
+	// constructor); a caller-provided *sql.DB configures its own pool.
+	MaxOpenConns    *int
+	MaxIdleConns    *int
+	ConnMaxLifetime *time.Duration
+	ConnMaxIdleTime *time.Duration
 }
 
 type option func(*options)
@@ -79,6 +88,40 @@ func WithPostgresOptions(f func(db *sql.DB)) option {
 	}
 }
 
+// WithMaxOpenConns caps the number of open connections to the database.
+// database/sql defaults to unlimited, which lets many workers exhaust the
+// server's connection limit. Set this to a value your PostgreSQL can serve.
+func WithMaxOpenConns(n int) option {
+	return func(o *options) {
+		o.MaxOpenConns = &n
+	}
+}
+
+// WithMaxIdleConns sets the number of idle connections kept in the pool.
+// database/sql defaults to 2, which causes connection churn under steady load.
+func WithMaxIdleConns(n int) option {
+	return func(o *options) {
+		o.MaxIdleConns = &n
+	}
+}
+
+// WithConnMaxLifetime bounds how long a connection may be reused. A nonzero
+// value lets connections recycle, which helps with proxies (e.g. PgBouncer) and
+// server-side connection limits.
+func WithConnMaxLifetime(d time.Duration) option {
+	return func(o *options) {
+		o.ConnMaxLifetime = &d
+	}
+}
+
+// WithConnMaxIdleTime bounds how long an idle connection is kept before being
+// closed. A shorter value shrinks the pool during quiet periods.
+func WithConnMaxIdleTime(d time.Duration) option {
+	return func(o *options) {
+		o.ConnMaxIdleTime = &d
+	}
+}
+
 // WithBackendOptions allows to pass generic backend options.
 func WithBackendOptions(opts ...backend.BackendOption) option {
 	return func(o *options) {
@@ -94,7 +137,43 @@ func (o *options) validate() error {
 			return fmt.Errorf("invalid sslmode %q: must be one of disable, allow, prefer, require, verify-ca, verify-full", o.SSLMode)
 		}
 	}
+	if err := o.validatePool(); err != nil {
+		return err
+	}
 	return o.validateSchema()
+}
+
+// applyPool applies any configured connection-pool limits to db. Zero values
+// are left untouched so database/sql's defaults remain in effect.
+func (o *options) applyPool(db *sql.DB) {
+	if o.MaxOpenConns != nil {
+		db.SetMaxOpenConns(*o.MaxOpenConns)
+	}
+	if o.MaxIdleConns != nil {
+		db.SetMaxIdleConns(*o.MaxIdleConns)
+	}
+	if o.ConnMaxLifetime != nil {
+		db.SetConnMaxLifetime(*o.ConnMaxLifetime)
+	}
+	if o.ConnMaxIdleTime != nil {
+		db.SetConnMaxIdleTime(*o.ConnMaxIdleTime)
+	}
+}
+
+func (o *options) validatePool() error {
+	if o.MaxOpenConns != nil && *o.MaxOpenConns < 0 {
+		return fmt.Errorf("invalid MaxOpenConns %d: must be >= 0", *o.MaxOpenConns)
+	}
+	if o.MaxIdleConns != nil && *o.MaxIdleConns < 0 {
+		return fmt.Errorf("invalid MaxIdleConns %d: must be >= 0", *o.MaxIdleConns)
+	}
+	if o.ConnMaxLifetime != nil && *o.ConnMaxLifetime < 0 {
+		return fmt.Errorf("invalid ConnMaxLifetime %s: must be >= 0", *o.ConnMaxLifetime)
+	}
+	if o.ConnMaxIdleTime != nil && *o.ConnMaxIdleTime < 0 {
+		return fmt.Errorf("invalid ConnMaxIdleTime %s: must be >= 0", *o.ConnMaxIdleTime)
+	}
+	return nil
 }
 
 // sslMode returns the configured sslmode, defaulting to "disable" to preserve the

@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
@@ -29,7 +31,6 @@ import (
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"uuid"
 )
 
 //go:embed db/migrations/*.sql
@@ -84,6 +85,7 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 	if options.PostgresOptions != nil {
 		options.PostgresOptions(db)
 	}
+	options.applyPool(db)
 
 	b := &postgresBackend{
 		dsn:            dsn,
