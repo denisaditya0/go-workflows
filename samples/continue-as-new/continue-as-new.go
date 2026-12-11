@@ -3,15 +3,12 @@ package main
 import (
 	"context"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
-	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
 
@@ -21,17 +18,9 @@ import (
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 
+	// samples.GetBackend serves the diagnostics UI at http://localhost:3000/diag
+	// (loopback only).
 	b := samples.GetBackend("continue-as-new", true)
-
-	db, ok := b.(diag.Backend)
-	if !ok {
-		panic("backend does not implement diag.Backend")
-	}
-
-	// Start diagnostic server under /diag
-	m := http.NewServeMux()
-	m.Handle("/diag/", http.StripPrefix("/diag", diagtempl.NewServeMux(db)))
-	go http.ListenAndServe(":3000", m)
 
 	// Run worker
 	w := RunWorker(ctx, b)

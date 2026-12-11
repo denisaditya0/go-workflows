@@ -14,6 +14,18 @@ import (
 
 var _ diag.Backend = (*postgresBackend)(nil)
 
+// escapeILIKE escapes LIKE/ILIKE wildcards in a user-supplied filter fragment
+// so it matches literally. Without this, a filter like "100%" would match every
+// workflow name. The result is still wrapped with %…% by the caller for a
+// substring match; the parameter is bound, so this is not an injection risk —
+// it only prevents wildcard injection from broadening the match.
+func escapeILIKE(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
+}
+
 // diagInstanceColumns is the shared SELECT list for diag instance reads. It
 // includes the promoted columns (workflow_name, error, previous_execution_id) and
 // the real state column so the UI can show the workflow name and distinguish
@@ -107,7 +119,7 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 		conds = append(conds, "i.queue = "+param(filter.Queue))
 	}
 	if filter.WorkflowName != "" {
-		conds = append(conds, "i.workflow_name ILIKE "+param("%"+filter.WorkflowName+"%"))
+		conds = append(conds, "i.workflow_name ILIKE "+param("%"+escapeILIKE(filter.WorkflowName)+"%"))
 	}
 	if filter.FailedOnly {
 		conds = append(conds, "i.error IS NOT NULL")

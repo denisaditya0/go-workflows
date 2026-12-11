@@ -91,12 +91,14 @@ func (d *dashboard) requireScheduler(w http.ResponseWriter) bool {
 func (d *dashboard) writeScheduleError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, backend.ErrScheduleNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, http.StatusNotFound, backend.ErrScheduleNotFound.Error())
 	case errors.Is(err, backend.ErrScheduleStale):
-		writeError(w, http.StatusConflict, err.Error())
+		writeError(w, http.StatusConflict, backend.ErrScheduleStale.Error())
 	case strings.Contains(err.Error(), "already exists"):
-		writeError(w, http.StatusConflict, err.Error())
+		writeError(w, http.StatusConflict, "schedule already exists")
 	case isScheduleValidationError(err):
+		// Validation messages are built from the caller's input plus fixed
+		// markers (see isScheduleValidationError), so they are safe to echo.
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		d.logger.Error("schedule operation failed", "error", err)

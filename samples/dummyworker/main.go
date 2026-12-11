@@ -36,10 +36,8 @@ func main() {
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/diag/", http.StatusFound)
 	})
-	go func() {
-		log.Println("Diagnostics UI: http://localhost:3002/diag/")
-		_ = http.ListenAndServe(":3002", m)
-	}()
+	log.Println("Diagnostics UI: http://localhost:3002/diag/")
+	samples.Serve("127.0.0.1:3002", m)
 
 	// Worker.
 	w := runWorker(ctx, b)

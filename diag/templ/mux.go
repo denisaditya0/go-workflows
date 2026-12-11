@@ -2,10 +2,12 @@ package templ
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -14,8 +16,20 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 )
 
-// Options configures the mutable diagnostic actions (cancel/terminate/remove).
+// warnNoAuth logs a single startup warning when the UI is mounted without
+// authentication.
+var warnNoAuth sync.Once
+
+// Options configures the diagnostic mux: authentication and the mutable
+// diagnostic actions (cancel/terminate/remove).
 type Options struct {
+	// Auth, when set, wraps every handler in the mux. The UI renders raw
+	// workflow inputs/results and offers state-changing actions, so production
+	// deployments should set this (or mount behind an authenticating reverse
+	// proxy). When nil the UI is unauthenticated; see the warning logged by
+	// NewServeMux.
+	Auth func(http.Handler) http.Handler
+
 	// ActionGuard, when set, runs before a state-changing action. Return an error
 	// to reject it with 403. Use it to enforce a CSRF token or authorization.
 	ActionGuard func(*http.Request) error
@@ -30,6 +44,8 @@ type Options struct {
 // reads from the diag.Backend data source; no JSON API is exposed because pages
 // are rendered on the server. Use diag.NewServeMux if you need the JSON API.
 //
+// The UI is unauthenticated unless Options.Auth is set; it exposes workflow
+// payloads, so bind to loopback or authenticate before serving beyond localhost.
 // State-changing actions are same-origin by default; see Options.ActionGuard and
 // Options.AllowCrossOriginActions.
 //
@@ -47,11 +63,18 @@ func NewServeMux(backend diag.Backend) *http.ServeMux {
 	return NewServeMuxWithOptions(backend, Options{})
 }
 
-// NewServeMuxWithOptions is NewServeMux with action-guard and cross-origin options.
+// NewServeMuxWithOptions is NewServeMux with authentication and action-guard
+// options.
 func NewServeMuxWithOptions(backend diag.Backend, opts Options) *http.ServeMux {
+	if opts.Auth == nil {
+		warnNoAuth.Do(func() {
+			log.Println("diag/templ: UI served WITHOUT authentication — workflow payloads are exposed; set templ.Options.Auth or bind to loopback only")
+		})
+	}
+
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.Trim(r.URL.Path, "/")
 		if path == "" {
 			if r.Method != http.MethodGet {
@@ -80,6 +103,11 @@ func NewServeMuxWithOptions(backend diag.Backend, opts Options) *http.ServeMux {
 			http.NotFound(w, r)
 		}
 	})
+
+	if opts.Auth != nil {
+		h = opts.Auth(h)
+	}
+	mux.Handle("/", h)
 
 	return mux
 }

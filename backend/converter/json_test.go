@@ -28,6 +28,35 @@ func Test_JSON_RoundTrip_LargeInt64_Typed(t *testing.T) {
 	}
 }
 
+// Test_JSON_From_RejectsTrailingData verifies that a payload containing more
+// than one JSON value (or garbage after the first value) is rejected instead of
+// silently decoding only the first value.
+func Test_JSON_From_RejectsTrailingData(t *testing.T) {
+	c := &jsonConverter{}
+
+	cases := []string{
+		`{"a":1}{"b":2}`, // second value
+		`{"a":1} garbage`, // trailing garbage
+		`[1,2]]`,          // extra closing token
+		`{"a":1} null`,    // trailing null value
+	}
+	for _, in := range cases {
+		var v any
+		if err := c.From([]byte(in), &v); err == nil {
+			t.Errorf("From(%q): expected error for trailing data, got nil", in)
+		}
+	}
+
+	// A single value with trailing whitespace must still decode.
+	var v map[string]any
+	if err := c.From([]byte("{\"a\":1}\n"), &v); err != nil {
+		t.Errorf("From with trailing newline: unexpected error: %v", err)
+	}
+	if v["a"] == nil {
+		t.Error("From with trailing newline did not decode the value")
+	}
+}
+
 // Test_JSON_RoundTrip_LargeInt64_Any verifies that decoding a large int64 (> 2^53)
 // into an interface{} target preserves precision. The converter uses
 // json.Decoder.UseNumber, so numbers decode into json.Number (not float64), keeping

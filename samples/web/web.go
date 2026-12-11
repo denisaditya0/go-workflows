@@ -47,7 +47,7 @@ func main() {
 			`</ul></body></html>`))
 	})
 	log.Println("Diagnostics UI: http://localhost:3001/diag/")
-	go http.ListenAndServe(":3001", m)
+	samples.Serve("127.0.0.1:3001", m)
 
 	// Run worker
 	w := RunWorker(ctx, b)

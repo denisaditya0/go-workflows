@@ -97,12 +97,8 @@ func main() {
 		Scheduler: sched,
 		Registry:  w.Registry(),
 	})))
-	go func() {
-		log.Println("dashboard: http://localhost:3001/dashboard/api/stats")
-		if err := http.ListenAndServe(":3001", mux); err != nil {
-			log.Println("dashboard server:", err)
-		}
-	}()
+	log.Println("dashboard: http://localhost:3001/dashboard/api/stats")
+	samples.Serve("127.0.0.1:3001", mux)
 
 	// Let the schedule fire a couple of times, then drain and exit.
 	time.Sleep(2 * time.Second)

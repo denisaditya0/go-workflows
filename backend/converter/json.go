@@ -3,6 +3,8 @@ package converter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 
 	"github.com/denisaditya0/go-workflows/backend/payload"
 )
@@ -22,5 +24,16 @@ func (jc *jsonConverter) From(data payload.Payload, vptr interface{}) error {
 	// concrete numeric type (e.g. int64) is unaffected and remains lossless.
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	return dec.Decode(vptr)
+	if err := dec.Decode(vptr); err != nil {
+		return err
+	}
+	// Reject payloads with trailing data: a payload is exactly one JSON value.
+	// Without this check, `{"a":1}{"b":2}` silently decodes only the first value.
+	// A second Decode returns io.EOF only when nothing but whitespace remains;
+	// any other result (another value, trailing garbage) is a rejection.
+	var extra json.RawMessage
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return errors.New("converter: trailing data after JSON value")
+	}
+	return nil
 }

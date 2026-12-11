@@ -173,7 +173,8 @@ func (d *dashboard) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return false
 		}
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		d.logger.DebugContext(r.Context(), "decoding request body", "error", err, "path", r.URL.Path)
+		writeError(w, http.StatusBadRequest, jsonErrorMessage(err))
 		return false
 	}
 
@@ -197,8 +198,20 @@ func (d *dashboard) decodeOptional(w http.ResponseWriter, r *http.Request, v any
 		writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
 		return false
 	}
-	writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	d.logger.DebugContext(r.Context(), "decoding request body", "error", err, "path", r.URL.Path)
+	writeError(w, http.StatusBadRequest, jsonErrorMessage(err))
 	return false
+}
+
+// jsonErrorMessage maps a JSON decoding error to a client-facing message that
+// identifies the offending field without exposing internal Go type or struct
+// details.
+func jsonErrorMessage(err error) string {
+	var ute *json.UnmarshalTypeError
+	if errors.As(err, &ute) && ute.Field != "" {
+		return "invalid value for field " + ute.Field
+	}
+	return "invalid request body"
 }
 
 // rawJSON embeds valid JSON as-is; otherwise it returns a JSON string. Empty input

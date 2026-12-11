@@ -2,9 +2,11 @@ package diag
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/denisaditya0/go-workflows/core"
 )
@@ -23,14 +25,40 @@ func clampHistoryLimit(raw string) int {
 	return n
 }
 
+// Options configures the diagnostics JSON API mux.
+type Options struct {
+	// Auth, when set, wraps every handler in the mux. The API exposes workflow
+	// inputs, results, and error payloads, so production deployments should set
+	// this (or mount the mux behind an authenticating reverse proxy). When nil
+	// the API is unauthenticated; see the warning logged by NewServeMux.
+	Auth func(http.Handler) http.Handler
+}
+
+var warnNoAuth sync.Once
+
 // NewServeMux returns an *http.ServeMux that serves the diagnostics JSON API under
 // /api/. It does not serve a UI; use diag/templ.NewServeMux for the
 // server-rendered diagnostics UI.
+//
+// The mux is unauthenticated unless Options.Auth is provided via
+// NewServeMuxWithOptions: it exposes raw workflow payloads, so do not serve it
+// on a public interface without authentication.
 func NewServeMux(backend Backend) *http.ServeMux {
+	return NewServeMuxWithOptions(backend, Options{})
+}
+
+// NewServeMuxWithOptions is NewServeMux with explicit options (auth).
+func NewServeMuxWithOptions(backend Backend, opts Options) *http.ServeMux {
+	if opts.Auth == nil {
+		warnNoAuth.Do(func() {
+			log.Println("diag: JSON API served WITHOUT authentication — workflow payloads are exposed; set diag.Options.Auth or bind to loopback only")
+		})
+	}
+
 	mux := http.NewServeMux()
 
 	// API
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	var api http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only support GET requests
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -191,6 +219,11 @@ func NewServeMux(backend Backend) *http.ServeMux {
 			return
 		}
 	})
+
+	if opts.Auth != nil {
+		api = opts.Auth(api)
+	}
+	mux.Handle("/api/", api)
 
 	return mux
 }

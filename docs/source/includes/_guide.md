@@ -919,10 +919,16 @@ The `context-propagation` sample shows an example of how to use this.
 ```go
 m := http.NewServeMux()
 m.Handle("/diag/", http.StripPrefix("/diag", templ.NewServeMux(b)))
-go http.ListenAndServe(":3000", m)
+go http.ListenAndServe("127.0.0.1:3000", m)
 ```
 
 For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `diag.Backend`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
+
+> **Security note:** the diagnostics UI and JSON API expose workflow inputs,
+> results, and error payloads, and the UI can cancel/terminate/remove
+> instances. They are **unauthenticated by default** — bind them to loopback
+> (`127.0.0.1`) as above, or set `templ.Options.Auth` / `diag.Options.Auth`
+> (or `dashboard.Options.Auth`) before serving them on any other interface.
 
 It provides a simple paginated list of workflow instances. The list supports filters
 (state, queue, workflow name) and a `quarantined` filter (`?state=quarantined`) for

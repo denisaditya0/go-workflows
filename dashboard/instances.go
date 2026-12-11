@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
@@ -232,14 +233,32 @@ func (d *dashboard) handleCreateInstance(w http.ResponseWriter, r *http.Request)
 	)
 	if err != nil {
 		if errors.Is(err, backend.ErrInstanceAlreadyExists) {
-			writeError(w, http.StatusConflict, err.Error())
+			writeError(w, http.StatusConflict, backend.ErrInstanceAlreadyExists.Error())
 			return
 		}
-		writeError(w, http.StatusBadRequest, err.Error())
+		if isClientInputError(err) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		d.serverError(w, r, "creating workflow instance", err)
 		return
 	}
 
 	writeJSON(w, http.StatusCreated, instance)
+}
+
+// isClientInputError reports whether err is a request-validation error whose
+// message is safe to return to the client (it is built from the caller's own
+// input plus fixed text), as opposed to an internal backend or propagator error.
+func isClientInputError(err error) bool {
+	if errors.Is(err, core.ErrWorkflowNameTooLong) ||
+		errors.Is(err, core.ErrInstanceIDTooLong) ||
+		errors.Is(err, converter.ErrPayloadTooLarge) {
+		return true
+	}
+	// core.ValidQueue errors are wrapped by the client as
+	// `invalid queue %q: ...`; the message only reflects the caller's input.
+	return strings.HasPrefix(err.Error(), "invalid queue ")
 }
 
 func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +281,7 @@ func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
 
 	if err := d.opts.Client.SignalWorkflow(r.Context(), r.PathValue("instanceID"), req.Name, arg); err != nil {
 		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "signaling workflow", err)
@@ -275,7 +294,7 @@ func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
 func (d *dashboard) handleCancel(w http.ResponseWriter, r *http.Request) {
 	if err := d.opts.Client.CancelWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
 		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "canceling workflow", err)
@@ -296,11 +315,11 @@ func (d *dashboard) handleTerminate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var notSupported backend.ErrNotSupported
 		if errors.As(err, &notSupported) {
-			writeError(w, http.StatusNotImplemented, err.Error())
+			writeError(w, http.StatusNotImplemented, notSupported.Error())
 			return
 		}
 		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "terminating workflow", err)
@@ -313,7 +332,7 @@ func (d *dashboard) handleTerminate(w http.ResponseWriter, r *http.Request) {
 func (d *dashboard) handleRemove(w http.ResponseWriter, r *http.Request) {
 	if err := d.opts.Client.RemoveWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
 		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "removing workflow", err)

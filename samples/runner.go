@@ -50,10 +50,12 @@ func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backen
 
 	b := postgres.NewPostgresBackend(pgHost, pgPort, pgUser, pgPassword, name, postgres.WithBackendOptions(opt...))
 
-	// Start diagnostic server under /diag
+	// Start diagnostic server under /diag. Bound to loopback: the UI exposes
+	// workflow payloads and cancel/terminate/remove actions and is
+	// unauthenticated by default (see diag/templ.Options.Auth).
 	m := http.NewServeMux()
 	m.Handle("/diag/", http.StripPrefix("/diag", diagtempl.NewServeMux(b)))
-	go http.ListenAndServe(":3000", m)
+	Serve("127.0.0.1:3000", m)
 
 	log.Println("Debug UI available at http://localhost:3000/diag")
 
