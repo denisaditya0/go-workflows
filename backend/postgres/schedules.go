@@ -265,20 +265,13 @@ type scheduleScanner interface {
 }
 
 func scanSchedule(row scheduleScanner) (*backend.Schedule, error) {
-	var (
-		s              backend.Schedule
-		queue          string
-		inputs         []byte
-		cron           sql.NullString
-		intervalNS     sql.NullInt64
-		startAt        sql.NullTime
-		endAt          sql.NullTime
-		lastRunAt      sql.NullTime
-		lastInstanceID sql.NullString
-		lastExecID     sql.NullString
-		overlap        int
-		catchup        int
-	)
+	var s backend.Schedule
+	var queue string
+	var inputs []byte
+	var cron, lastInstanceID, lastExecID sql.NullString
+	var intervalNS sql.NullInt64
+	var startAt, endAt, lastRunAt sql.NullTime
+	var overlap, catchup int
 
 	if err := row.Scan(
 		&s.ID, &s.WorkflowName, &queue, &inputs, &cron, &intervalNS,
@@ -297,16 +290,13 @@ func scanSchedule(row scheduleScanner) (*backend.Schedule, error) {
 		s.Interval = time.Duration(intervalNS.Int64)
 	}
 	if startAt.Valid {
-		t := startAt.Time
-		s.StartAt = &t
+		s.StartAt = &startAt.Time
 	}
 	if endAt.Valid {
-		t := endAt.Time
-		s.EndAt = &t
+		s.EndAt = &endAt.Time
 	}
 	if lastRunAt.Valid {
-		t := lastRunAt.Time
-		s.LastRunAt = &t
+		s.LastRunAt = &lastRunAt.Time
 	}
 	s.LastInstanceID = lastInstanceID.String
 	s.LastExecutionID = lastExecID.String
@@ -316,7 +306,6 @@ func scanSchedule(row scheduleScanner) (*backend.Schedule, error) {
 			return nil, fmt.Errorf("unmarshaling schedule inputs: %w", err)
 		}
 	}
-
 	return &s, nil
 }
 
