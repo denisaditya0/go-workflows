@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 
@@ -51,8 +52,10 @@ func Activity(ctx context.Context) error {
 func main() {
 	ctx := context.Background()
 
-	// Create Postgres backend (uses the local docker-compose instance)
-	b := postgres.NewPostgresBackend("localhost", 5432, "root", "root", "postgres")
+	// Create Postgres backend (connection settings from POSTGRES_* env vars or
+	// the repository .env file; see .env.example)
+	cfg := pgenv.MustLoad()
+	b := postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, "postgres")
 
 	// Create worker
 	w := worker.New(b, nil)

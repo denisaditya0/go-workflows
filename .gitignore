@@ -21,3 +21,6 @@ docs/build/
 
 # Local test Postgres data dir (portable pg, see pg.bat/pg.sh style)
 .pgtest/
+
+# Local development credentials (copy .env.example to .env)
+.env

@@ -12,6 +12,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/postgres"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/middleware"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"uuid"
@@ -37,10 +38,14 @@ func TestSchedulerPostgres(t *testing.T) {
 		t.Skip("integration test requires PostgreSQL")
 	}
 
-	const host = "localhost"
-	const port = 5432
-	const user = "root"
-	const password = "root"
+	// Resolve from POSTGRES_* env vars or the repository .env file, falling
+	// back to root/root for setups without a .env (CI service, portable pg).
+	cfg := pgenv.Load()
+	if cfg.Password == "" {
+		cfg.User = "root"
+		cfg.Password = "root"
+	}
+	host, port, user, password := cfg.Host, cfg.Port, cfg.User, cfg.Password
 
 	admin, err := sql.Open("pgx", fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=postgres sslmode=disable", host, port, user, password))
 	if err != nil {

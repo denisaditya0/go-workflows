@@ -14,13 +14,30 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/test"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"uuid"
 )
 
-const testUser = "root"
-const testPassword = "root"
+// testUser/testPassword resolve from POSTGRES_* env vars or the repository
+// .env file (see .env.example), falling back to root/root for setups that predate
+// credentials moving out of the repository: the CI Postgres service and the
+// local portable pg (pg.bat) both use root/root without a .env file. Tests
+// only ever connect to loopback.
+var (
+	testUser     = testCreds().User
+	testPassword = testCreds().Password
+)
+
+func testCreds() pgenv.Config {
+	cfg := pgenv.Load()
+	if cfg.Password == "" {
+		cfg.User = "root"
+		cfg.Password = "root"
+	}
+	return cfg
+}
 
 // Creating and dropping databases is inefficient but gives full isolation for tests.
 // For future optimization consider: transactional tests (pgx + rollback),

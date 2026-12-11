@@ -104,7 +104,8 @@ update `backend/mock_Backend.go`, and add a conformance test in `backend/test`.
 - **Migrations are append-only**; event-type enum values are positional and persisted —
   never reorder them.
 - **Verify every change**: `go build ./...`, `go vet ./...`, `go test -short ./...`;
-  run `backend/postgres` tests with Postgres up (`docker compose up -d`).
+  run `backend/postgres` tests with Postgres up (`cp .env.example .env`, set
+  `POSTGRES_PASSWORD`, then `docker compose up -d`).
 
 
 ## Worker ↔ queue ↔ registry contract (important)

@@ -13,6 +13,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/postgres"
 	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/worker"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -105,7 +106,8 @@ func main() {
 func getBackend(b string, opt ...backend.BackendOption) backend.Backend {
 	switch b {
 	case "postgres":
-		db, err := sql.Open("pgx", fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=postgres sslmode=disable", "localhost", 5432, "root", "root"))
+		cfg := pgenv.MustLoad()
+		db, err := sql.Open("pgx", cfg.DSN("postgres"))
 		if err != nil {
 			panic(err)
 		}
@@ -121,7 +123,7 @@ func getBackend(b string, opt ...backend.BackendOption) backend.Backend {
 			panic(err)
 		}
 
-		return postgres.NewPostgresBackend("localhost", 5432, "root", "root", "bench", postgres.WithBackendOptions(opt...),
+		return postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, "bench", postgres.WithBackendOptions(opt...),
 			postgres.WithPostgresOptions(func(db *sql.DB) {
 				db.SetMaxOpenConns(100)
 			}))

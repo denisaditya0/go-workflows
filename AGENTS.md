@@ -16,7 +16,12 @@ go mod download
 # 2. Build all packages - Takes ~40 seconds.
 go build -v ./...
 
-# 3. Start development dependencies - Takes ~13 seconds.
+# 3. Configure local database credentials (once) - Postgres password is NOT
+#    committed to the repository. Copy the template and set a password.
+cp .env.example .env
+#    then edit .env and set POSTGRES_PASSWORD
+
+# 4. Start development dependencies - Takes ~13 seconds.
 docker compose up -d
 ```
 

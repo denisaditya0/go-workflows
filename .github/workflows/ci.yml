@@ -104,4 +104,8 @@ jobs:
           cache: true
 
       - name: Tests
+        env:
+          # Must match the service container password above. Kept as a literal
+          # because it is an ephemeral, runner-local database.
+          POSTGRES_PASSWORD: root
         run: go test -timeout 240s -race -count 1 ./backend/postgres/...
