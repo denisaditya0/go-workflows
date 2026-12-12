@@ -14,7 +14,9 @@ type WorkflowWorkerOptions struct {
 	WorkflowPollers int
 
 	// MaxParallelWorkflowTasks determines the maximum number of concurrent workflow tasks processed
-	// by the worker. The default is 0 which is no limit.
+	// by the worker. 0 (the default) applies DefaultMaxParallelTasks (100); a
+	// positive value overrides it; a negative value means no limit (not
+	// recommended — unbounded concurrency can exhaust memory under load).
 	MaxParallelWorkflowTasks int
 
 	// WorkflowHeartbeatInterval is the interval between heartbeat attempts on workflow tasks. Defaults
@@ -95,7 +97,9 @@ type ActivityWorkerOptions struct {
 	ActivityPollers int
 
 	// MaxParallelActivityTasks determines the maximum number of concurrent activity tasks processed
-	// by the worker. The default is 0 which is no limit.
+	// by the worker. 0 (the default) applies DefaultMaxParallelTasks (100); a
+	// positive value overrides it; a negative value means no limit (not
+	// recommended — unbounded concurrency can exhaust memory under load).
 	MaxParallelActivityTasks int
 
 	// ActivityHeartbeatInterval is the interval between heartbeat attempts for activity tasks. Defaults
@@ -130,12 +134,31 @@ type ActivityWorkerOptions struct {
 	ActivityBatchSize int
 }
 
+// DefaultMaxParallelTasks is applied when MaxParallelWorkflowTasks or
+// MaxParallelActivityTasks is 0 (the default). It bounds concurrent task
+// execution so a busy queue cannot exhaust worker memory; set a negative
+// value to opt out.
+const DefaultMaxParallelTasks = 100
+
+// resolveMaxParallel maps the public option semantics (0 = default, negative =
+// unlimited) onto the engine's (0 = unlimited, positive = limit).
+func resolveMaxParallel(v int) int {
+	switch {
+	case v == 0:
+		return DefaultMaxParallelTasks
+	case v < 0:
+		return 0 // engine: no limit
+	default:
+		return v
+	}
+}
+
 var DefaultOptions = Options{
 	WorkflowWorkerOptions: WorkflowWorkerOptions{
 		WorkflowPollers:           2,
 		WorkflowPollingInterval:   200 * time.Millisecond,
 		WorkflowPollTimeout:       30 * time.Second,
-		MaxParallelWorkflowTasks:  0,
+		MaxParallelWorkflowTasks:  0, // 0 = DefaultMaxParallelTasks (100)
 		WorkflowHeartbeatInterval: 25 * time.Second,
 		WorkflowBatchSize:         1,
 
@@ -148,7 +171,7 @@ var DefaultOptions = Options{
 		ActivityPollers:           2,
 		ActivityPollingInterval:   200 * time.Millisecond,
 		ActivityPollTimeout:       30 * time.Second,
-		MaxParallelActivityTasks:  0,
+		MaxParallelActivityTasks:  0, // 0 = DefaultMaxParallelTasks (100)
 		ActivityHeartbeatInterval: 25 * time.Second,
 		ActivityBatchSize:         1,
 	},

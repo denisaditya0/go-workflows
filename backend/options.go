@@ -51,9 +51,14 @@ type Options struct {
 
 	// MaxPayloadSize, when > 0, bounds the serialized size in bytes of any single
 	// payload written by the engine (workflow/activity inputs, results, signals,
-	// sub-workflow inputs). Payloads over the limit are rejected at conversion time.
-	// 0 (the default) disables the check. This is applied when the backend is
-	// constructed; see Options.Finalize.
+	// sub-workflow inputs). Payloads over the limit are rejected at conversion time
+	// and when decoded. Defaults to 1 MiB; 0 disables the check entirely (both
+	// write and read). This is applied when the backend is constructed; see
+	// Options.Finalize.
+	//
+	// Upgrading from a version that had no default: if existing stored payloads
+	// exceed 1 MiB, raise this limit (or set 0) before deploying, or decoding
+	// them will fail.
 	MaxPayloadSize int64
 
 	// converterWrapped guards against wrapping the converter more than once when
@@ -97,6 +102,10 @@ var DefaultOptions Options = Options{
 	RemoveContinuedAsNewInstances: false,
 
 	MaxHistorySize: 10_000,
+
+	// Bound single payloads so a runaway producer cannot exhaust storage or
+	// memory. 0 (opt-out via WithMaxPayloadSize(0)) disables the check.
+	MaxPayloadSize: 1 << 20, // 1 MiB
 
 	MaxWorkflowTaskAttempts: 10,
 }
@@ -232,8 +241,9 @@ func WithActivityLockTimeout(timeout time.Duration) BackendOption {
 
 // WithMaxPayloadSize bounds the serialized size in bytes of any single payload
 // written by the engine (inputs, results, signals). A payload over the limit is
-// rejected at conversion time with converter.ErrPayloadTooLarge. 0 disables the
-// check. The limit is applied when the backend is constructed.
+// rejected at conversion time and when decoded with converter.ErrPayloadTooLarge.
+// Defaults to 1 MiB; 0 disables the check entirely. The limit is applied when
+// the backend is constructed.
 func WithMaxPayloadSize(size int64) BackendOption {
 	return func(o *Options) {
 		o.MaxPayloadSize = size

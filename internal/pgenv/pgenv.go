@@ -76,10 +76,10 @@ func MustLoad() Config {
 }
 
 // DSN returns a pgx keyword/value DSN for the given database. The local dev
-// database is reached over loopback without TLS, matching sslmode=disable
-// used throughout the repository.
+// database is reached over loopback; sslmode=prefer matches the backend
+// default (try TLS, fall back to non-TLS).
 func (c Config) DSN(dbname string) string {
-	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
+	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=prefer",
 		c.Host, c.Port, c.User, c.Password, dbname)
 }
 

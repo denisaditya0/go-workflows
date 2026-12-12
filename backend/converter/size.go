@@ -12,9 +12,12 @@ import (
 var ErrPayloadTooLarge = errors.New("payload exceeds maximum size")
 
 // sizeLimitedConverter wraps a Converter and rejects payloads larger than max on
-// To. From is passed through unchanged: the bytes are already materialized by the
-// time they are decoded, and enforcing the limit on read would reject rows written
-// before the limit was configured.
+// both To (write) and From (read). Read-side enforcement bounds decode-time
+// memory for rows that predate the limit or were written out-of-band; note that
+// raising MaxPayloadSize does not retroactively break rows already stored under
+// a higher limit, but lowering it (or upgrading to a default where stored rows
+// exceed the limit) will make those rows fail to decode — see
+// backend.Options.MaxPayloadSize for the upgrade guidance.
 type sizeLimitedConverter struct {
 	inner Converter
 	max   int64
@@ -41,5 +44,8 @@ func (s *sizeLimitedConverter) To(v interface{}) (payload.Payload, error) {
 }
 
 func (s *sizeLimitedConverter) From(data payload.Payload, v interface{}) error {
+	if int64(len(data)) > s.max {
+		return fmt.Errorf("%w: %d > %d bytes", ErrPayloadTooLarge, len(data), s.max)
+	}
 	return s.inner.From(data, v)
 }

@@ -45,7 +45,18 @@ func TestDefaultValues(t *testing.T) {
 	// Verify default values are preserved when no options are provided
 	require.Equal(t, time.Minute, opts.WorkflowLockTimeout)
 	require.Equal(t, time.Minute*2, opts.ActivityLockTimeout)
-	require.Zero(t, opts.MaxPayloadSize)
+	require.Equal(t, int64(1<<20), opts.MaxPayloadSize)
+
+	// The default converter enforces the default limit in both directions.
+	_, err := opts.Converter.To(make([]byte, 2<<20))
+	require.ErrorIs(t, err, converter.ErrPayloadTooLarge)
+	require.ErrorIs(t, opts.Converter.From(make([]byte, 2<<20), new(any)), converter.ErrPayloadTooLarge)
+
+	// WithMaxPayloadSize(0) opts out entirely.
+	off := ApplyOptions(WithMaxPayloadSize(0))
+	require.Zero(t, off.MaxPayloadSize)
+	_, err = off.Converter.To(make([]byte, 4<<20))
+	require.NoError(t, err)
 }
 
 func TestWithMaxPayloadSize(t *testing.T) {

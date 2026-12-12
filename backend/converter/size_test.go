@@ -23,14 +23,22 @@ func TestWithMaxSize_RejectsLargePayload(t *testing.T) {
 	}
 }
 
-func TestWithMaxSize_PassesThroughFrom(t *testing.T) {
-	c := WithMaxSize(DefaultConverter, 1)
+func TestWithMaxSize_RejectsLargePayloadOnRead(t *testing.T) {
+	c := WithMaxSize(DefaultConverter, 10)
 
+	// The read path enforces the same limit as the write path, bounding
+	// decode-time memory for rows that predate the limit.
 	var got string
-	if err := c.From(payload.Payload(`"a much larger value than the limit"`), &got); err != nil {
-		t.Fatalf("From should not enforce the write limit: %v", err)
+	err := c.From(payload.Payload(`"a much larger value than the limit"`), &got)
+	if !errors.Is(err, ErrPayloadTooLarge) {
+		t.Fatalf("expected ErrPayloadTooLarge on read, got %v", err)
 	}
-	if got != "a much larger value than the limit" {
+
+	// A payload within the limit still decodes.
+	if err := c.From(payload.Payload(`"ok"`), &got); err != nil {
+		t.Fatalf("small payload should decode, got %v", err)
+	}
+	if got != "ok" {
 		t.Fatalf("unexpected decoded value %q", got)
 	}
 }

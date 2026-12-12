@@ -18,9 +18,10 @@ type options struct {
 	ApplyMigrations bool
 
 	// SSLMode is the libpq/pgx sslmode used when building the connection DSN.
-	// Empty defaults to "disable" (no TLS), preserving historical behavior. Pass
-	// "prefer" to encrypt when the server supports it, or "verify-full" (with a CA)
-	// for full certificate verification.
+	// Empty defaults to "prefer" (try TLS, fall back to non-TLS — the libpq
+	// standard default), so connections are encrypted whenever the server
+	// supports it. Pass "disable" for the pre-v1.18 behavior, or "verify-full"
+	// (with a CA) for full certificate verification.
 	SSLMode string
 
 	// Schema is the Postgres schema to use for all tables. If empty, the role's
@@ -58,8 +59,8 @@ var validSSLModes = map[string]struct{}{
 
 // WithSSLMode sets the sslmode used when building the connection DSN.
 // Supported values: disable, allow, prefer, require, verify-ca, verify-full.
-// The default is "disable" (no TLS). Use "prefer" to encrypt when supported, or
-// "verify-full" (with a CA) for full verification.
+// The default is "prefer" (try TLS, fall back to non-TLS). Use "disable" for
+// plaintext-only connections, or "verify-full" (with a CA) for full verification.
 func WithSSLMode(mode string) option {
 	return func(o *options) {
 		o.SSLMode = mode
@@ -176,11 +177,13 @@ func (o *options) validatePool() error {
 	return nil
 }
 
-// sslMode returns the configured sslmode, defaulting to "disable" to preserve the
-// historical constructor behavior. TLS is opt-in via WithSSLMode.
+// sslMode returns the configured sslmode, defaulting to "prefer" (try TLS, fall
+// back to non-TLS): the libpq standard default, so connections are encrypted
+// whenever the server supports it. Pass WithSSLMode("disable") for the
+// pre-v1.18 plaintext-only behavior.
 func (o *options) sslMode() string {
 	if o.SSLMode == "" {
-		return "disable"
+		return "prefer"
 	}
 	return o.SSLMode
 }

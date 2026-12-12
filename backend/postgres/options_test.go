@@ -69,13 +69,13 @@ func TestOptions_SSLMode(t *testing.T) {
 	}
 
 	o := &options{}
-	if got := o.sslMode(); got != "disable" {
-		t.Errorf("default sslmode = %q, want disable", got)
+	if got := o.sslMode(); got != "prefer" {
+		t.Errorf("default sslmode = %q, want prefer", got)
 	}
 
-	o = &options{SSLMode: "prefer"}
-	if got := o.sslMode(); got != "prefer" {
-		t.Errorf("configured sslmode = %q, want prefer", got)
+	o = &options{SSLMode: "disable"}
+	if got := o.sslMode(); got != "disable" {
+		t.Errorf("configured sslmode = %q, want disable", got)
 	}
 
 	for _, mode := range []string{"furious", "require-full", "true"} {

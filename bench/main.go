@@ -40,6 +40,9 @@ func main() {
 	ba := getBackend(*b,
 		backend.WithLogger(slog.New(&nullHandler{})),
 		backend.WithMetrics(mm),
+		// The benchmark's -resultsize flag may exceed the production default
+		// payload limit; measurement should not be capped by it.
+		backend.WithMaxPayloadSize(0),
 	)
 	defer ba.Close()
 

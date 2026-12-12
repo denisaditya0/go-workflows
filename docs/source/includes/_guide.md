@@ -232,7 +232,9 @@ running many idle workers.
 `WorkflowBatchSize` / `ActivityBatchSize` control how many tasks one poll may claim
 (default 1; set `N > 1` to batch). Batching claims several tasks in a single
 `FOR UPDATE SKIP LOCKED` transaction, cutting round-trips under load. Claimed tasks
-still respect `MaxParallelWorkflowTasks` / `MaxParallelActivityTasks`.
+still respect `MaxParallelWorkflowTasks` / `MaxParallelActivityTasks`, which cap
+concurrent execution (default 100 each when left at 0; a negative value means
+no limit).
 
 `WaitForCompletion` waits for in-flight tasks to finish. Set `Options.DrainTimeout`
 to bound that wait: tasks still running when it elapses are canceled so shutdown

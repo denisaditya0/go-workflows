@@ -135,7 +135,7 @@ func Test_MustLoad_PanicsWithoutPassword(t *testing.T) {
 func Test_DSN(t *testing.T) {
 	cfg := Config{Host: "localhost", Port: 5432, User: "root", Password: "pw"}
 	got := cfg.DSN("mydb")
-	want := "host=localhost port=5432 user=root password=pw dbname=mydb sslmode=disable"
+	want := "host=localhost port=5432 user=root password=pw dbname=mydb sslmode=prefer"
 	if got != want {
 		t.Errorf("DSN = %q, want %q", got, want)
 	}
