@@ -19,11 +19,21 @@ const taskReadyChannel = "go_workflows_task_ready"
 // TaskReady implements backend.TaskNotifier. It returns nil when notifications are
 // disabled so the worker can fall back to plain periodic polling (and skip
 // notification-driven backoff tuning).
+//
+// Each call registers its own subscriber channel that the listener fans
+// notifications out to, so concurrent workers (workflow + activity, each with
+// multiple pollers) all wake up. With a single shared channel, one poller could
+// consume a notification meant for a different worker type, which then slept out
+// its full backoff interval despite new work being available.
 func (pb *postgresBackend) TaskReady() <-chan struct{} {
 	if !pb.options.TaskNotifications {
 		return nil
 	}
-	return pb.ready
+	pb.readyMu.Lock()
+	defer pb.readyMu.Unlock()
+	ch := make(chan struct{}, 1)
+	pb.readySubs = append(pb.readySubs, ch)
+	return ch
 }
 
 // startListener begins the LISTEN loop when task notifications are enabled.
@@ -95,11 +105,21 @@ func (pb *postgresBackend) listenOnce(ctx context.Context) error {
 				return err
 			}
 
-			// Coalesce: one pending signal is enough to wake a poller.
-			select {
-			case pb.ready <- struct{}{}:
-			default:
-			}
+			pb.notifyReady()
 		}
 	})
+}
+
+// notifyReady performs a non-blocking, coalescing send to every registered
+// TaskReady subscriber: one pending signal per subscriber is enough to wake a
+// poller, and subscribers that are mid-poll simply find the signal waiting.
+func (pb *postgresBackend) notifyReady() {
+	pb.readyMu.Lock()
+	defer pb.readyMu.Unlock()
+	for _, ch := range pb.readySubs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }

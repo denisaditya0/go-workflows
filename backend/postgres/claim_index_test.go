@@ -11,10 +11,10 @@ import (
 	"uuid"
 )
 
-// Test_PostgresBackend_ClaimIndexes verifies migration 000013 creates the indexes
-// that back the batch claim queries and the stats aggregation. The trigram index is
-// only asserted when pg_trgm is available, because the migration treats it as
-// optional.
+// Test_PostgresBackend_ClaimIndexes verifies migrations 000013 and 000015 create
+// the indexes that back the batch claim queries and the stats aggregations. The
+// trigram index is only asserted when pg_trgm is available, because the
+// migration treats it as optional.
 func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 	if testing.Short() {
 		t.Skip()
@@ -38,9 +38,10 @@ func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 	ctx := context.Background()
 
 	want := map[string][]string{
-		"idx_instances_claim":  {"queue", "id", "state = 0", "completed_at IS NULL"},
-		"idx_activities_claim": {"queue", "id"},
-		"idx_activities_queue": {"queue"},
+		"idx_instances_claim":      {"queue", "id", "state = 0", "completed_at IS NULL"},
+		"idx_activities_claim":     {"queue", "id"},
+		"idx_activities_queue":     {"queue"},
+		"idx_instances_unfinished": {"id", "completed_at IS NULL"},
 	}
 	for name, fragments := range want {
 		var indexdef string

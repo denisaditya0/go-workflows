@@ -30,9 +30,10 @@ type options struct {
 	// runtime queries.
 	Schema string
 
-	// Connection pool limits. A nil pointer leaves database/sql's default in
-	// place. These apply only to backends that own their connection (the DSN
-	// constructor); a caller-provided *sql.DB configures its own pool.
+	// Connection pool limits. A nil pointer applies the Default* bounds
+	// (DefaultMaxOpenConns / DefaultMaxIdleConns). These apply only to backends
+	// that own their connection (the DSN constructor); a caller-provided *sql.DB
+	// configures its own pool.
 	MaxOpenConns    *int
 	MaxIdleConns    *int
 	ConnMaxLifetime *time.Duration
@@ -90,8 +91,9 @@ func WithPostgresOptions(f func(db *sql.DB)) option {
 }
 
 // WithMaxOpenConns caps the number of open connections to the database.
-// database/sql defaults to unlimited, which lets many workers exhaust the
-// server's connection limit. Set this to a value your PostgreSQL can serve.
+// Defaults to DefaultMaxOpenConns (20): database/sql's unlimited default lets
+// many workers exhaust the server's connection limit. Set this to a value your
+// PostgreSQL can serve, or 0 to restore unlimited opens.
 func WithMaxOpenConns(n int) option {
 	return func(o *options) {
 		o.MaxOpenConns = &n
@@ -99,7 +101,9 @@ func WithMaxOpenConns(n int) option {
 }
 
 // WithMaxIdleConns sets the number of idle connections kept in the pool.
-// database/sql defaults to 2, which causes connection churn under steady load.
+// Defaults to DefaultMaxIdleConns (10): database/sql's default of 2 causes
+// connection churn under steady load. Set 0 to disable connection reuse
+// entirely (every query opens a fresh connection).
 func WithMaxIdleConns(n int) option {
 	return func(o *options) {
 		o.MaxIdleConns = &n
@@ -144,14 +148,33 @@ func (o *options) validate() error {
 	return o.validateSchema()
 }
 
-// applyPool applies any configured connection-pool limits to db. Zero values
-// are left untouched so database/sql's defaults remain in effect.
+// Connection pool bounds applied when the corresponding option is not set.
+// They replace database/sql's defaults (unlimited open, 2 idle): unlimited
+// open lets a burst of task completions and heartbeats exhaust Postgres'
+// max_connections, and 2 idle connections force reconnect churn under load.
+// WithMaxOpenConns(0) restores unlimited opens; WithMaxIdleConns(0) disables
+// connection reuse entirely.
+//
+// Note when task notifications are enabled: the LISTEN loop holds one
+// dedicated connection for the process lifetime, so effective query capacity
+// is MaxOpenConns-1 — leave headroom (the default of 20 does).
+const (
+	DefaultMaxOpenConns = 20
+	DefaultMaxIdleConns = 10
+)
+
+// applyPool applies connection-pool limits to db. Explicit options win;
+// otherwise the Default* bounds above apply.
 func (o *options) applyPool(db *sql.DB) {
 	if o.MaxOpenConns != nil {
 		db.SetMaxOpenConns(*o.MaxOpenConns)
+	} else {
+		db.SetMaxOpenConns(DefaultMaxOpenConns)
 	}
 	if o.MaxIdleConns != nil {
 		db.SetMaxIdleConns(*o.MaxIdleConns)
+	} else {
+		db.SetMaxIdleConns(DefaultMaxIdleConns)
 	}
 	if o.ConnMaxLifetime != nil {
 		db.SetConnMaxLifetime(*o.ConnMaxLifetime)

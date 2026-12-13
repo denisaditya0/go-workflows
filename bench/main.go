@@ -15,12 +15,13 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 var b = flag.String("backend", "postgres", "Backend to use. Supported backends are:\n- postgres\n")
 var timeout = flag.Duration("timeout", time.Second*30, "Timeout for the benchmark run")
-var scenario = flag.String("scenario", "basic", "Scenario to run. Support scenarios are:\n- basic\n")
+var scenario = flag.String("scenario", "basic", "Scenario to run. Supported scenarios are:\n- basic\n- timer\n")
 var runs = flag.Int("runs", 1, "Number of root workflows to start")
 var depth = flag.Int("depth", 2, "Depth of mid workflows")
 var fanOut = flag.Int("fanout", 2, "Number of child workflows to execute per root/mid workflow")
@@ -29,6 +30,8 @@ var activities = flag.Int("activities", 2, "Number of activities to execute per 
 var resultSize = flag.Int("resultsize", 100, "Size of activity result payload in bytes")
 var format = flag.String("format", "text", "Output format. Supported formats are:\n- text\n- csv\n")
 var cacheSize = flag.Int("cachesize", 128, "Size of the workflow executor cache")
+var batch = flag.Int("batch", 1, "Tasks claimed per poll; values > 1 exercise the batch claim path")
+var workers = flag.Int("workers", 1, "Number of workers polling the same queues (exercises SKIP LOCKED contention)")
 
 func main() {
 	flag.Parse()
@@ -48,16 +51,23 @@ func main() {
 
 	wo := worker.DefaultOptions
 	wo.WorkflowExecutorCacheSize = *cacheSize
+	wo.WorkflowBatchSize = *batch
+	wo.ActivityBatchSize = *batch
 
-	w := worker.New(ba, &wo)
+	// Start N workers against the same queues so concurrent claimants exercise
+	// the FOR UPDATE SKIP LOCKED path (the claim indexes' reason to exist).
+	for i := 0; i < *workers; i++ {
+		w := worker.New(ba, &wo)
 
-	w.RegisterWorkflow(Root)
-	w.RegisterWorkflow(Mid)
-	w.RegisterWorkflow(Leaf)
-	w.RegisterActivity(Activity)
+		w.RegisterWorkflow(Root)
+		w.RegisterWorkflow(Mid)
+		w.RegisterWorkflow(Leaf)
+		w.RegisterWorkflow(TimerRoot)
+		w.RegisterActivity(Activity)
 
-	if err := w.Start(ctx); err != nil {
-		panic(err)
+		if err := w.Start(ctx); err != nil {
+			panic(err)
+		}
 	}
 
 	c := client.New(ba)
@@ -65,17 +75,29 @@ func main() {
 	start := time.Now()
 	wg := sync.WaitGroup{}
 	for i := 0; i < *runs; i++ {
-		i, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-			InstanceID: fmt.Sprintf("root-%d", i),
-		}, Root, &MidInput{
-			FanOut: *fanOut,
-			Depth:  *depth,
+		var instance *workflow.Instance
+		var err error
 
-			LeafFanOut: *leafFanOut,
+		switch *scenario {
+		case "basic":
+			instance, err = c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
+				InstanceID: fmt.Sprintf("root-%d", i),
+			}, Root, &MidInput{
+				FanOut: *fanOut,
+				Depth:  *depth,
 
-			Activities:       *activities,
-			PayloadSizeBytes: *resultSize,
-		})
+				LeafFanOut: *leafFanOut,
+
+				Activities:       *activities,
+				PayloadSizeBytes: *resultSize,
+			})
+		case "timer":
+			instance, err = c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
+				InstanceID: fmt.Sprintf("timer-%d", i),
+			}, TimerRoot)
+		default:
+			log.Fatalf("unsupported scenario %q (want basic or timer)", *scenario)
+		}
 		if err != nil {
 			panic(err)
 		}
@@ -83,9 +105,9 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			err := c.WaitForWorkflowInstance(ctx, i, *timeout)
+			err := c.WaitForWorkflowInstance(ctx, instance, *timeout)
 			if err != nil {
-				panic(fmt.Errorf("Workflow instance %s failed: %w", i.InstanceID, err))
+				panic(fmt.Errorf("Workflow instance %s failed: %w", instance.InstanceID, err))
 			}
 		}()
 	}

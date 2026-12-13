@@ -12,7 +12,11 @@ import (
 
 type store struct {
 	counters *sync.Map
-	timers   map[string][]time.Duration
+
+	// mu guards timers and dists (counters use their own sync.Map lock).
+	mu     sync.Mutex
+	timers map[string][]time.Duration
+	dists  map[string][]float64
 }
 
 type memMetrics struct {
@@ -26,6 +30,7 @@ func newMemMetrics() *memMetrics {
 		s: &store{
 			counters: &sync.Map{},
 			timers:   make(map[string][]time.Duration),
+			dists:    make(map[string][]float64),
 		},
 	}
 }
@@ -36,6 +41,52 @@ func (m *memMetrics) Print() {
 
 		return true
 	})
+
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+
+	// Timing series (e.g. claim-query durations): report count/avg/p50/p95/max
+	// so the cost of the claim path is visible in benchmark output.
+	timerNames := make([]string, 0, len(m.s.timers))
+	for k := range m.s.timers {
+		timerNames = append(timerNames, k)
+	}
+	sort.Strings(timerNames)
+	for _, k := range timerNames {
+		ds := append([]time.Duration(nil), m.s.timers[k]...)
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		var sum time.Duration
+		for _, d := range ds {
+			sum += d
+		}
+		avg := time.Duration(int64(sum) / int64(len(ds)))
+		fmt.Printf("%s: count=%d avg=%s p50=%s p95=%s max=%s\n",
+			k, len(ds),
+			avg.Round(time.Microsecond),
+			ds[len(ds)*50/100].Round(time.Microsecond),
+			ds[min(len(ds)*95/100, len(ds)-1)].Round(time.Microsecond),
+			ds[len(ds)-1].Round(time.Microsecond))
+	}
+
+	// Distribution series (e.g. tasks claimed per batch poll).
+	distNames := make([]string, 0, len(m.s.dists))
+	for k := range m.s.dists {
+		distNames = append(distNames, k)
+	}
+	sort.Strings(distNames)
+	for _, k := range distNames {
+		vs := append([]float64(nil), m.s.dists[k]...)
+		var sum float64
+		max := vs[0]
+		for _, v := range vs {
+			sum += v
+			if v > max {
+				max = v
+			}
+		}
+		fmt.Printf("%s: count=%d avg=%.1f max=%.0f\n",
+			k, len(vs), sum/float64(len(vs)), max)
+	}
 }
 
 // Counter implements metrics.Client
@@ -51,6 +102,11 @@ func (m *memMetrics) Counter(name string, tags metrics.Tags, value int64) {
 
 // Distribution implements metrics.Client
 func (m *memMetrics) Distribution(name string, tags metrics.Tags, value float64) {
+	k := key(name, mergeTags(m.tags, tags))
+
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	m.s.dists[k] = append(m.s.dists[k], value)
 }
 
 // Gauge implements metrics.Client
@@ -59,6 +115,11 @@ func (m *memMetrics) Gauge(name string, tags metrics.Tags, value int64) {
 
 // Timing implements metrics.Client
 func (m *memMetrics) Timing(name string, tags metrics.Tags, duration time.Duration) {
+	k := key(name, mergeTags(m.tags, tags))
+
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	m.s.timers[k] = append(m.s.timers[k], duration)
 }
 
 // WithTags implements metrics.Client

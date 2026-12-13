@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"uuid"
 
@@ -93,7 +94,6 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 		workerName:     getWorkerName(options),
 		options:        options,
 		ownsConnection: true,
-		ready:          make(chan struct{}, 1),
 	}
 
 	b.startListener()
@@ -134,7 +134,6 @@ func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
 		workerName:     getWorkerName(options),
 		options:        options,
 		ownsConnection: false,
-		ready:          make(chan struct{}, 1),
 	}
 
 	b.startListener()
@@ -157,7 +156,15 @@ type postgresBackend struct {
 
 	notifyCtx    context.Context
 	notifyCancel context.CancelFunc
-	ready        chan struct{}
+
+	// readyMu guards readySubs: every TaskReady() call registers its own
+	// subscriber channel, and the listener fans notifications out to all of
+	// them. A single shared channel would let one poller (e.g. a workflow
+	// poller) consume a notification meant for another worker type (e.g.
+	// activities), leaving it to sleep out its backoff interval — up to 30s
+	// with notifications enabled.
+	readyMu   sync.Mutex
+	readySubs []chan struct{}
 }
 
 func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {

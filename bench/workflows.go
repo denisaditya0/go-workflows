@@ -3,9 +3,17 @@ package main
 import (
 	"context"
 	"math/rand"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/workflow"
 )
+
+// TimerRoot exercises the timer claim path: it sleeps via a durable timer, so
+// after the delay the instance becomes claimable again through
+// pending_events.visible_at — the path the basic scenario never touches.
+func TimerRoot(ctx workflow.Context) error {
+	return workflow.Sleep(ctx, 100*time.Millisecond)
+}
 
 type MidInput struct {
 	FanOut     int

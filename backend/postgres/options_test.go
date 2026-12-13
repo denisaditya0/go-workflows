@@ -36,6 +36,33 @@ func TestOptions_ApplyPool(t *testing.T) {
 	}
 }
 
+func TestOptions_ApplyPoolDefaults(t *testing.T) {
+	// sql.Open is lazy, so no server is needed to exercise pool configuration.
+	db, err := sql.Open("pgx", "postgres://u:p@localhost:5432/db?sslmode=disable")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+
+	// No options set: the Default* bounds must apply instead of database/sql's
+	// unlimited-open default, so a burst of task completions cannot exhaust
+	// Postgres' max_connections.
+	o := &options{}
+	o.applyPool(db)
+
+	if got := db.Stats().MaxOpenConnections; got != DefaultMaxOpenConns {
+		t.Errorf("default MaxOpenConnections = %d, want %d", got, DefaultMaxOpenConns)
+	}
+
+	// An explicit option still wins over the default.
+	explicit := 3
+	o2 := &options{MaxOpenConns: &explicit}
+	o2.applyPool(db)
+	if got := db.Stats().MaxOpenConnections; got != explicit {
+		t.Errorf("explicit MaxOpenConnections = %d, want %d", got, explicit)
+	}
+}
+
 func TestOptions_ValidatePool(t *testing.T) {
 	neg := -1
 	dur := -time.Second
