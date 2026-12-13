@@ -35,7 +35,7 @@ func Test_JSON_From_RejectsTrailingData(t *testing.T) {
 	c := &jsonConverter{}
 
 	cases := []string{
-		`{"a":1}{"b":2}`, // second value
+		`{"a":1}{"b":2}`,  // second value
 		`{"a":1} garbage`, // trailing garbage
 		`[1,2]]`,          // extra closing token
 		`{"a":1} null`,    // trailing null value
