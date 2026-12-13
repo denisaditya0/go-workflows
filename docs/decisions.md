@@ -140,10 +140,15 @@ the workflow; making it retryable (with a cap) is a possible robustness follow-u
 
 ## Roadmap: deferred improvements (captured, not started)
 
-- **Workflow determinism analysis.** Revive the `analyzer/` package (custom Go
-  analyzer for workflow non-determinism: `time.Now`, `rand`, `map` iteration,
-  goroutines, `select` in workflow code). Per AGENTS.md it is currently
-  disabled/version-incompatible with golangci-lint. Motivation: non-determinism in a
+- **Workflow determinism analysis (golangci-lint plugin path).** The
+  `analyzer/` package (custom Go analyzer for workflow non-determinism:
+  `time.Now`, `rand`, `map` iteration, goroutines, `select` in workflow code)
+  is active: CI builds the `goworkflows` binary and runs it over the
+  repository on every push. What is not available everywhere is the
+  golangci-lint *plugin* path — `make lint` builds it via `make custom-gcl`
+  (`golangci-lint custom`), which requires golangci-lint v2.4.0 installed and
+  a platform with Go plugin support (`buildmode=plugin` does not run on
+  Windows). Motivation: non-determinism in a
   workflow makes replay fail, and the symptom is nasty — the worker process stays up
   and keeps polling, but the affected workflow never advances (task fails to complete
   on every attempt), so the app silently stalls while looking healthy.
@@ -504,8 +509,10 @@ handed back already flagged `Quarantined`, and the worker fails it without execu
 workflow code — breaking the crash loop. Both counters reset on completion and feed the
 same quarantine transition. Counting only happens when `MaxWorkflowTaskAttempts > 0`.
 
-**Why opt-in:** `MaxWorkflowTaskAttempts` defaults to 0 (disabled) so existing behavior is
-unchanged; enabling it is a deliberate dead-letter policy, River-style but per instance.
+**Default:** `MaxWorkflowTaskAttempts` defaults to **10** (since v1.17.3, see
+`docs/release-notes/v1.17.3.md`), so quarantine counting is on by default. Set it to
+0 to disable counting and keep the fail-and-retry-forever behavior; tuning it is a
+deliberate dead-letter policy, River-style but per instance.
 
 **Terminate and retention.** `TerminateWorkflowInstance` (client method + the optional
 `backend.WorkflowTerminator` capability on the Postgres backend) force-stops an active
