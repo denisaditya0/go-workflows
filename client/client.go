@@ -190,6 +190,13 @@ func (c *Client) CancelWorkflowInstance(ctx context.Context, instance *workflow.
 }
 
 // SignalWorkflow signals a running workflow instance.
+//
+// Trust model: any client (or workflow, via the system signal activity) with
+// access to this backend can signal any instance by ID — instance IDs are
+// identifiers, not secrets, and there is no cross-instance authorization
+// boundary. That is fine for single-tenant deployments; for multi-tenant use,
+// gate this call (and Cancel/Terminate) behind a per-tenant policy, e.g. with
+// client middleware.
 func (c *Client) SignalWorkflow(ctx context.Context, instanceID string, name string, arg any) error {
 	input, err := c.backend.Options().Converter.To(arg)
 	if err != nil {

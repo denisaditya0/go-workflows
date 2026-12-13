@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/gob"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -19,12 +20,29 @@ import (
 	"uuid"
 )
 
+// CustomConverter demonstrates implementing converter.Converter with gob
+// instead of the default JSON encoding.
+//
+// Warning: gob can panic (not just return an error) on malformed or
+// attacker-controlled input, and it reconstructs Go values without any
+// validation. This sample recovers from panics so a poisoned payload fails as
+// an error rather than crashing the worker, but gob should only be used when
+// both ends of the pipeline are trusted. For anything else, stay with the
+// default JSON converter or another format with strict, error-returning
+// decoders.
 type CustomConverter struct {
 }
 
 var _ converter.Converter = (*CustomConverter)(nil)
 
-func (*CustomConverter) From(data payload.Payload, v interface{}) error {
+func (*CustomConverter) From(data payload.Payload, v interface{}) (err error) {
+	// gob.Decode can panic on malicious input; convert that to an error so a
+	// bad payload fails the task instead of taking down the process.
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("gob decode panicked (untrusted payload?): %v", r)
+		}
+	}()
 	return gob.NewDecoder(bytes.NewReader(data)).Decode(v)
 }
 

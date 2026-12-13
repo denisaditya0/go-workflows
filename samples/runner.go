@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/postgres"
@@ -13,6 +14,14 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
+
+// validDatabaseName matches plain Postgres identifiers (letters, digits,
+// underscores, hyphens — sample names like "continue-as-new" use hyphens).
+// Database names cannot be passed as bind parameters, so name is validated
+// here and then double-quoted in the DDL below; the check guarantees it
+// contains no quotes or other metacharacters, so it must never be
+// caller-controlled without this validation.
+var validDatabaseName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
 // GetBackend returns a Postgres-backed backend for the samples.
 //
@@ -25,6 +34,10 @@ import (
 func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
 	flag.Parse()
 
+	if !validDatabaseName.MatchString(name) {
+		panic(fmt.Errorf("invalid database name %q: must match %s", name, validDatabaseName))
+	}
+
 	cfg := pgenv.MustLoad()
 
 	db, err := sql.Open("pgx", cfg.DSN("postgres"))
@@ -33,15 +46,17 @@ func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backen
 	}
 	defer db.Close()
 
+	// The name is double-quoted so hyphenated identifiers work; the validation
+	// above guarantees it cannot escape the quotes.
 	if recreate {
-		if _, err := db.Exec("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)"); err != nil {
+		if _, err := db.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`); err != nil {
 			panic(fmt.Errorf("dropping database: %w", err))
 		}
 	}
 
 	// CREATE DATABASE fails if it already exists; ignore that error so repeated
 	// runs without recreate still work.
-	if _, err := db.Exec("CREATE DATABASE " + name); err != nil {
+	if _, err := db.Exec(`CREATE DATABASE "` + name + `"`); err != nil {
 		log.Printf("note: could not create database %q (it may already exist): %v", name, err)
 	}
 

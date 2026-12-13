@@ -1,6 +1,6 @@
 module github.com/denisaditya0/go-workflows
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/benbjohnson/clock v1.3.5

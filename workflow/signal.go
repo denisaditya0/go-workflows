@@ -13,6 +13,10 @@ func NewSignalChannel[T any](ctx Context, name string) Channel[T] {
 }
 
 // SignalWorkflow sends a signal to another running workflow instance.
+//
+// The signal is delivered by a system-queue activity that calls
+// client.SignalWorkflow, so the same trust model applies: any workflow can
+// signal any other instance known by ID. See client.SignalWorkflow.
 func SignalWorkflow[T any](ctx Context, instanceID string, name string, arg T) Future[any] {
 	var a *signals.Activities
 	return ExecuteActivity[any](ctx, ActivityOptions{
