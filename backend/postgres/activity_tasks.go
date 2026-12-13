@@ -127,6 +127,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 			Queue:            workflow.Queue(queue),
 			WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
 			Event:            event,
+			ScheduledAt:      event.Timestamp,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -216,6 +217,7 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 		Queue:            workflow.Queue(queue),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
 		Event:            event,
+		ScheduledAt:      event.Timestamp,
 	}
 
 	if err := tx.Commit(); err != nil {

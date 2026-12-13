@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
@@ -78,6 +79,24 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 		var cancel context.CancelFunc
 		activityCtx, cancel = context.WithTimeout(activityCtx, a.StartToCloseTimeout)
 		defer cancel()
+	}
+
+	// Refuse to start work that has already waited too long to be claimed. This is
+	// the last point where queue wait is still meaningful: a lease protects a task
+	// that was claimed, not one that was never picked up.
+	if a.ScheduleToStartTimeout > 0 {
+		scheduledAt := task.ScheduledAt
+		if scheduledAt.IsZero() {
+			scheduledAt = task.Event.Timestamp
+		}
+
+		if !scheduledAt.IsZero() {
+			if waited := time.Since(scheduledAt); waited > a.ScheduleToStartTimeout {
+				return nil, workflowerrors.NewTimeoutError(fmt.Sprintf(
+					"activity %q waited %s in the queue, exceeding its schedule-to-start timeout of %s",
+					a.Name, waited.Round(time.Millisecond), a.ScheduleToStartTimeout))
+			}
+		}
 	}
 
 	activity, err := e.r.GetActivity(a.Name)

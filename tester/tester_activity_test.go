@@ -111,6 +111,48 @@ func scheduleToCloseSlowActivity() (string, error) {
 	return "activity", nil
 }
 
+func Test_Activity_ScheduleToStartTimeout(t *testing.T) {
+	wf := func(ctx workflow.Context) (string, error) {
+		options := workflow.ActivityOptions{
+			RetryOptions:           workflow.RetryOptions{MaxAttempts: 1},
+			ScheduleToStartTimeout: time.Minute,
+		}
+
+		return workflow.ExecuteActivity[string](ctx, options, scheduleToStartActivity).Get(ctx)
+	}
+
+	t.Run("waited too long", func(t *testing.T) {
+		tester := NewWorkflowTester[string](wf,
+			WithTestTimeout(time.Second*3),
+			WithActivityQueueDelay(2*time.Minute),
+		)
+		require.NoError(t, tester.Registry().RegisterActivity(scheduleToStartActivity))
+
+		tester.Execute(context.Background())
+
+		require.True(t, tester.WorkflowFinished())
+		_, werr := tester.WorkflowResult()
+		require.Error(t, werr)
+		require.Contains(t, werr.Error(), "schedule-to-start")
+	})
+
+	t.Run("started immediately", func(t *testing.T) {
+		tester := NewWorkflowTester[string](wf, WithTestTimeout(time.Second*3))
+		require.NoError(t, tester.Registry().RegisterActivity(scheduleToStartActivity))
+
+		tester.Execute(context.Background())
+
+		require.True(t, tester.WorkflowFinished())
+		wr, werr := tester.WorkflowResult()
+		require.NoError(t, werr)
+		require.Equal(t, "activity", wr)
+	})
+}
+
+func scheduleToStartActivity() (string, error) {
+	return "activity", nil
+}
+
 func Test_Activity_RaceWithSignal(t *testing.T) {
 	activity1 := func() (string, error) {
 		return "activity", nil

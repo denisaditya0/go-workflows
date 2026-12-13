@@ -25,4 +25,9 @@ type ActivityScheduledAttributes struct {
 	// ScheduleToCloseTimeout bounds the whole activity including retries. Zero
 	// disables it. It is enforced workflow-side so it stays deterministic.
 	ScheduleToCloseTimeout time.Duration `json:"schedule_to_close_timeout,omitempty"`
+
+	// ScheduleToStartTimeout bounds how long the activity may wait in the queue
+	// before a worker starts it. Zero disables it. Enforced by the activity
+	// executor against the task's ScheduledAt time.
+	ScheduleToStartTimeout time.Duration `json:"schedule_to_start_timeout,omitempty"`
 }

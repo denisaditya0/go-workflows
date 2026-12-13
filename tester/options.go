@@ -16,6 +16,11 @@ type options struct {
 	InitialTime     time.Time
 	MaxHistorySize  int64
 	MaxHistoryBytes int64
+
+	// ActivityQueueDelay simulates time spent waiting in the activity queue, so
+	// ScheduleToStartTimeout can be exercised. Zero (the default) dispatches
+	// immediately, which is what the tester actually does.
+	ActivityQueueDelay time.Duration
 }
 
 type WorkflowTesterOption func(*options)
@@ -41,6 +46,16 @@ func WithContextPropagator(prop workflow.ContextPropagator) WorkflowTesterOption
 func WithTestTimeout(timeout time.Duration) WorkflowTesterOption {
 	return func(o *options) {
 		o.TestTimeout = timeout
+	}
+}
+
+// WithActivityQueueDelay makes the tester report activities as having waited the
+// given duration in the queue. The tester dispatches activities immediately, so
+// without this ScheduleToStartTimeout can never be exercised. It only affects the
+// queue-wait accounting; the activity still runs immediately.
+func WithActivityQueueDelay(delay time.Duration) WorkflowTesterOption {
+	return func(o *options) {
+		o.ActivityQueueDelay = delay
 	}
 }
 

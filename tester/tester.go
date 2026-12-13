@@ -726,6 +726,10 @@ func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, 
 				ID:               uuid.New().String(),
 				WorkflowInstance: wfi,
 				Event:            event,
+				// Stamp the queue-wait baseline from the wall clock: the event's own
+				// timestamp comes from the mock clock, so comparing it against real
+				// time would report years of queue wait.
+				ScheduledAt: wt.wallClock.Now().Add(-wt.options.ActivityQueueDelay),
 			})
 		}
 

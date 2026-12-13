@@ -33,6 +33,14 @@ type ActivityOptions struct {
 	// error and any in-flight attempt is canceled. Enforced workflow-side, so it is
 	// deterministic and replay-safe. Zero disables the timeout.
 	ScheduleToCloseTimeout time.Duration
+
+	// ScheduleToStartTimeout bounds how long an activity may wait in its queue
+	// before a worker starts it. When it elapses the attempt fails with a retryable
+	// timeout error instead of running. Zero disables the timeout.
+	//
+	// This catches the case a lease cannot: work that is never picked up because no
+	// worker is consuming the queue, or the queue is rate limited or backed up.
+	ScheduleToStartTimeout time.Duration
 }
 
 var DefaultActivityOptions = ActivityOptions{
@@ -144,7 +152,7 @@ func executeActivity[TResult any](
 
 	cmd := command.NewScheduleActivityCommand(
 		scheduleEventID, name, inputs, attempt, metadata, options.Queue,
-		startToClose, options.ScheduleToCloseTimeout)
+		startToClose, options.ScheduleToCloseTimeout, options.ScheduleToStartTimeout)
 	wfState.AddCommand(cmd)
 	wfState.TrackFuture(scheduleEventID, workflowstate.AsDecodingSettable(cv, fmt.Sprintf("activity: %s", name), f))
 

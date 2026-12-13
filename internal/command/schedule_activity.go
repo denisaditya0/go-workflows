@@ -21,6 +21,7 @@ type ScheduleActivityCommand struct {
 
 	StartToCloseTimeout    time.Duration
 	ScheduleToCloseTimeout time.Duration
+	ScheduleToStartTimeout time.Duration
 }
 
 var _ Command = (*ScheduleActivityCommand)(nil)
@@ -32,7 +33,7 @@ func NewScheduleActivityCommand(
 	attempt int,
 	metadata *metadata.WorkflowMetadata,
 	queue core.Queue,
-	startToCloseTimeout, scheduleToCloseTimeout time.Duration,
+	startToCloseTimeout, scheduleToCloseTimeout, scheduleToStartTimeout time.Duration,
 ) *ScheduleActivityCommand {
 	return &ScheduleActivityCommand{
 		command: command{
@@ -47,6 +48,7 @@ func NewScheduleActivityCommand(
 		Queue:                  queue,
 		StartToCloseTimeout:    startToCloseTimeout,
 		ScheduleToCloseTimeout: scheduleToCloseTimeout,
+		ScheduleToStartTimeout: scheduleToStartTimeout,
 	}
 }
 
@@ -66,6 +68,7 @@ func (c *ScheduleActivityCommand) Execute(clock clock.Clock) *CommandResult {
 				Queue:                  c.Queue,
 				StartToCloseTimeout:    c.StartToCloseTimeout,
 				ScheduleToCloseTimeout: c.ScheduleToCloseTimeout,
+				ScheduleToStartTimeout: c.ScheduleToStartTimeout,
 			},
 			history.ScheduleEventID(c.id))
 

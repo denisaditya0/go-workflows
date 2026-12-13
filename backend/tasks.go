@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"time"
+
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
@@ -53,4 +55,11 @@ type ActivityTask struct {
 	WorkflowInstance *core.WorkflowInstance
 
 	Event *history.Event
+
+	// ScheduledAt is when the activity became available to be claimed, as measured
+	// by whoever dispatched the task. Backends set it from the activity row's
+	// timestamp; the tester sets it from its wall clock. It is used to enforce
+	// ActivityOptions.ScheduleToStartTimeout. Zero means "unknown", in which case
+	// the event timestamp is used as a fallback.
+	ScheduledAt time.Time
 }

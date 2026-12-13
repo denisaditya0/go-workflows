@@ -39,7 +39,7 @@ func TestScheduleActivityCommand_StateTransitions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clock := clock.NewMock()
-			cmd := NewScheduleActivityCommand(1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault, 0, 0)
+			cmd := NewScheduleActivityCommand(1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault, 0, 0, 0)
 
 			tt.f(t, cmd, clock)
 		})
@@ -51,7 +51,7 @@ func TestScheduleActivityCommand_PropagatesTimeouts(t *testing.T) {
 
 	cmd := NewScheduleActivityCommand(
 		1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault,
-		5*time.Minute, 30*time.Minute,
+		5*time.Minute, 30*time.Minute, 2*time.Minute,
 	)
 
 	res := cmd.Execute(clock)
@@ -60,4 +60,5 @@ func TestScheduleActivityCommand_PropagatesTimeouts(t *testing.T) {
 	attrs := res.Events[0].Attributes.(*history.ActivityScheduledAttributes)
 	require.Equal(t, 5*time.Minute, attrs.StartToCloseTimeout)
 	require.Equal(t, 30*time.Minute, attrs.ScheduleToCloseTimeout)
+	require.Equal(t, 2*time.Minute, attrs.ScheduleToStartTimeout)
 }

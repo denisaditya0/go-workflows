@@ -615,6 +615,11 @@ r1, err := workflow.ExecuteActivity[int](ctx, workflow.ActivityOptions{
   the budget is spent the workflow receives a `*workflow.TimeoutError` and no
   further attempts are scheduled. It is derived from the deterministic workflow
   clock, so it replays identically.
+- **`ScheduleToStartTimeout`** bounds how long the activity may sit in its queue
+  before a worker starts it. When it elapses the attempt fails with a retryable
+  `*workflow.TimeoutError` instead of running. This catches what a lease cannot:
+  work that is never picked up because no worker consumes the queue, or the queue
+  is rate limited or backed up.
 
 ```go
 _, err := workflow.ExecuteActivity[int](ctx, options, Activity1).Get(ctx)
@@ -628,6 +633,15 @@ if errors.As(err, &timeoutErr) {
 Timeout errors are retryable by default, so they interact with `RetryOptions`
 like any other error: with retries enabled a timed-out attempt is retried until
 `MaxAttempts`, `RetryTimeout`, or `ScheduleToCloseTimeout` is reached.
+
+`ScheduleToStartTimeout` is measured from when the task became claimable, so it
+needs a real wall-clock reference. In the `tester`, activities are dispatched
+immediately, so it never fires on its own; use `tester.WithActivityQueueDelay` to
+simulate a backed-up queue:
+
+```go
+tester := tester.NewWorkflowTester[string](wf, tester.WithActivityQueueDelay(2*time.Minute))
+```
 
 ### Activity heartbeats (progress)
 
