@@ -593,6 +593,46 @@ Timeout errors are retryable by default, so they interact with `RetryOptions`
 like any other error: with retries enabled a timed-out attempt is retried until
 `MaxAttempts`, `RetryTimeout`, or `ScheduleToCloseTimeout` is reached.
 
+### Activity heartbeats (progress)
+
+Long-running activities can report progress and confirm they still own their
+task:
+
+```go
+func ImportActivity(ctx context.Context, rows int) error {
+	for i := 0; i < rows; i++ {
+		if err := importOne(ctx, i); err != nil {
+			return err
+		}
+
+		// Persisted progress; also renews this activity's lease.
+		if err := activity.Heartbeat(ctx, Progress{Done: i + 1, Total: rows}); err != nil {
+			if errors.Is(err, activity.ErrLeaseLost) {
+				return err // another worker owns this activity now; stop working
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+```
+
+`activity.Heartbeat` writes the last value passed to it, so operators can see how
+far a running activity got. It renews the activity's lease in the same write, and
+it is throttled to at most one write per second — calling it in a tight loop is
+safe and cheap.
+
+`activity.ErrLeaseLost` is returned when the activity row is no longer owned by
+this worker (its lease expired and another worker took it over). Activities
+should stop doing work when they see it, rather than finishing work that will be
+discarded.
+
+Heartbeat details are stored per attempt and are not replayed into the next
+attempt; they are diagnostics plus a liveness/ownership signal. Backends that do
+not support heartbeats (and the `tester`) make `Heartbeat` a no-op.
+
 ### Poisoned workflows (quarantine)
 
 The engine already fails a workflow for deterministic failures (panics, history-size

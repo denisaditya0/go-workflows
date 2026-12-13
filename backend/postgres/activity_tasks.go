@@ -9,6 +9,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
@@ -291,6 +292,38 @@ func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+// RecordActivityHeartbeat stores the latest progress details and renews the
+// activity's lease in one round-trip. It reports backend.ErrActivityLeaseLost
+// when the row is no longer owned by this worker, so the activity can stop.
+func (pb *postgresBackend) RecordActivityHeartbeat(ctx context.Context, task *backend.ActivityTask, details payload.Payload) error {
+	until := time.Now().Add(pb.options.ActivityLockTimeout)
+
+	res, err := pb.db.ExecContext(
+		ctx,
+		`UPDATE activities
+		 SET heartbeat_at = CURRENT_TIMESTAMP, heartbeat_details = $1, locked_until = $2
+		 WHERE activity_id = $3 AND worker = $4`,
+		[]byte(details),
+		until,
+		task.ActivityID,
+		pb.workerName,
+	)
+	if err != nil {
+		return fmt.Errorf("recording activity heartbeat: %w", err)
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("recording activity heartbeat: %w", err)
+	}
+
+	if affected == 0 {
+		return backend.ErrActivityLeaseLost
 	}
 
 	return nil

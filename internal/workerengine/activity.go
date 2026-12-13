@@ -27,7 +27,12 @@ func NewActivityWorker(
 	clock clock.Clock,
 	options WorkerOptions,
 ) *Worker[backend.ActivityTask, history.Event] {
-	ae := activityengine.NewExecutor(b.Options().Logger, b.Options().Converter, b.Options().ContextPropagators, registry)
+	var hb backend.ActivityHeartbeatRecorder
+	if r, ok := b.(backend.ActivityHeartbeatRecorder); ok {
+		hb = r
+	}
+
+	ae := activityengine.NewExecutor(b.Options().Logger, b.Options().Converter, b.Options().ContextPropagators, registry, hb)
 
 	tw := &ActivityTaskWorker{
 		backend:              b,

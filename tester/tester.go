@@ -721,7 +721,7 @@ func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, 
 				)
 			}
 		} else {
-			executor := activityengine.NewExecutor(wt.logger, wt.converter, wt.propagators, wt.registry)
+			executor := activityengine.NewExecutor(wt.logger, wt.converter, wt.propagators, wt.registry, nil)
 			activityResult, activityErr = executor.ExecuteActivity(context.Background(), &backend.ActivityTask{
 				ID:               uuid.New().String(),
 				WorkflowInstance: wfi,

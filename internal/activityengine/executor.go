@@ -22,6 +22,7 @@ type Executor struct {
 	converter   converter.Converter
 	propagators []wf.ContextPropagator
 	r           *registry.Registry
+	heartbeat   backend.ActivityHeartbeatRecorder
 }
 
 func NewExecutor(
@@ -29,12 +30,14 @@ func NewExecutor(
 	converter converter.Converter,
 	propagators []wf.ContextPropagator,
 	r *registry.Registry,
+	heartbeat backend.ActivityHeartbeatRecorder,
 ) *Executor {
 	return &Executor{
 		logger:      logger,
 		converter:   converter,
 		propagators: propagators,
 		r:           r,
+		heartbeat:   heartbeat,
 	}
 }
 
@@ -48,6 +51,17 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 		task.WorkflowInstance,
 		e.logger)
 	activityCtx := WithActivityState(ctx, as)
+
+	if e.heartbeat != nil {
+		as.Heartbeat = func(ctx context.Context, details any) error {
+			p, err := e.converter.To(details)
+			if err != nil {
+				return fmt.Errorf("converting heartbeat details: %w", err)
+			}
+
+			return e.heartbeat.RecordActivityHeartbeat(ctx, task, p)
+		}
+	}
 
 	for _, propagator := range e.propagators {
 		var err error
