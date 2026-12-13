@@ -138,6 +138,33 @@ type ActivityWorkerOptions struct {
 	// Batching claims several tasks in one transaction, reducing round-trips under
 	// load. Default 1 (one task per poll). Set N > 1 to claim up to N per poll.
 	ActivityBatchSize int
+
+	// ActivityRateLimits caps how many activity tasks this worker starts per
+	// second, per queue. It exists to protect a downstream dependency: put the
+	// activities that call a fragile API on their own queue and rate-limit it,
+	// while other queues keep running at full speed.
+	//
+	// Queues without an entry are unlimited. The gate is applied at claim time —
+	// a throttled queue is not polled — so tasks wait in the database instead of
+	// occupying a worker slot or an activity lease.
+	//
+	// The limit is per worker process: with N workers the effective ceiling is
+	// N times the configured rate. Size accordingly, or run a single dedicated
+	// worker for a strict global cap.
+	ActivityRateLimits map[workflow.Queue]QueueRateLimit
+}
+
+// QueueRateLimit caps how many activity tasks one worker starts per second for a
+// queue. It is a token bucket: Burst tasks may start back-to-back after an idle
+// period, then the rate is held to PerSecond.
+type QueueRateLimit struct {
+	// PerSecond is the sustained rate. Fractional values are allowed (0.5 starts
+	// one task every two seconds). Values <= 0 disable the limit for this queue.
+	PerSecond float64
+
+	// Burst is the maximum number of tasks that may start back-to-back. Values
+	// below 1 are treated as 1.
+	Burst int
 }
 
 // DefaultMaxParallelTasks is applied when MaxParallelWorkflowTasks or

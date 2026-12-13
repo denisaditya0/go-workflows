@@ -97,6 +97,10 @@ type WorkerOptions struct {
 
 	// ClaimDurationMetric, when set, records how long a claim query took.
 	ClaimDurationMetric string
+
+	// RateLimits caps how many activity tasks this worker starts per second, per
+	// queue. Queues without an entry are unlimited. Nil disables gating.
+	RateLimits map[core.Queue]RateLimit
 }
 
 func NewWorker[Task, TaskResult any](

@@ -302,6 +302,42 @@ The default behavior if no explicit queue is given:
 - **Creating a sub-workflow instance**: the default behavior is to inherit the queue from the parent workflow instance.
 - **Scheduling an activity**: the default behavior is to inherit the queue from the parent workflow instance.
 
+### Rate limiting activities
+
+Queues are also the unit of rate limiting. Give the activities that call a
+fragile dependency their own queue and cap how fast that queue starts tasks:
+
+```go
+w := worker.New(b, &worker.Options{
+	ActivityWorkerOptions: worker.ActivityWorkerOptions{
+		ActivityQueues: []workflow.Queue{"default", "billing-api"},
+		ActivityRateLimits: map[workflow.Queue]worker.QueueRateLimit{
+			"billing-api": {PerSecond: 5, Burst: 10},
+		},
+	},
+})
+```
+
+```go
+// These start at most 5/s (after a 10-task burst).
+workflow.ExecuteActivity[T](ctx, workflow.ActivityOptions{Queue: "billing-api"}, Charge, order)
+```
+
+Details that matter:
+
+- **The gate is applied at claim time.** A throttled queue is simply not polled,
+  so excess tasks wait in the database. They do not occupy a worker slot and do
+  not burn an activity lease while waiting.
+- **Other queues are unaffected.** `default` keeps running at full speed, which is
+  the whole point: one slow dependency cannot starve unrelated work.
+- **The limit is per worker process.** With N workers the effective ceiling is
+  N × `PerSecond`. Size accordingly, or run one dedicated worker for a strict
+  global cap.
+- `Burst` allows a back-to-back start after an idle period; values below 1 are
+  treated as 1. A `PerSecond` of 0 or less disables the limit for that queue.
+- With batching enabled, a batch claim is capped to the tokens available, so
+  batching does not overshoot the configured rate.
+
 ## Executing activities
 
 ```go

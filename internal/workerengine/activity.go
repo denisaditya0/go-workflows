@@ -40,6 +40,7 @@ func NewActivityWorker(
 		clock:                clock,
 		logger:               b.Options().Logger,
 		middlewares:          options.Middlewares,
+		rateLimiter:          newRateLimiter(options.RateLimits, time.Now()),
 	}
 
 	return NewWorker(b, tw, &options)
@@ -51,6 +52,7 @@ type ActivityTaskWorker struct {
 	clock                clock.Clock
 	logger               *slog.Logger
 	middlewares          middleware.Middlewares
+	rateLimiter          *rateLimiter
 }
 
 func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Event, task *backend.ActivityTask) error {
@@ -107,19 +109,83 @@ func (atw *ActivityTaskWorker) Extend(ctx context.Context, task *backend.Activit
 }
 
 func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {
-	return atw.backend.GetActivityTask(ctx, queues)
+	if atw.rateLimiter == nil {
+		return atw.backend.GetActivityTask(ctx, queues)
+	}
+
+	// Only ask for work from queues we are willing to start right now. Claiming a
+	// task we then have to wait on would hold its lease and a worker slot.
+	allowed := atw.rateLimiter.allow(queues, time.Now())
+	if len(allowed) == 0 {
+		if err := waitForRateLimit(ctx); err != nil {
+			return nil, err
+		}
+
+		return nil, nil
+	}
+
+	task, err := atw.backend.GetActivityTask(ctx, allowed)
+	if err != nil || task == nil {
+		return task, err
+	}
+
+	atw.rateLimiter.consume(task.Queue, time.Now())
+
+	return task, nil
 }
 
 // GetBatch claims up to limit activity tasks in one round-trip when the backend
 // supports batching, otherwise it falls back to claiming one at a time.
 func (atw *ActivityTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
+	if atw.rateLimiter != nil {
+		now := time.Now()
+
+		allowed := atw.rateLimiter.allow(queues, now)
+		if len(allowed) == 0 {
+			if err := waitForRateLimit(ctx); err != nil {
+				return nil, err
+			}
+
+			return nil, nil
+		}
+
+		queues = allowed
+
+		// Do not claim more work than we may start.
+		if capacity := atw.rateLimiter.capacity(allowed, now); capacity >= 0 && capacity < limit {
+			limit = capacity
+		}
+
+		if limit <= 0 {
+			if err := waitForRateLimit(ctx); err != nil {
+				return nil, err
+			}
+
+			return nil, nil
+		}
+	}
+
+	tasks, err := atw.claimBatch(ctx, queues, limit)
+	if err != nil || atw.rateLimiter == nil {
+		return tasks, err
+	}
+
+	now := time.Now()
+	for _, t := range tasks {
+		atw.rateLimiter.consume(t.Queue, now)
+	}
+
+	return tasks, nil
+}
+
+func (atw *ActivityTaskWorker) claimBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
 	if bg, ok := atw.backend.(backend.ActivityTaskBatchGetter); ok {
 		return bg.GetActivityTasks(ctx, queues, limit)
 	}
 
 	tasks := make([]*backend.ActivityTask, 0, limit)
 	for len(tasks) < limit {
-		t, err := atw.Get(ctx, queues)
+		t, err := atw.backend.GetActivityTask(ctx, queues)
 		if err != nil {
 			return tasks, err
 		}

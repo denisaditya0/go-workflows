@@ -149,9 +149,24 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 		DrainTimeout:        drainTimeout,
 		Middlewares:         mws,
 		Queues:              options.ActivityQueues,
+		RateLimits:          toRateLimits(options.ActivityRateLimits),
 	})
 
 	return activityWorker
+}
+
+// toRateLimits converts the public per-queue limits into the internal form.
+func toRateLimits(limits map[workflow.Queue]QueueRateLimit) map[core.Queue]internal.RateLimit {
+	if len(limits) == 0 {
+		return nil
+	}
+
+	out := make(map[core.Queue]internal.RateLimit, len(limits))
+	for q, rl := range limits {
+		out[core.Queue(q)] = internal.RateLimit{PerSecond: rl.PerSecond, Burst: rl.Burst}
+	}
+
+	return out
 }
 
 func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout time.Duration) worker {
