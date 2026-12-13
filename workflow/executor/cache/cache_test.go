@@ -96,7 +96,11 @@ func Test_Cache_Evict(t *testing.T) {
 	c := NewWorkflowExecutorLRUCache(
 		metrics.NewNoopMetricsClient(),
 		128,
-		1, // Should evict immediately
+		// A long TTL: this test verifies the explicit Evict call, so the item
+		// must still be present when Len is asserted right after Store. A
+		// near-zero TTL (as AutoEviction uses) makes Len subtract the
+		// already-expired item, which raced on clock granularity.
+		time.Second*10,
 	)
 
 	i := core.NewWorkflowInstance("instanceID", "executionID")
