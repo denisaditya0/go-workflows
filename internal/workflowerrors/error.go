@@ -89,6 +89,9 @@ func ToError(err *Error) error {
 	case getErrorType(&PanicError{}):
 		return &PanicError{message: e.Message, stacktrace: e.Stacktrace}
 
+	case getErrorType(&TimeoutError{}):
+		return &TimeoutError{message: e.Message, stacktrace: e.Stacktrace}
+
 	default:
 		// Keep *Error
 		return &e

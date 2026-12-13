@@ -57,6 +57,15 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 		}
 	}
 
+	// Bound a single attempt. The activity's context is canceled at the deadline,
+	// so well-behaved activities stop; the select below ensures we stop waiting even
+	// if the activity ignores cancellation.
+	if a.StartToCloseTimeout > 0 {
+		var cancel context.CancelFunc
+		activityCtx, cancel = context.WithTimeout(activityCtx, a.StartToCloseTimeout)
+		defer cancel()
+	}
+
 	activity, err := e.r.GetActivity(a.Name)
 	if err != nil {
 		return nil, workflowerrors.NewPermanentError(fmt.Errorf("activity not found: %w", err))
@@ -94,7 +103,22 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 		rv = activityFn.Call(args)
 	}()
 
-	<-done
+	select {
+	case <-done:
+	case <-activityCtx.Done():
+		// Prefer a completion that raced the deadline.
+		select {
+		case <-done:
+		default:
+			if errors.Is(activityCtx.Err(), context.DeadlineExceeded) {
+				return nil, workflowerrors.NewTimeoutError(fmt.Sprintf(
+					"activity %q exceeded its start-to-close timeout of %s (attempt %d)",
+					a.Name, a.StartToCloseTimeout, a.Attempt))
+			}
+
+			return nil, activityCtx.Err()
+		}
+	}
 
 	if len(rv) < 1 || len(rv) > 2 {
 		return nil, workflowerrors.NewPermanentError(

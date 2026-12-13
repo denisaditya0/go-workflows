@@ -103,6 +103,49 @@ func TestExecutor_ExecuteActivity(t *testing.T) {
 				require.Equal(t, "PanicError", e.Type)
 			},
 		},
+		{
+			name: "start-to-close timeout releases a hung activity",
+			setup: func(t *testing.T, r *registry.Registry) *history.ActivityScheduledAttributes {
+				// Ignores ctx on purpose: the executor must still stop waiting.
+				a := func(context.Context) error {
+					time.Sleep(2 * time.Second)
+					return nil
+				}
+				require.NoError(t, r.RegisterActivity(a))
+
+				return &history.ActivityScheduledAttributes{
+					Name:                fn.Name(a),
+					StartToCloseTimeout: 20 * time.Millisecond,
+				}
+			},
+			result: func(t *testing.T, result payload.Payload, err error) {
+				require.Nil(t, result)
+				require.Error(t, err)
+
+				e, ok := err.(*workflowerrors.TimeoutError)
+				require.True(t, ok, "expected *TimeoutError, got %T", err)
+				require.Contains(t, e.Error(), "start-to-close")
+			},
+		},
+		{
+			name: "start-to-close timeout does not fire when activity is fast",
+			setup: func(t *testing.T, r *registry.Registry) *history.ActivityScheduledAttributes {
+				a := func(context.Context) (int, error) { return 7, nil }
+				require.NoError(t, r.RegisterActivity(a))
+
+				return &history.ActivityScheduledAttributes{
+					Name:                fn.Name(a),
+					StartToCloseTimeout: 5 * time.Second,
+				}
+			},
+			result: func(t *testing.T, result payload.Payload, err error) {
+				require.NoError(t, err)
+
+				var got int
+				require.NoError(t, converter.DefaultConverter.From(result, &got))
+				require.Equal(t, 7, got)
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

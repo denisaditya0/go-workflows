@@ -3,8 +3,9 @@ package workflow
 import "github.com/denisaditya0/go-workflows/internal/workflowerrors"
 
 type (
-	Error      = workflowerrors.Error
-	PanicError = workflowerrors.PanicError
+	Error        = workflowerrors.Error
+	PanicError   = workflowerrors.PanicError
+	TimeoutError = workflowerrors.TimeoutError
 )
 
 // NewError wraps the given error into a workflow error which will be automatically retried

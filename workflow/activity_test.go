@@ -3,6 +3,7 @@ package workflow
 import (
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/converter"
@@ -27,7 +28,7 @@ func Test_executeActivity_ResultMismatch(t *testing.T) {
 	)
 
 	c := sync.NewCoroutine(ctx, func(ctx Context) error {
-		f := executeActivity[string](ctx, DefaultActivityOptions, 1, a)
+		f := executeActivity[string](ctx, DefaultActivityOptions, 1, time.Time{}, a)
 		_, err := f.Get(ctx)
 		require.Error(t, err)
 
@@ -51,7 +52,7 @@ func Test_executeActivity_ParamMismatch(t *testing.T) {
 	)
 
 	c := sync.NewCoroutine(ctx, func(ctx Context) error {
-		f := executeActivity[int](ctx, DefaultActivityOptions, 1, a)
+		f := executeActivity[int](ctx, DefaultActivityOptions, 1, time.Time{}, a)
 		_, err := f.Get(ctx)
 		require.Error(t, err)
 
@@ -72,7 +73,7 @@ func Test_executeActivity_NameAsString(t *testing.T) {
 	)
 
 	c := sync.NewCoroutine(ctx, func(ctx Context) error {
-		executeActivity[int](ctx, DefaultActivityOptions, 1, "actName", "foo", 1)
+		executeActivity[int](ctx, DefaultActivityOptions, 1, time.Time{}, "actName", "foo", 1)
 		return nil
 	})
 

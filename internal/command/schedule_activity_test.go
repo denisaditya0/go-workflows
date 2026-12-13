@@ -2,6 +2,7 @@ package command
 
 import (
 	"testing"
+	"time"
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
@@ -38,9 +39,25 @@ func TestScheduleActivityCommand_StateTransitions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clock := clock.NewMock()
-			cmd := NewScheduleActivityCommand(1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault)
+			cmd := NewScheduleActivityCommand(1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault, 0, 0)
 
 			tt.f(t, cmd, clock)
 		})
 	}
+}
+
+func TestScheduleActivityCommand_PropagatesTimeouts(t *testing.T) {
+	clock := clock.NewMock()
+
+	cmd := NewScheduleActivityCommand(
+		1, "activity", []payload.Payload{}, 0, &metadata.WorkflowMetadata{}, core.QueueDefault,
+		5*time.Minute, 30*time.Minute,
+	)
+
+	res := cmd.Execute(clock)
+	require.Len(t, res.Events, 1)
+
+	attrs := res.Events[0].Attributes.(*history.ActivityScheduledAttributes)
+	require.Equal(t, 5*time.Minute, attrs.StartToCloseTimeout)
+	require.Equal(t, 30*time.Minute, attrs.ScheduleToCloseTimeout)
 }

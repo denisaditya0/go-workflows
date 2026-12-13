@@ -70,6 +70,14 @@ func WithRetries[T any](ctx Context, retryOptions RetryOptions, fn func(ctx Cont
 				break
 			}
 
+			// Stop retrying once the caller's context is canceled (for example a
+			// schedule-to-close timeout canceled the activity context), and report the
+			// cancellation rather than the last attempt's error.
+			if ctx.Err() != nil {
+				err = ctx.Err()
+				break
+			}
+
 			attempt++
 
 			if attempt >= retryOptions.MaxAttempts {

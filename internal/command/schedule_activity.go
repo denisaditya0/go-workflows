@@ -1,6 +1,8 @@
 package command
 
 import (
+	"time"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metadata"
@@ -16,22 +18,35 @@ type ScheduleActivityCommand struct {
 	Attempt  int
 	Metadata *metadata.WorkflowMetadata
 	Queue    core.Queue
+
+	StartToCloseTimeout    time.Duration
+	ScheduleToCloseTimeout time.Duration
 }
 
 var _ Command = (*ScheduleActivityCommand)(nil)
 
-func NewScheduleActivityCommand(id int64, name string, inputs []payload.Payload, attempt int, metadata *metadata.WorkflowMetadata, queue core.Queue) *ScheduleActivityCommand {
+func NewScheduleActivityCommand(
+	id int64,
+	name string,
+	inputs []payload.Payload,
+	attempt int,
+	metadata *metadata.WorkflowMetadata,
+	queue core.Queue,
+	startToCloseTimeout, scheduleToCloseTimeout time.Duration,
+) *ScheduleActivityCommand {
 	return &ScheduleActivityCommand{
 		command: command{
 			id:    id,
 			name:  "ScheduleActivity",
 			state: CommandState_Pending,
 		},
-		Name:     name,
-		Attempt:  attempt,
-		Inputs:   inputs,
-		Metadata: metadata,
-		Queue:    queue,
+		Name:                   name,
+		Attempt:                attempt,
+		Inputs:                 inputs,
+		Metadata:               metadata,
+		Queue:                  queue,
+		StartToCloseTimeout:    startToCloseTimeout,
+		ScheduleToCloseTimeout: scheduleToCloseTimeout,
 	}
 }
 
@@ -44,11 +59,13 @@ func (c *ScheduleActivityCommand) Execute(clock clock.Clock) *CommandResult {
 			clock.Now(),
 			history.EventType_ActivityScheduled,
 			&history.ActivityScheduledAttributes{
-				Name:     c.Name,
-				Inputs:   c.Inputs,
-				Attempt:  c.Attempt,
-				Metadata: c.Metadata,
-				Queue:    c.Queue,
+				Name:                   c.Name,
+				Inputs:                 c.Inputs,
+				Attempt:                c.Attempt,
+				Metadata:               c.Metadata,
+				Queue:                  c.Queue,
+				StartToCloseTimeout:    c.StartToCloseTimeout,
+				ScheduleToCloseTimeout: c.ScheduleToCloseTimeout,
 			},
 			history.ScheduleEventID(c.id))
 

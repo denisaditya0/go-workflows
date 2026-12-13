@@ -557,6 +557,42 @@ func Activity1(ctx context.Context, name string) (int, error) {
 
 `activity.Attempt` returns the current attempt retry.
 
+### Activity timeouts
+
+Two opt-in timeouts bound how long an activity may run. Both default to zero
+(disabled) and compose with `RetryOptions`:
+
+```go
+r1, err := workflow.ExecuteActivity[int](ctx, workflow.ActivityOptions{
+	RetryOptions:           workflow.DefaultRetryOptions,
+	StartToCloseTimeout:    5 * time.Minute,  // per attempt
+	ScheduleToCloseTimeout: 30 * time.Minute, // all attempts + backoff
+}, Activity1, 35, 12).Get(ctx)
+```
+
+- **`StartToCloseTimeout`** bounds a single attempt. The activity's context is
+  canceled when it elapses, and the attempt fails with a retryable
+  `*workflow.TimeoutError`. The worker stops waiting even if the activity ignores
+  its context, so a hung activity can no longer hold a task slot forever.
+- **`ScheduleToCloseTimeout`** bounds the whole activity, including retries and
+  retry backoff. Each attempt's deadline is clamped to the remaining budget; when
+  the budget is spent the workflow receives a `*workflow.TimeoutError` and no
+  further attempts are scheduled. It is derived from the deterministic workflow
+  clock, so it replays identically.
+
+```go
+_, err := workflow.ExecuteActivity[int](ctx, options, Activity1).Get(ctx)
+
+var timeoutErr *workflow.TimeoutError
+if errors.As(err, &timeoutErr) {
+	// the activity (or its retries) ran out of time
+}
+```
+
+Timeout errors are retryable by default, so they interact with `RetryOptions`
+like any other error: with retries enabled a timed-out attempt is retried until
+`MaxAttempts`, `RetryTimeout`, or `ScheduleToCloseTimeout` is reached.
+
 ### Poisoned workflows (quarantine)
 
 The engine already fails a workflow for deterministic failures (panics, history-size
@@ -574,8 +610,9 @@ After that many consecutive task failures (graceful errors) or expired leases (a
 that crashes the worker and never returns), the instance is completed as failed with the
 last error and marked `instances.quarantined = true`, so it stops being scheduled. The
 counter resets on any successful completion, and cancellations never count. The default
-is `0` (disabled), and only backends implementing `backend.WorkflowTaskFailureRecorder`
-honor it. Quarantined instances are visible via `diag` (`?state=quarantined`).
+is `10` (set it to `0` to disable), and only backends implementing
+`backend.WorkflowTaskFailureRecorder` honor it. Quarantined instances are visible via
+`diag` (`?state=quarantined`).
 
 ## `ContinueAsNew`
 

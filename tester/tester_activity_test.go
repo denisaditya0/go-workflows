@@ -58,6 +58,59 @@ func Test_Activity_Long(t *testing.T) {
 	tester.AssertExpectations(t)
 }
 
+func Test_Activity_ScheduleToClose_CompletesInTime(t *testing.T) {
+	activity1 := func() (string, error) {
+		return "activity", nil
+	}
+
+	wf := func(ctx workflow.Context) (string, error) {
+		options := workflow.ActivityOptions{
+			RetryOptions:           workflow.DefaultRetryOptions,
+			ScheduleToCloseTimeout: time.Minute,
+		}
+
+		return workflow.ExecuteActivity[string](ctx, options, activity1).Get(ctx)
+	}
+
+	tester := NewWorkflowTester[string](wf, WithTestTimeout(time.Second*3))
+	tester.OnActivity(activity1).Return("activity", nil)
+
+	tester.Execute(context.Background())
+
+	require.True(t, tester.WorkflowFinished())
+	wr, werr := tester.WorkflowResult()
+	require.NoError(t, werr)
+	require.Equal(t, "activity", wr)
+}
+
+func Test_Activity_ScheduleToClose_TimesOut(t *testing.T) {
+	wf := func(ctx workflow.Context) (string, error) {
+		options := workflow.ActivityOptions{
+			RetryOptions:           workflow.DefaultRetryOptions,
+			ScheduleToCloseTimeout: 50 * time.Millisecond,
+		}
+
+		return workflow.ExecuteActivity[string](ctx, options, scheduleToCloseSlowActivity).Get(ctx)
+	}
+
+	tester := NewWorkflowTester[string](wf, WithTestTimeout(time.Second*5))
+	// Run the real activity (not a mock) so the executor's deadline enforcement
+	// applies; it sleeps far longer than the 50ms budget.
+	require.NoError(t, tester.Registry().RegisterActivity(scheduleToCloseSlowActivity))
+
+	tester.Execute(context.Background())
+
+	require.True(t, tester.WorkflowFinished())
+	_, werr := tester.WorkflowResult()
+	require.Error(t, werr)
+	require.Contains(t, werr.Error(), "timeout")
+}
+
+func scheduleToCloseSlowActivity() (string, error) {
+	time.Sleep(300 * time.Millisecond)
+	return "activity", nil
+}
+
 func Test_Activity_RaceWithSignal(t *testing.T) {
 	activity1 := func() (string, error) {
 		return "activity", nil

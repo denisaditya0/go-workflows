@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/core"
 	a "github.com/denisaditya0/go-workflows/internal/args"
@@ -9,6 +10,7 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/internal/contextvalue"
 	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/internal/workflowstate"
 )
 
@@ -19,6 +21,18 @@ type ActivityOptions struct {
 
 	// RetryOptions defines how to retry the activity in case of failure.
 	RetryOptions RetryOptions
+
+	// StartToCloseTimeout bounds how long a single activity attempt may run. When
+	// it elapses the attempt fails with a timeout error (which is retryable). The
+	// activity's context is canceled at the deadline, so activities that honor
+	// ctx.Done() stop promptly. Zero disables the timeout.
+	StartToCloseTimeout time.Duration
+
+	// ScheduleToCloseTimeout bounds the whole activity, including all retries and
+	// backoff delays. When it elapses the workflow future fails with a timeout
+	// error and any in-flight attempt is canceled. Enforced workflow-side, so it is
+	// deterministic and replay-safe. Zero disables the timeout.
+	ScheduleToCloseTimeout time.Duration
 }
 
 var DefaultActivityOptions = ActivityOptions{
@@ -27,17 +41,68 @@ var DefaultActivityOptions = ActivityOptions{
 
 // ExecuteActivity schedules the given activity to be executed
 func ExecuteActivity[TResult any](ctx Context, options ActivityOptions, activity Activity, args ...any) Future[TResult] {
-	return WithRetries(ctx, options.RetryOptions, func(ctx Context, attempt int) Future[TResult] {
-		return executeActivity[TResult](ctx, options, attempt, activity, args...)
+	// Compute the schedule-to-close deadline once, from the deterministic workflow
+	// clock, and carry it into every attempt. Using a deadline rather than a timer
+	// avoids a dangling timer and keeps the tester's time-travel behavior intact.
+	var deadline time.Time
+	if options.ScheduleToCloseTimeout > 0 {
+		deadline = Now(ctx).Add(options.ScheduleToCloseTimeout)
+	}
+
+	retried := WithRetries(ctx, options.RetryOptions, func(ctx Context, attempt int) Future[TResult] {
+		return executeActivity[TResult](ctx, options, attempt, deadline, activity, args...)
 	})
+
+	if deadline.IsZero() {
+		return retried
+	}
+
+	// Report schedule-to-close explicitly once the budget is spent, instead of
+	// surfacing the last attempt's start-to-close error.
+	result := sync.NewFuture[TResult]()
+
+	Go(ctx, func(ctx Context) {
+		v, err := retried.Get(ctx)
+		if err != nil && !Now(ctx).Before(deadline) {
+			err = workflowerrors.NewTimeoutError(fmt.Sprintf(
+				"activity exceeded its schedule-to-close timeout of %s", options.ScheduleToCloseTimeout))
+		}
+
+		result.Set(v, err)
+	})
+
+	return result
 }
 
-func executeActivity[TResult any](ctx Context, options ActivityOptions, attempt int, activity Activity, args ...any) Future[TResult] {
+func executeActivity[TResult any](
+	ctx Context,
+	options ActivityOptions,
+	attempt int,
+	deadline time.Time,
+	activity Activity,
+	args ...any,
+) Future[TResult] {
 	f := sync.NewFuture[TResult]()
 
 	if ctx.Err() != nil {
 		f.Set(*new(TResult), ctx.Err())
 		return f
+	}
+
+	// Bound this attempt by whichever is tighter: the configured start-to-close
+	// timeout, or the remaining schedule-to-close budget.
+	startToClose := options.StartToCloseTimeout
+	if !deadline.IsZero() {
+		remaining := deadline.Sub(Now(ctx))
+		if remaining <= 0 {
+			f.Set(*new(TResult), workflowerrors.NewTimeoutError(fmt.Sprintf(
+				"activity exceeded its schedule-to-close timeout of %s", options.ScheduleToCloseTimeout)))
+			return f
+		}
+
+		if startToClose <= 0 || remaining < startToClose {
+			startToClose = remaining
+		}
 	}
 
 	var name string
@@ -77,7 +142,9 @@ func executeActivity[TResult any](ctx Context, options ActivityOptions, attempt 
 		return f
 	}
 
-	cmd := command.NewScheduleActivityCommand(scheduleEventID, name, inputs, attempt, metadata, options.Queue)
+	cmd := command.NewScheduleActivityCommand(
+		scheduleEventID, name, inputs, attempt, metadata, options.Queue,
+		startToClose, options.ScheduleToCloseTimeout)
 	wfState.AddCommand(cmd)
 	wfState.TrackFuture(scheduleEventID, workflowstate.AsDecodingSettable(cv, fmt.Sprintf("activity: %s", name), f))
 
