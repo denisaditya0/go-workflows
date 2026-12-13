@@ -14,7 +14,7 @@ processing tasks), and all control flows *downward* into the backend.
 |---|---|---|
 | **Backend** | `backend` (impl: `backend/postgres`) | Persistence **and** task queues. The single source of truth. Everything else talks to it. |
 | **Client** | `client` | Control plane. External entry point: create/signal/cancel workflows, read results. Only reads/writes via the backend. |
-| **Worker** | `worker` (loop in `internal/worker`) | Execution plane. Polls backend queues and runs code. Internally = a *workflow worker* + an *activity worker*. |
+| **Worker** | `worker` (loop in `internal/workerengine`) | Execution plane. Polls backend queues and runs code. Internally = a *workflow worker* + an *activity worker*. |
 | **Registry** | `registry` | Name → Go function lookup, so the worker knows which function a task refers to. |
 | **Workflow executor** | `workflow/executor` | The engine that replays history and advances a workflow function deterministically. |
 | **Orchestrator** | `worker.WorkflowOrchestrator` | Convenience combo of Worker + Client + shared Registry for single-process use. |
@@ -162,7 +162,7 @@ step is.* The two detailed cases below are specializations of this one loop.
 ### B1 — Workflow task (decide the next step)
 ```
 worker.Start()
-  └─> (internal/worker) poll loop
+  └─> (internal/workerengine) poll loop
         └─> backend.GetWorkflowTask(queues)          // pull instance + new events
               └─> workflow/executor.ExecuteTask(task)
                     ├─ catchupOnHistory / replayHistory   // rebuild in-memory state
@@ -183,9 +183,9 @@ worker.Start()
 ### B2 — Activity task (do one step's work)
 ```
 worker.Start()
-  └─> (internal/worker) poll loop
+  └─> (internal/workerengine) poll loop
         └─> backend.GetActivityTask(queues)          // pull one activity
-              └─> internal/activity.Executor runs YOUR activity func (plain Go,
+              └─> internal/activityengine runs YOUR activity func (plain Go,
                   may be non-deterministic, uses real context/time/network)
         └─> backend.CompleteActivityTask(result)     // write ActivityCompleted/Failed
               event into the workflow instance's pending_events
@@ -334,7 +334,7 @@ func Add(ctx context.Context, a, b int) (int, error) { return a + b, nil }
 --+-----------------------+-------------------------------------------------+---------------------------------
 5 | worker (act poller)   | GetActivityTask → Add(5,1)                      | activity locked
 --+-----------------------+-------------------------------------------------+---------------------------------
-6 | internal/activity     | run Add(ctx, 5, 1) → 6  (plain Go)              | (in memory) result = 6
+6 | internal/activityengine | run Add(ctx, 5, 1) → 6  (plain Go)            | (in memory) result = 6
 --+-----------------------+-------------------------------------------------+---------------------------------
 7 | act exec → backend    | CompleteActivityTask(6):                        | history:   [... ActivityCompleted]
   |                        |   delete from ACT queue, write completed event  | WF queue:  [W1: ActivityCompleted]

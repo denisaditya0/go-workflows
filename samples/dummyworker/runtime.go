@@ -31,7 +31,6 @@ type Result[T any] struct {
 }
 
 const (
-	StatusReady  = "ready"
 	StatusDone   = "done"
 	StatusFailed = "failed"
 )

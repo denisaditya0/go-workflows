@@ -1,4 +1,4 @@
-package simple_split_worker
+package scale
 
 import (
 	"context"

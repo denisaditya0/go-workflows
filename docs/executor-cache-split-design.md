@@ -86,5 +86,7 @@ deliberate public-API revision (note it for the rebase bridge).
 2. Define `Cache` + `WorkflowExecutor` in a public home (`workflow/executorcache`
    or on `worker`), re-export or alias so `worker.Options.WorkflowExecutorCache`
    keeps its type.
-3. Update external impls: `samples/tracing`, `backend/test/e2e.go`, `tester`.
+3. Update external impls: `backend/test/e2e.go`, `tester`
+   (`samples/tracing` no longer exists — tracing was removed in the fork's
+   OTel removal, `dd3d91f`).
 4. `go build ./...` + `go vet` + full short tests vs baseline after each step.

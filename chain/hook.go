@@ -43,15 +43,6 @@ func WithClientOptions(options ...client.Option) Option {
 	}
 }
 
-// WithLogger overrides the logger, which defaults to the backend's logger.
-func WithLogger(logger *slog.Logger) Option {
-	return func(h *Hook) {
-		if logger != nil {
-			h.logger = logger
-		}
-	}
-}
-
 // WithRetry configures the exponential backoff used when starting a target
 // fails. The default is 2s doubling, capped at 5m.
 func WithRetry(base, maxBackoff time.Duration) Option {

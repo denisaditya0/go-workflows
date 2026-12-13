@@ -366,18 +366,3 @@ func (_m *MockBackend) SignalWorkflow(ctx context.Context, instanceID string, ev
 
 	return r0
 }
-
-type mockConstructorTestingTNewMockBackend interface {
-	mock.TestingT
-	Cleanup(func())
-}
-
-// NewMockBackend creates a new instance of MockBackend. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
-func NewMockBackend(t mockConstructorTestingTNewMockBackend) *MockBackend {
-	mock := &MockBackend{}
-	mock.Mock.Test(t)
-
-	t.Cleanup(func() { mock.AssertExpectations(t) })
-
-	return mock
-}

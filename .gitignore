@@ -17,6 +17,7 @@ docs/build/
 # Local sample binaries and scripts
 /dummyworker.exe
 /web.exe
+/web
 /pg.bat
 
 # Local test Postgres data dir (portable pg, see pg.bat/pg.sh style)

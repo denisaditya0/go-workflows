@@ -613,7 +613,7 @@ workflow.Select(
 	workflow.Receive(c, func (ctx workflow.Context, v int, ok bool) {
 		// use v
 	}),
-	workflow.Default(ctx, func (ctx workflow.Context) {
+	workflow.Default(func (ctx workflow.Context) {
 		// ...
 	})
 )
@@ -667,7 +667,7 @@ workflow.Select(
 		r, err := f.Get(ctx)
 		// ...
 	}),
-	workflow.Default(ctx, func (ctx workflow.Context) {
+	workflow.Default(func (ctx workflow.Context) {
 		// ...
 	})
 )

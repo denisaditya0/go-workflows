@@ -24,7 +24,8 @@ func NewWorkflowOrchestrator(backend backend.Backend, options *Options) *Workflo
 		options = &DefaultOptions
 	}
 
-	// Create copy of options without auto-enabling SingleWorkerMode
+	// Copy options so orchestrator-specific defaults below don't leak back to
+	// the caller's Options value.
 	orchestratorOptions := *options
 
 	// Set default pollers to 1 for orchestrator mode (unless explicitly overridden)

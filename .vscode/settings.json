@@ -16,6 +16,5 @@
   // "go.lintFlags": ["--path-mode=abs", "--fast-only"],
   // "go.alternateTools": {
   //   "golangci-lint-v2": "${workspaceFolder}/custom-gcl"
-  // },
-  "Lua.diagnostics.globals": ["KEYS", "ARGV", "redis", "cjson"]
+  // }
 }

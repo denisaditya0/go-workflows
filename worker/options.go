@@ -17,7 +17,7 @@ type WorkflowWorkerOptions struct {
 	// MaxParallelWorkflowTasks determines the maximum number of concurrent workflow tasks processed
 	// by the worker. 0 (the default) applies DefaultMaxParallelTasks (100); a
 	// positive value overrides it; a negative value means no limit (not
-	// recommended — unbounded concurrency can exhaust memory under load).
+	// recommended ÔÇö unbounded concurrency can exhaust memory under load).
 	MaxParallelWorkflowTasks int
 
 	// WorkflowHeartbeatInterval is the interval between heartbeat attempts on workflow tasks. Defaults
@@ -40,7 +40,7 @@ type WorkflowWorkerOptions struct {
 	//
 	// 0 (the default) applies DefaultMaxPollingInterval when the backend cannot push
 	// task-ready notifications, and the engine's larger notification default (30s) when it
-	// can — so idle workers stop hammering the database with claim queries. A negative
+	// can ÔÇö so idle workers stop hammering the database with claim queries. A negative
 	// value disables backoff entirely (fixed WorkflowPollingInterval polling).
 	MaxWorkflowPollingInterval time.Duration
 
@@ -91,11 +91,6 @@ type Options struct {
 	// worker with both workflow and activity task workers may take up to twice this
 	// long to drain. 0 (the default) waits indefinitely.
 	DrainTimeout time.Duration
-
-	// SingleWorkerMode enables optimizations for scenarios where only a single worker
-	// is processing tasks. This should only be enabled when you have exactly one worker
-	// instance running.
-	SingleWorkerMode bool
 }
 
 type ActivityWorkerOptions struct {
@@ -105,7 +100,7 @@ type ActivityWorkerOptions struct {
 	// MaxParallelActivityTasks determines the maximum number of concurrent activity tasks processed
 	// by the worker. 0 (the default) applies DefaultMaxParallelTasks (100); a
 	// positive value overrides it; a negative value means no limit (not
-	// recommended — unbounded concurrency can exhaust memory under load).
+	// recommended ÔÇö unbounded concurrency can exhaust memory under load).
 	MaxParallelActivityTasks int
 
 	// ActivityHeartbeatInterval is the interval between heartbeat attempts for activity tasks. Defaults
@@ -128,7 +123,7 @@ type ActivityWorkerOptions struct {
 	//
 	// 0 (the default) applies DefaultMaxPollingInterval when the backend cannot push
 	// task-ready notifications, and the engine's larger notification default (30s) when it
-	// can — so idle workers stop hammering the database with claim queries. A negative
+	// can ÔÇö so idle workers stop hammering the database with claim queries. A negative
 	// value disables backoff entirely (fixed ActivityPollingInterval polling).
 	MaxActivityPollingInterval time.Duration
 
@@ -156,7 +151,7 @@ const DefaultMaxParallelTasks = 100
 // and the backend cannot push task-ready notifications (i.e. polling is the
 // only way to discover work). Idle workers then back off from the base
 // polling interval (200ms) to this bound instead of claiming at the base rate
-// forever — without it every idle worker issues ~4 claim transactions per
+// forever ÔÇö without it every idle worker issues ~4 claim transactions per
 // second, scaling linearly with worker count. The interval resets to the base
 // rate as soon as a poll finds work.
 //
@@ -224,9 +219,6 @@ var DefaultOptions = Options{
 		ActivityHeartbeatInterval: 25 * time.Second,
 		ActivityBatchSize:         1,
 	},
-
-	// By default, SingleWorkerMode is disabled
-	SingleWorkerMode: false,
 }
 
 // WithScheduler returns a copy of DefaultOptions with a built-in scheduler enabled.

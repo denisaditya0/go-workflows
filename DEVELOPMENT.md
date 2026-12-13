@@ -31,4 +31,7 @@ make lint
 
 ### Use custom linter
 
-1. Build analyzer `go build -tags analyzerplugin -buildmode=plugin analyzer/plugin/plugin.go`
+1. Build and install the analyzer plugin: `make custom-gcl` (requires
+   golangci-lint v2; the plugin is built as a golangci-lint *custom* plugin
+   and run via `golangci-lint custom` — Go plugin build tags like
+   `-buildmode=plugin analyzer/plugin/...` are not used in this repo)

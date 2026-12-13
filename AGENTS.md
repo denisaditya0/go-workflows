@@ -163,8 +163,7 @@ Execute these scenarios to verify workflow functionality:
 - **`go.mod`** - Go module definition with all dependencies
 - **`docker-compose.yml`** - Development dependencies (PostgreSQL)
 - **`.golangci.yml`** - Linting configuration (includes custom analyzer)
-- **`tools.go`** - Development tool dependencies
-- **`.github/workflows/go.yml`** - CI pipeline definition
+- **`.github/workflows/ci.yml`** - CI pipeline definition
 
 ### Development Dependencies
 The project requires Docker services for full functionality:
@@ -196,12 +195,12 @@ docker compose down
 1. Implement `backend.Backend` interface
 2. Add database schema/migrations as needed
 3. Create integration tests using `backend/test` package
-4. Add CI job in `.github/workflows/go.yml`
+4. Add CI job in `.github/workflows/ci.yml`
 
 ### Custom Analyzer Rules
 1. Modify `analyzer/analyzer.go`
-2. Rebuild plugin: `go build -tags analyzerplugin -buildmode=plugin analyzer/plugin/plugin.go`
-3. Test with golangci-lint (note: version compatibility issues exist)
+2. Rebuild the lint plugin: `make custom-gcl` (builds the analyzer as a golangci-lint custom plugin, then `golangci-lint custom`)
+3. Test with `make lint`
 
 ## Performance and Timing
 
@@ -231,7 +230,7 @@ docker compose down
 
 ## CI/CD Pipeline
 
-The GitHub Actions workflow (`.github/workflows/go.yml`) performs:
+The GitHub Actions workflow (`.github/workflows/ci.yml`) performs:
 1. Build validation across Go versions
 2. Short tests on main branch
 3. PostgreSQL backend integration tests

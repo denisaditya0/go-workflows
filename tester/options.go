@@ -9,14 +9,13 @@ import (
 )
 
 type options struct {
-	TestTimeout      time.Duration
-	Logger           *slog.Logger
-	Converter        converter.Converter
-	Propagators      []workflow.ContextPropagator
-	InitialTime      time.Time
-	MaxHistorySize   int64
-	MaxHistoryBytes  int64
-	SingleWorkerMode bool
+	TestTimeout     time.Duration
+	Logger          *slog.Logger
+	Converter       converter.Converter
+	Propagators     []workflow.ContextPropagator
+	InitialTime     time.Time
+	MaxHistorySize  int64
+	MaxHistoryBytes int64
 }
 
 type WorkflowTesterOption func(*options)
@@ -61,11 +60,5 @@ func WithMaxHistorySize(size int64) WorkflowTesterOption {
 func WithMaxHistoryBytes(size int64) WorkflowTesterOption {
 	return func(o *options) {
 		o.MaxHistoryBytes = size
-	}
-}
-
-func WithSingleWorkerMode(enabled bool) WorkflowTesterOption {
-	return func(o *options) {
-		o.SingleWorkerMode = enabled
 	}
 }

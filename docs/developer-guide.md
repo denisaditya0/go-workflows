@@ -10,7 +10,7 @@ Postgres-only fork's layout. For *how execution works* (the flow/replay model), 
 public API        workflow/  activity/  client/  worker/  scheduler/  (+ workflow/executor contract)
    │ depends on
 internal engine   internal/{workflowengine, activityengine, workerengine, systemworkflows,
-   │                        command, workflowstate, sync, tracing, propagators, contextvalue,
+   │                        command, workflowstate, sync, contextvalue,
    │                        continueasnew, signals, args, metrics, workflowerrors}
    │ depends on
 shared leaf       internal/common/{fn, log, metrickeys}   and   core/   (domain types)
@@ -21,7 +21,7 @@ Rules:
 - **Internal must not import the public `workflow`/`activity`/`worker` packages** — use
   `core` for shared types (`core.Queue`, `core.WorkflowInstance`). Exceptions that *are*
   workflow-level code may import `workflow` (e.g. `internal/systemworkflows`,
-  `internal/propagators`).
+  `internal/contextvalue`).
 - **`internal/` is private** to this module; public packages are the supported API.
 
 ## Package map (by concern)
@@ -46,7 +46,6 @@ Rules:
 | `internal/command` | Command state machine: one file per command type (`ScheduleActivityCommand`, …). |
 | `internal/workflowstate` | In-memory workflow execution state (`WfState`): futures, pending commands, replay flag, signal channels. |
 | `internal/sync` | Deterministic coroutine/channel/future/selector runtime. The determinism core. |
-| `internal/tracing`, `internal/propagators` | OTel span plumbing + context propagators. |
 | `internal/contextvalue` | Typed context keys (converter, registry, propagators). |
 | `internal/workflowerrors` | Serializable error envelope (`FromError`/`ToError`, retryability). |
 | `internal/args`, `internal/common/fn` | Reflection helpers for function args/names. |

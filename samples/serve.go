@@ -1,7 +1,6 @@
 package samples
 
 import (
-	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -26,7 +25,7 @@ func NewServer(addr string, handler http.Handler) *http.Server {
 }
 
 // Serve starts an HTTP server on addr in the background with safe timeouts and
-// returns it so callers can shut it down gracefully with Shutdown.
+// returns it so callers can shut it down gracefully via srv.Shutdown.
 func Serve(addr string, handler http.Handler) *http.Server {
 	srv := NewServer(addr, handler)
 	go func() {
@@ -35,17 +34,4 @@ func Serve(addr string, handler http.Handler) *http.Server {
 		}
 	}()
 	return srv
-}
-
-// Shutdown gracefully stops srv, waiting up to 3 seconds for in-flight
-// requests. It is safe to call with a nil server or more than once.
-func Shutdown(srv *http.Server) {
-	if srv == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("samples: http server shutdown: %v", err)
-	}
 }
