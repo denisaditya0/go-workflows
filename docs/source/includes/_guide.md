@@ -630,8 +630,10 @@ should stop doing work when they see it, rather than finishing work that will be
 discarded.
 
 Heartbeat details are stored per attempt and are not replayed into the next
-attempt; they are diagnostics plus a liveness/ownership signal. Backends that do
-not support heartbeats (and the `tester`) make `Heartbeat` a no-op.
+attempt; they are diagnostics plus a liveness/ownership signal. They are cleared
+when the activity completes (the row is deleted) and when a task is re-claimed,
+so `heartbeat_at` always describes the current owner. Backends that do not
+support heartbeats (and the `tester`) make `Heartbeat` a no-op.
 
 ### Poisoned workflows (quarantine)
 

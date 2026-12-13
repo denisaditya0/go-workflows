@@ -83,7 +83,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 		),
 		claimed AS (
 			UPDATE activities a
-			SET locked_until = $2, worker = $3
+			SET locked_until = $2, worker = $3, heartbeat_at = NULL, heartbeat_details = NULL
 			FROM due
 			WHERE a.id = due.id
 			RETURNING a.id, a.activity_id, a.instance_id, a.execution_id, a.queue,
@@ -200,7 +200,9 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 
 	if _, err := tx.ExecContext(
 		ctx,
-		`UPDATE activities SET locked_until = $1, worker = $2 WHERE id = $3`,
+		`UPDATE activities
+		 SET locked_until = $1, worker = $2, heartbeat_at = NULL, heartbeat_details = NULL
+		 WHERE id = $3`,
 		now.Add(pb.options.ActivityLockTimeout),
 		pb.workerName,
 		id,

@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 	"uuid"
@@ -68,4 +70,84 @@ func Test_PostgresBackend_ActivityHeartbeat(t *testing.T) {
 
 	err = b.RecordActivityHeartbeat(ctx, task, []byte(`{"done":8}`))
 	require.ErrorIs(t, err, backend.ErrActivityLeaseLost)
+}
+
+// Test_PostgresBackend_ActivityHeartbeat_ClearedOnClaim verifies that claiming an
+// activity (single and batch paths) clears heartbeat state left behind by a
+// previous owner, so heartbeat_at always describes the current worker.
+func Test_PostgresBackend_ActivityHeartbeat_ClearedOnClaim(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
+	adminDB, err := sql.Open("pgx", fmt.Sprintf("host=localhost port=5432 user=%s password=%s dbname=postgres sslmode=disable", testUser, testPassword))
+	require.NoError(t, err)
+	defer adminDB.Close()
+
+	dbName := "test_hbc_" + strings.ReplaceAll(uuid.New().String(), "-", "")
+	_, err = adminDB.Exec("CREATE DATABASE " + dbName)
+	require.NoError(t, err)
+	defer func() { _, _ = adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") }()
+
+	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	defer b.db.Close()
+
+	ctx := context.Background()
+
+	attributes, err := history.SerializeAttributes(&history.ActivityScheduledAttributes{Name: "act"})
+	require.NoError(t, err)
+
+	seed := func(activityID string) {
+		_, err := b.db.ExecContext(ctx,
+			`INSERT INTO activities
+				(activity_id, instance_id, execution_id, event_type, queue, timestamp, schedule_event_id,
+				 visible_at, locked_until, worker, heartbeat_at, heartbeat_details)
+			 VALUES ($1, 'instance-1', 'execution-1', $2, '', NOW(), 0, NULL, NULL, 'dead-worker', NOW(), '{"stale":true}')`,
+			activityID, int(history.EventType_ActivityScheduled))
+		require.NoError(t, err)
+
+		_, err = b.db.ExecContext(ctx,
+			`INSERT INTO attributes (event_id, instance_id, execution_id, data) VALUES ($1, 'instance-1', 'execution-1', $2)`,
+			activityID, []byte(attributes))
+		require.NoError(t, err)
+	}
+
+	assertHeartbeatCleared := func(activityID string) {
+		var (
+			heartbeatAt sql.NullTime
+			rawDetails  []byte
+		)
+
+		require.NoError(t, b.db.QueryRowContext(ctx,
+			`SELECT heartbeat_at, heartbeat_details FROM activities WHERE activity_id = $1`, activityID,
+		).Scan(&heartbeatAt, &rawDetails))
+		require.False(t, heartbeatAt.Valid, "heartbeat_at should be cleared on claim")
+		require.Nil(t, rawDetails, "heartbeat_details should be cleared on claim")
+	}
+
+	t.Run("single claim", func(t *testing.T) {
+		seed("act-single")
+
+		task, err := b.GetActivityTask(ctx, []workflow.Queue{""})
+		require.NoError(t, err)
+		require.NotNil(t, task)
+		require.Equal(t, "act-single", task.ActivityID)
+
+		assertHeartbeatCleared("act-single")
+	})
+
+	t.Run("batch claim", func(t *testing.T) {
+		// Clear the queue first so the batch claim picks up only this row.
+		_, err := b.db.ExecContext(ctx, `DELETE FROM activities`)
+		require.NoError(t, err)
+
+		seed("act-batch")
+
+		tasks, err := b.GetActivityTasks(ctx, []workflow.Queue{""}, 5)
+		require.NoError(t, err)
+		require.Len(t, tasks, 1)
+		require.Equal(t, "act-batch", tasks[0].ActivityID)
+
+		assertHeartbeatCleared("act-batch")
+	})
 }
