@@ -226,8 +226,15 @@ All workers have the same simple interface. You can register workflows and activ
 
 Each worker polls its queue(s). `WorkflowPollingInterval` / `ActivityPollingInterval`
 (default 200ms) set the base cadence, and `MaxWorkflowPollingInterval` /
-`MaxActivityPollingInterval` enable adaptive backoff on empty polls — useful when
-running many idle workers.
+`MaxActivityPollingInterval` bound adaptive backoff on empty polls: the interval
+grows on consecutive empty polls (doubling, capped at the maximum) and resets to
+the base cadence as soon as a poll finds work. The maximum defaults to
+`worker.DefaultMaxPollingInterval` (2s) when the backend cannot push task-ready
+notifications, and to the engine's 30s default when
+`backend.WithTaskNotifications` is enabled — so idle workers stop hammering the
+database with claim queries instead of polling at the base rate forever. Set a
+negative value to disable backoff (fixed base cadence), or a positive value to
+pick your own cap.
 
 `WorkflowBatchSize` / `ActivityBatchSize` control how many tasks one poll may claim
 (default 1; set `N > 1` to batch). Batching claims several tasks in a single

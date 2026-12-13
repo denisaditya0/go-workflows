@@ -235,6 +235,30 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 	}
 	seqRows.Close()
 
+	// Prefetch the promoted input/result/error columns for the claimed instances
+	// whose events reference them — in one query instead of the per-event SELECTs
+	// the injection loop below would otherwise issue inside this open transaction
+	// (up to two round-trips per task, scaling with batch size).
+	needPromoted := make(map[string]bool)
+	for key, evs := range eventsByInstance {
+		for _, ev := range evs {
+			switch ev.Type {
+			case history.EventType_WorkflowExecutionStarted, history.EventType_WorkflowExecutionFinished:
+				needPromoted[key] = true
+			}
+		}
+	}
+	var promotedKeys [][2]string
+	for _, c := range claimed {
+		if needPromoted[instanceKey(c.instanceID, c.executionID)] {
+			promotedKeys = append(promotedKeys, [2]string{c.instanceID, c.executionID})
+		}
+	}
+	promoted, err := loadPromotedColumns(ctx, tx, promotedKeys)
+	if err != nil {
+		return nil, err
+	}
+
 	tasks := make([]*backend.WorkflowTask, 0, len(claimed))
 	for _, c := range claimed {
 		key := instanceKey(c.instanceID, c.executionID)
@@ -275,11 +299,9 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 			t.Quarantined = true
 		}
 
+		pc := promoted[key]
 		for _, ev := range t.NewEvents {
-			if err := injectPromotedInput(ctx, tx, c.instanceID, c.executionID, ev); err != nil {
-				return nil, err
-			}
-			if err := injectPromotedResult(ctx, tx, c.instanceID, c.executionID, ev); err != nil {
+			if err := pc.inject(ev); err != nil {
 				return nil, err
 			}
 		}

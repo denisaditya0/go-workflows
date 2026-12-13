@@ -3,6 +3,7 @@ package worker
 import (
 	"time"
 
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -33,9 +34,14 @@ type WorkflowWorkerOptions struct {
 	WorkflowPollTimeout time.Duration
 
 	// MaxWorkflowPollingInterval is the upper bound for adaptive polling backoff on workflow tasks.
-	// When set (> 0), the polling interval increases on consecutive empty polls and resets to
+	// The polling interval increases on consecutive empty polls and resets to
 	// WorkflowPollingInterval when a task is found. Must be >= WorkflowPollingInterval (clamped
-	// automatically if lower). 0 means no backoff (default behavior).
+	// automatically if lower).
+	//
+	// 0 (the default) applies DefaultMaxPollingInterval when the backend cannot push
+	// task-ready notifications, and the engine's larger notification default (30s) when it
+	// can — so idle workers stop hammering the database with claim queries. A negative
+	// value disables backoff entirely (fixed WorkflowPollingInterval polling).
 	MaxWorkflowPollingInterval time.Duration
 
 	// WorkflowPollingBackoffMultiplier controls how fast the workflow polling interval grows on
@@ -116,9 +122,14 @@ type ActivityWorkerOptions struct {
 	ActivityPollTimeout time.Duration
 
 	// MaxActivityPollingInterval is the upper bound for adaptive polling backoff on activity tasks.
-	// When set (> 0), the polling interval increases on consecutive empty polls and resets to
+	// The polling interval increases on consecutive empty polls and resets to
 	// ActivityPollingInterval when a task is found. Must be >= ActivityPollingInterval (clamped
-	// automatically if lower). 0 means no backoff (default behavior).
+	// automatically if lower).
+	//
+	// 0 (the default) applies DefaultMaxPollingInterval when the backend cannot push
+	// task-ready notifications, and the engine's larger notification default (30s) when it
+	// can — so idle workers stop hammering the database with claim queries. A negative
+	// value disables backoff entirely (fixed ActivityPollingInterval polling).
 	MaxActivityPollingInterval time.Duration
 
 	// ActivityPollingBackoffMultiplier controls how fast the activity polling interval grows on
@@ -140,6 +151,20 @@ type ActivityWorkerOptions struct {
 // value to opt out.
 const DefaultMaxParallelTasks = 100
 
+// DefaultMaxPollingInterval is the adaptive-backoff upper bound applied when
+// MaxWorkflowPollingInterval / MaxActivityPollingInterval is 0 (the default)
+// and the backend cannot push task-ready notifications (i.e. polling is the
+// only way to discover work). Idle workers then back off from the base
+// polling interval (200ms) to this bound instead of claiming at the base rate
+// forever — without it every idle worker issues ~4 claim transactions per
+// second, scaling linearly with worker count. The interval resets to the base
+// rate as soon as a poll finds work.
+//
+// With backend.WithTaskNotifications the engine applies a much larger default
+// (30s) instead, because NOTIFY wakes pollers immediately regardless of the
+// polling interval. Set a negative value to disable backoff entirely.
+const DefaultMaxPollingInterval = 2 * time.Second
+
 // resolveMaxParallel maps the public option semantics (0 = default, negative =
 // unlimited) onto the engine's (0 = unlimited, positive = limit).
 func resolveMaxParallel(v int) int {
@@ -151,6 +176,30 @@ func resolveMaxParallel(v int) int {
 	default:
 		return v
 	}
+}
+
+// taskReady mirrors the engine's wake-up detection: the channel a backend can
+// signal when new work may be available, or nil when it cannot notify.
+func taskReady(b backend.Backend) <-chan struct{} {
+	if n, ok := b.(backend.TaskNotifier); ok {
+		return n.TaskReady()
+	}
+	return nil
+}
+
+// resolveMaxPollingInterval maps the public polling-backoff semantics onto the
+// engine's. An explicit value (positive cap or negative opt-out) passes through
+// unchanged. The default (0) resolves to DefaultMaxPollingInterval when the
+// backend cannot push task-ready notifications (ready == nil), or stays 0 when
+// it can, so the engine applies its larger notification-aware default (30s).
+func resolveMaxPollingInterval(v time.Duration, ready <-chan struct{}) time.Duration {
+	if v != 0 {
+		return v
+	}
+	if ready != nil {
+		return 0 // engine: notification default (30s)
+	}
+	return DefaultMaxPollingInterval
 }
 
 var DefaultOptions = Options{

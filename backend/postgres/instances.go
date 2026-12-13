@@ -457,17 +457,30 @@ func injectPromotedInput(ctx context.Context, tx *sql.Tx, instanceID, executionI
 	if event.Type != history.EventType_WorkflowExecutionStarted {
 		return nil
 	}
-	a, ok := event.Attributes.(*history.ExecutionStartedAttributes)
-	if !ok {
-		return nil
-	}
 	inputs, found, err := loadPromotedInput(ctx, tx, instanceID, executionID)
 	if err != nil {
 		return err
 	}
-	if found {
-		a.Inputs = inputs
+	if !found {
+		return nil
 	}
+	return applyPromotedInput(event, inputs)
+}
+
+// applyPromotedInput overwrites a WorkflowExecutionStarted event's Inputs with
+// the promoted instances.input value. A nil inputs slice (column absent or
+// empty) leaves the event untouched. It is shared by the single-event
+// injection paths (injectPromotedInput) and the batch-claim prefetch
+// (promotedColumns.inject), so the overwrite logic exists in exactly one place.
+func applyPromotedInput(event *history.Event, inputs []payload.Payload) error {
+	if inputs == nil || event.Type != history.EventType_WorkflowExecutionStarted {
+		return nil
+	}
+	a, ok := event.Attributes.(*history.ExecutionStartedAttributes)
+	if !ok {
+		return nil
+	}
+	a.Inputs = inputs
 	return nil
 }
 
@@ -490,6 +503,77 @@ func loadPromotedResult(ctx context.Context, tx *sql.Tx, instanceID, executionID
 	return resRaw, errRaw, true, nil
 }
 
+// promotedColumns holds the promoted input/result/error values for one claimed
+// instance, prefetched for a batch of claim candidates by loadPromotedColumns.
+type promotedColumns struct {
+	input   []payload.Payload // instances.input, unmarshaled; nil when absent/empty
+	result  []byte            // instances.result; nil when absent
+	errJSON []byte            // instances.error; nil when absent
+}
+
+// loadPromotedColumns reads the promoted input/result/error columns for the
+// given (instance_id, execution_id) pairs in a SINGLE query. Batch claims use
+// it instead of the per-event injectPromoted* SELECTs, which issued up to two
+// round-trips per task inside the open claim transaction. Instances that need
+// no promoted values are simply not passed in, so the common mid-workflow case
+// issues no query at all.
+func loadPromotedColumns(ctx context.Context, tx *sql.Tx, keys [][2]string) (map[string]*promotedColumns, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+
+	placeholders := make([]string, len(keys))
+	args := make([]any, 0, len(keys)*2)
+	for i, k := range keys {
+		s := 1 + i*2
+		placeholders[i] = fmt.Sprintf("($%d, $%d)", s, s+1)
+		args = append(args, k[0], k[1])
+	}
+
+	query := fmt.Sprintf(`SELECT instance_id, execution_id, input, result, error
+		FROM instances WHERE (instance_id, execution_id) IN (%s)`,
+		strings.Join(placeholders, ", "))
+
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("fetching promoted columns: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string]*promotedColumns, len(keys))
+	for rows.Next() {
+		var instanceID, executionID string
+		var rawInput []byte
+		pc := &promotedColumns{}
+		if err := rows.Scan(&instanceID, &executionID, &rawInput, &pc.result, &pc.errJSON); err != nil {
+			return nil, fmt.Errorf("scanning promoted columns: %w", err)
+		}
+		if len(rawInput) > 0 {
+			if err := json.Unmarshal(rawInput, &pc.input); err != nil {
+				return nil, fmt.Errorf("unmarshaling promoted input: %w", err)
+			}
+		}
+		out[instanceKey(instanceID, executionID)] = pc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// inject applies the prefetched promoted columns to one event of this
+// instance. A nil receiver (instance was not prefetched) is a no-op, so the
+// batch-claim loop can call it unconditionally.
+func (pc *promotedColumns) inject(event *history.Event) error {
+	if pc == nil {
+		return nil
+	}
+	if err := applyPromotedInput(event, pc.input); err != nil {
+		return err
+	}
+	return applyPromotedResult(event, pc.result, pc.errJSON)
+}
+
 // injectPromotedResult overwrites a WorkflowExecutionFinished event's Result/Error from
 // the promoted instances.result/error columns. No-op for other event types. The
 // executor ignores this event on replay, so this only affects reader paths
@@ -499,15 +583,27 @@ func injectPromotedResult(ctx context.Context, tx *sql.Tx, instanceID, execution
 	if event.Type != history.EventType_WorkflowExecutionFinished {
 		return nil
 	}
-	a, ok := event.Attributes.(*history.ExecutionCompletedAttributes)
-	if !ok {
-		return nil
-	}
 	result, errorJSON, found, err := loadPromotedResult(ctx, tx, instanceID, executionID)
 	if err != nil {
 		return err
 	}
 	if !found {
+		return nil
+	}
+	return applyPromotedResult(event, result, errorJSON)
+}
+
+// applyPromotedResult overwrites a WorkflowExecutionFinished event's Result and
+// Error from the promoted instances.result/error columns; empty values leave the
+// event untouched. It is shared by the single-event injection paths
+// (injectPromotedResult) and the batch-claim prefetch (promotedColumns.inject),
+// so the overwrite logic exists in exactly one place.
+func applyPromotedResult(event *history.Event, result, errorJSON []byte) error {
+	if event.Type != history.EventType_WorkflowExecutionFinished {
+		return nil
+	}
+	a, ok := event.Attributes.(*history.ExecutionCompletedAttributes)
+	if !ok {
 		return nil
 	}
 	if len(result) > 0 {

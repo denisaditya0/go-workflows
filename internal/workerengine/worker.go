@@ -373,15 +373,16 @@ const defaultNotifyMaxPollingInterval = 30 * time.Second
 
 // applyNotifyDefaults turns on adaptive polling backoff when the backend can notify,
 // so workers poll frequently only after work appears and back off while idle. User
-// settings are preserved.
+// settings are preserved: only an unset (0) interval gets the notification default —
+// a negative value is an explicit opt-out and passes through.
 func applyNotifyDefaults(options *WorkerOptions, ready <-chan struct{}) {
 	if ready == nil {
 		return
 	}
-	if options.MaxPollingInterval <= 0 {
+	if options.MaxPollingInterval == 0 {
 		options.MaxPollingInterval = defaultNotifyMaxPollingInterval
 	}
-	if options.MaxPollingInterval < options.PollingInterval {
+	if options.MaxPollingInterval > 0 && options.MaxPollingInterval < options.PollingInterval {
 		options.MaxPollingInterval = options.PollingInterval
 	}
 	if options.BackoffMultiplier <= 0 {

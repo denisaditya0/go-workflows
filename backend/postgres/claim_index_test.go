@@ -39,7 +39,7 @@ func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 
 	want := map[string][]string{
 		"idx_instances_claim":  {"queue", "id", "state = 0", "completed_at IS NULL"},
-		"idx_activities_claim": {"queue", "id", "locked_until IS NULL"},
+		"idx_activities_claim": {"queue", "id"},
 		"idx_activities_queue": {"queue"},
 	}
 	for name, fragments := range want {
@@ -54,6 +54,13 @@ func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 			if !strings.Contains(indexdef, fragment) {
 				t.Fatalf("index %q definition %q missing %q", name, indexdef, fragment)
 			}
+		}
+		// idx_activities_claim must be a full index (no partial predicate): the
+		// claim query's OR on locked_until does not imply
+		// "WHERE locked_until IS NULL", so a partial index is unusable there
+		// (migration 000014).
+		if name == "idx_activities_claim" && strings.Contains(indexdef, "WHERE") {
+			t.Fatalf("index %q must not be partial, got %q", name, indexdef)
 		}
 	}
 

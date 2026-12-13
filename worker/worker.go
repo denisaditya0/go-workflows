@@ -138,7 +138,7 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 	activityWorker := internal.NewActivityWorker(backend, registry, clock.New(), internal.WorkerOptions{
 		Pollers:             options.ActivityPollers,
 		PollingInterval:     options.ActivityPollingInterval,
-		MaxPollingInterval:  options.MaxActivityPollingInterval,
+		MaxPollingInterval:  resolveMaxPollingInterval(options.MaxActivityPollingInterval, taskReady(backend)),
 		BackoffMultiplier:   options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:    resolveMaxParallel(options.MaxParallelActivityTasks),
 		BatchSize:           activityBatchSize,
@@ -170,7 +170,7 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 		WorkerOptions: internal.WorkerOptions{
 			Pollers:             options.WorkflowPollers,
 			PollingInterval:     options.WorkflowPollingInterval,
-			MaxPollingInterval:  options.MaxWorkflowPollingInterval,
+			MaxPollingInterval:  resolveMaxPollingInterval(options.MaxWorkflowPollingInterval, taskReady(backend)),
 			BackoffMultiplier:   options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:    resolveMaxParallel(options.MaxParallelWorkflowTasks),
 			BatchSize:           workflowBatchSize,
