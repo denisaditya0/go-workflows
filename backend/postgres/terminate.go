@@ -28,11 +28,17 @@ func (pb *postgresBackend) TerminateWorkflowInstance(ctx context.Context, instan
 	}
 	defer tx.Rollback()
 
-	var state int
+	var (
+		state             int
+		parentInstanceID  sql.NullString
+		parentExecutionID sql.NullString
+		parentEventID     sql.NullInt64
+	)
 	if err := tx.QueryRowContext(ctx,
-		"SELECT state FROM instances WHERE instance_id = $1 AND execution_id = $2 FOR UPDATE",
+		`SELECT state, parent_instance_id, parent_execution_id, parent_schedule_event_id
+		 FROM instances WHERE instance_id = $1 AND execution_id = $2 FOR UPDATE`,
 		instance.InstanceID, instance.ExecutionID,
-	).Scan(&state); err != nil {
+	).Scan(&state, &parentInstanceID, &parentExecutionID, &parentEventID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return backend.ErrInstanceNotFound
 		}
@@ -98,12 +104,28 @@ func (pb *postgresBackend) TerminateWorkflowInstance(ctx context.Context, instan
 
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE instances
-		   SET state = $1, completed_at = $2, locked_until = NULL, sticky_until = NULL, error = $3
+		   SET state = $1, completed_at = $2, locked_until = NULL, sticky_until = NULL, error = $3, worker = NULL
 		 WHERE instance_id = $4 AND execution_id = $5`,
 		int(core.WorkflowInstanceStateFinished), time.Now(), termErr,
 		instance.InstanceID, instance.ExecutionID,
 	); err != nil {
 		return err
+	}
+
+	// If this is a sub-workflow, unblock its parent: the parent may be awaiting this
+	// instance's result, so a termination must surface as a failure rather than
+	// leaving the parent's future pending forever.
+	if parentInstanceID.Valid && parentExecutionID.Valid && parentEventID.Valid {
+		subFailed := history.NewPendingEvent(time.Now(), history.EventType_SubWorkflowFailed,
+			&history.SubWorkflowFailedAttributes{
+				Error: workflowerrors.FromError(errors.New("workflow terminated")),
+			},
+			history.ScheduleEventID(parentEventID.Int64))
+		if _, err := insertEventForInstance(ctx, tx, parentInstanceID.String, parentExecutionID.String, subFailed); err != nil {
+			if !errors.Is(err, backend.ErrInstanceNotFound) {
+				return err
+			}
+		}
 	}
 
 	return tx.Commit()

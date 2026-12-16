@@ -11,6 +11,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/stretchr/testify/require"
 	"uuid"
 )
 
@@ -93,4 +94,45 @@ func Test_PostgresBackend_TerminateWorkflowInstance(t *testing.T) {
 	if err := b.TerminateWorkflowInstance(ctx, missing, event); !errors.Is(err, backend.ErrInstanceNotFound) {
 		t.Fatalf("expected ErrInstanceNotFound, got %v", err)
 	}
+}
+
+// Test_PostgresBackend_TerminateSubWorkflowUnblocksParent verifies terminating a
+// sub-workflow delivers a SubWorkflowFailed event to its parent so the parent's
+// awaited future does not hang forever.
+func Test_PostgresBackend_TerminateSubWorkflowUnblocksParent(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
+	b := newPoisonBackend(t, 0)
+	ctx := context.Background()
+
+	parent := core.NewWorkflowInstance("parent-"+uuid.New().String(), uuid.New().String())
+	require.NoError(t, b.CreateWorkflowInstance(ctx, parent, history.NewHistoryEvent(
+		1, time.Now(), history.EventType_WorkflowExecutionStarted,
+		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
+	)))
+
+	const parentEventID = 42
+	child := core.NewSubWorkflowInstance("child-"+uuid.New().String(), uuid.New().String(), parent, parentEventID)
+	require.NoError(t, b.CreateWorkflowInstance(ctx, child, history.NewHistoryEvent(
+		1, time.Now(), history.EventType_WorkflowExecutionStarted,
+		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
+	)))
+
+	termEvent := history.NewPendingEvent(time.Now(), history.EventType_WorkflowExecutionTerminated,
+		&history.WorkflowExecutionTerminatedAttributes{Reason: "stop child"})
+	require.NoError(t, b.TerminateWorkflowInstance(ctx, child, termEvent))
+
+	var (
+		eventType       int
+		scheduleEventID int64
+	)
+	require.NoError(t, b.db.QueryRowContext(ctx,
+		`SELECT event_type, schedule_event_id FROM pending_events
+		 WHERE instance_id = $1 AND execution_id = $2 AND event_type = $3`,
+		parent.InstanceID, parent.ExecutionID, int(history.EventType_SubWorkflowFailed),
+	).Scan(&eventType, &scheduleEventID))
+	require.Equal(t, int(history.EventType_SubWorkflowFailed), eventType)
+	require.Equal(t, int64(parentEventID), scheduleEventID)
 }

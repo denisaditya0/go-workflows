@@ -243,10 +243,10 @@ func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executi
 		args  []any
 	)
 	if executionID != "" {
-		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND execution_id = $2 LIMIT 1"
-		args = []any{instanceID, executionID}
+		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND execution_id = $2 AND state = $3 LIMIT 1 FOR UPDATE"
+		args = []any{instanceID, executionID, core.WorkflowInstanceStateActive}
 	} else {
-		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND state = $2 LIMIT 1"
+		query = "SELECT execution_id FROM instances WHERE instance_id = $1 AND state = $2 LIMIT 1 FOR UPDATE"
 		args = []any{instanceID, core.WorkflowInstanceStateActive}
 	}
 

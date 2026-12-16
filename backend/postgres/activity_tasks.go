@@ -291,9 +291,9 @@ func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend
 	defer tx.Rollback()
 
 	until := time.Now().Add(pb.options.ActivityLockTimeout)
-	_, err = tx.ExecContext(
+	res, err := tx.ExecContext(
 		ctx,
-		`UPDATE activities SET locked_until = $1 WHERE activity_id = $2 AND worker = $3`,
+		`UPDATE activities SET locked_until = $1 WHERE activity_id = $2 AND worker = $3 AND locked_until IS NOT NULL`,
 		until,
 		task.ActivityID,
 		pb.workerName,
@@ -302,11 +302,15 @@ func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend
 		return fmt.Errorf("extending activity lock: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		if errors.Is(err, sql.ErrTxDone) {
-			return nil
-		}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("extending activity lock: %w", err)
+	}
+	if affected == 0 {
+		return backend.ErrActivityLeaseLost
+	}
 
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 

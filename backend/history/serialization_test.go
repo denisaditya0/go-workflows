@@ -26,3 +26,19 @@ func TestRoundtripJSON(t *testing.T) {
 	require.Equal(t, event.VisibleAt, event2.VisibleAt)
 	require.Equal(t, event.Attributes, event2.Attributes)
 }
+
+// Test_DeserializeAttributes_WorkflowExecutionTerminated reproduces a live bug:
+// DeserializeAttributes has no case for EventType_WorkflowExecutionTerminated, so
+// reading history/result of a terminated workflow fails with
+// "unknown event type when deserializing attributes".
+func Test_DeserializeAttributes_WorkflowExecutionTerminated(t *testing.T) {
+	raw, err := SerializeAttributes(&WorkflowExecutionTerminatedAttributes{Reason: "forced"})
+	require.NoError(t, err)
+
+	attr, err := DeserializeAttributes(EventType_WorkflowExecutionTerminated, raw)
+	require.NoError(t, err, "WorkflowExecutionTerminated must be deserializable")
+
+	terminated, ok := attr.(*WorkflowExecutionTerminatedAttributes)
+	require.True(t, ok, "unexpected attribute type %T", attr)
+	require.Equal(t, "forced", terminated.Reason)
+}
