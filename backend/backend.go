@@ -27,6 +27,13 @@ func (e ErrNotSupported) Error() string {
 	return fmt.Sprintf("not supported: %s", e.Message)
 }
 
+// PoolConfigReporter is implemented by backends that expose their connection
+// pool limit so workers can warn when configured concurrency exceeds it.
+// MaxOpenConnections returns 0 when the pool is unlimited or unknown.
+type PoolConfigReporter interface {
+	MaxOpenConnections() int
+}
+
 //go:generate mockery --name=Backend --inpackage
 type Backend interface {
 	// CreateWorkflowInstance creates a new workflow instance

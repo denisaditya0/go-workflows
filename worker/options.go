@@ -98,6 +98,23 @@ type Options struct {
 	// disables the bound; callers that need long tasks should set an explicit,
 	// generous value rather than leaving it unbounded.
 	TaskTimeout time.Duration
+
+	// TaskStuckHandler is called when an in-flight task is marked stuck: it
+	// exceeded TaskTimeout, lost its lease (heartbeat extend failed), or was
+	// still running when DrainTimeout canceled it. Use it for alerting/metrics.
+	// It may be called concurrently from task goroutines.
+	//
+	// When MaxStuckReplacements > 0 the worker frees the stuck task's slot (up to
+	// the cap) so another task can start while the stuck goroutine unwinds;
+	// TaskStuckInfo reports whether replacement was granted or the cap was hit.
+	TaskStuckHandler func(TaskStuckInfo)
+
+	// MaxStuckReplacements caps how many stuck tasks per engine worker (workflow
+	// and activity independently) may each free their slot early to admit
+	// replacement work. 0 (the default) grants none. When the cap is reached no
+	// more slots are freed and the worker logs that a restart is recommended, so
+	// a supervisor can cycle the process.
+	MaxStuckReplacements int
 }
 
 type ActivityWorkerOptions struct {
@@ -158,6 +175,9 @@ type ActivityWorkerOptions struct {
 	// The limit is per worker process: with N workers the effective ceiling is
 	// N times the configured rate. Size accordingly, or run a single dedicated
 	// worker for a strict global cap.
+	//
+	// Limits can be changed while running with Worker.SetActivityRateLimit /
+	// ClearActivityRateLimit.
 	ActivityRateLimits map[workflow.Queue]QueueRateLimit
 }
 
@@ -172,6 +192,40 @@ type QueueRateLimit struct {
 	// Burst is the maximum number of tasks that may start back-to-back. Values
 	// below 1 are treated as 1.
 	Burst int
+}
+
+// StuckReason describes why a task was marked stuck.
+type StuckReason string
+
+const (
+	// StuckReasonTimeout means the task exceeded TaskTimeout.
+	StuckReasonTimeout StuckReason = "timeout"
+	// StuckReasonLeaseLost means a heartbeat extend failed and the task was canceled.
+	StuckReasonLeaseLost StuckReason = "lease lost"
+	// StuckReasonDrainTimeout means the task was still running when DrainTimeout canceled it.
+	StuckReasonDrainTimeout StuckReason = "drain timeout"
+)
+
+// TaskStuckInfo describes a task marked stuck by a worker.
+type TaskStuckInfo struct {
+	// Kind is "workflow", "activity", or "task".
+	Kind string
+	// InstanceID and ExecutionID identify the workflow instance being handled.
+	InstanceID  string
+	ExecutionID string
+	// TaskID is the workflow task ID or activity ID.
+	TaskID string
+	// Queue is the queue the task belonged to.
+	Queue workflow.Queue
+	// Reason says why the task was marked stuck.
+	Reason StuckReason
+	// Duration is how long the task had been running when it was marked stuck.
+	Duration time.Duration
+	// ReplacementGranted is true when the stuck task's slot was freed early so
+	// another task could start.
+	ReplacementGranted bool
+	// MaxReplacementsReached is true when MaxStuckReplacements prevented freeing a slot.
+	MaxReplacementsReached bool
 }
 
 // DefaultMaxParallelTasks is applied when MaxParallelWorkflowTasks or

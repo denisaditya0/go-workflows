@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -36,11 +37,24 @@ type Worker struct {
 	hooks middleware.Hooks
 
 	scheduler *scheduler.Scheduler
+
+	// queueGate is shared with the engine workers so pause/resume applies to
+	// both workflow and activity polling.
+	queueGate *internal.QueueGate
+
+	// activityRateLimiters are the engine workers that support runtime rate
+	// limit changes (the activity worker).
+	activityRateLimiters []activityRateLimiter
 }
 
 type worker interface {
 	Start(context.Context) error
 	WaitForCompletion() error
+}
+
+type activityRateLimiter interface {
+	SetRateLimit(queue core.Queue, limit internal.RateLimit) bool
+	GetRateLimit(queue core.Queue) (internal.RateLimit, bool)
 }
 
 // New creates a worker that processes workflows and activities.
@@ -51,8 +65,10 @@ func New(backend backend.Backend, options *Options) *Worker {
 		options = &DefaultOptions
 	}
 
-	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout, options.TaskTimeout)
-	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout, options.TaskTimeout)
+	gate := internal.NewQueueGate()
+	stuckHandler := adaptStuckHandler(options.TaskStuckHandler)
+	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
+	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
 
 	workers := []worker{workflowWorker, activityWorker}
 
@@ -82,6 +98,10 @@ func New(backend backend.Backend, options *Options) *Worker {
 
 	// Register internal activities
 	w := newWorker(backend, registry, workers)
+	w.queueGate = gate
+	if c, ok := activityWorker.(activityRateLimiter); ok {
+		w.activityRateLimiters = append(w.activityRateLimiters, c)
+	}
 	w.hooks = options.Hooks
 	w.scheduler = sched
 	return w
@@ -90,15 +110,25 @@ func New(backend backend.Backend, options *Options) *Worker {
 // NewWorkflowWorker creates a worker that only processes workflows.
 func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) *Worker {
 	registry := registry.New()
+	gate := internal.NewQueueGate()
 
-	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0, 0)})
+	w := newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0, 0, gate, nil, 0)})
+	w.queueGate = gate
+	return w
 }
 
 // NewActivityWorker creates a worker that only processes activities.
 func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) *Worker {
 	registry := registry.New()
+	gate := internal.NewQueueGate()
+	aw := newActivityWorker(backend, registry, options, nil, 0, 0, gate, nil, 0)
 
-	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil, 0, 0)})
+	w := newWorker(backend, registry, []worker{aw})
+	w.queueGate = gate
+	if c, ok := aw.(activityRateLimiter); ok {
+		w.activityRateLimiters = append(w.activityRateLimiters, c)
+	}
+	return w
 }
 
 func newWorker(backend backend.Backend, registry *registry.Registry, workers []worker) *Worker {
@@ -118,12 +148,13 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	return &Worker{
 		backend: backend,
 
-		workers:  workers,
-		registry: registry,
+		workers:   workers,
+		registry:  registry,
+		queueGate: internal.NewQueueGate(),
 	}
 }
 
-func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout, taskTimeout time.Duration) worker {
+func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
 	if options == nil {
 		options = &DefaultOptions.ActivityWorkerOptions
 	}
@@ -136,24 +167,48 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 	}
 
 	activityWorker := internal.NewActivityWorker(backend, registry, clock.New(), internal.WorkerOptions{
-		Pollers:             options.ActivityPollers,
-		PollingInterval:     options.ActivityPollingInterval,
-		MaxPollingInterval:  resolveMaxPollingInterval(options.MaxActivityPollingInterval, taskReady(backend)),
-		BackoffMultiplier:   options.ActivityPollingBackoffMultiplier,
-		MaxParallelTasks:    resolveMaxParallel(options.MaxParallelActivityTasks),
-		BatchSize:           activityBatchSize,
-		BatchMetric:         metrickeys.ActivityTaskBatchClaimed,
-		ClaimDurationMetric: metrickeys.ActivityTaskClaimDuration,
-		HeartbeatInterval:   options.ActivityHeartbeatInterval,
-		PollTimeout:         options.ActivityPollTimeout,
-		DrainTimeout:        drainTimeout,
-		TaskTimeout:         taskTimeout,
-		Middlewares:         mws,
-		Queues:              options.ActivityQueues,
-		RateLimits:          toRateLimits(options.ActivityRateLimits),
+		Pollers:              options.ActivityPollers,
+		PollingInterval:      options.ActivityPollingInterval,
+		MaxPollingInterval:   resolveMaxPollingInterval(options.MaxActivityPollingInterval, taskReady(backend)),
+		BackoffMultiplier:    options.ActivityPollingBackoffMultiplier,
+		MaxParallelTasks:     resolveMaxParallel(options.MaxParallelActivityTasks),
+		BatchSize:            activityBatchSize,
+		BatchMetric:          metrickeys.ActivityTaskBatchClaimed,
+		ClaimDurationMetric:  metrickeys.ActivityTaskClaimDuration,
+		HeartbeatInterval:    options.ActivityHeartbeatInterval,
+		PollTimeout:          options.ActivityPollTimeout,
+		DrainTimeout:         drainTimeout,
+		TaskTimeout:          taskTimeout,
+		Middlewares:          mws,
+		Queues:               options.ActivityQueues,
+		QueueGate:            gate,
+		RateLimits:           toRateLimits(options.ActivityRateLimits),
+		TaskStuckHandler:     stuckHandler,
+		MaxStuckReplacements: maxStuckReplacements,
 	})
 
 	return activityWorker
+}
+
+// adaptStuckHandler converts the public stuck-task callback into the engine form.
+func adaptStuckHandler(h func(TaskStuckInfo)) func(internal.StuckTask) {
+	if h == nil {
+		return nil
+	}
+
+	return func(st internal.StuckTask) {
+		h(TaskStuckInfo{
+			Kind:                   st.Kind,
+			InstanceID:             st.InstanceID,
+			ExecutionID:            st.ExecutionID,
+			TaskID:                 st.TaskID,
+			Queue:                  st.Queue,
+			Reason:                 StuckReason(st.Reason),
+			Duration:               st.Duration,
+			ReplacementGranted:     st.ReplacementGranted,
+			MaxReplacementsReached: st.MaxReplacementsReached,
+		})
+	}
 }
 
 // toRateLimits converts the public per-queue limits into the internal form.
@@ -164,13 +219,13 @@ func toRateLimits(limits map[workflow.Queue]QueueRateLimit) map[core.Queue]inter
 
 	out := make(map[core.Queue]internal.RateLimit, len(limits))
 	for q, rl := range limits {
-		out[core.Queue(q)] = internal.RateLimit{PerSecond: rl.PerSecond, Burst: rl.Burst}
+		out[q] = internal.RateLimit{PerSecond: rl.PerSecond, Burst: rl.Burst}
 	}
 
 	return out
 }
 
-func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout, taskTimeout time.Duration) worker {
+func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
 	if options == nil {
 		options = &DefaultOptions.WorkflowWorkerOptions
 	}
@@ -184,20 +239,23 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 
 	workflowWorker := internal.NewWorkflowWorker(backend, registry, internal.WorkflowWorkerOptions{
 		WorkerOptions: internal.WorkerOptions{
-			Pollers:             options.WorkflowPollers,
-			PollingInterval:     options.WorkflowPollingInterval,
-			MaxPollingInterval:  resolveMaxPollingInterval(options.MaxWorkflowPollingInterval, taskReady(backend)),
-			BackoffMultiplier:   options.WorkflowPollingBackoffMultiplier,
-			MaxParallelTasks:    resolveMaxParallel(options.MaxParallelWorkflowTasks),
-			BatchSize:           workflowBatchSize,
-			BatchMetric:         metrickeys.WorkflowTaskBatchClaimed,
-			ClaimDurationMetric: metrickeys.WorkflowTaskClaimDuration,
-			HeartbeatInterval:   options.WorkflowHeartbeatInterval,
-			PollTimeout:         options.WorkflowPollTimeout,
-			DrainTimeout:        drainTimeout,
-			TaskTimeout:         taskTimeout,
-			Middlewares:         mws,
-			Queues:              options.WorkflowQueues,
+			Pollers:              options.WorkflowPollers,
+			PollingInterval:      options.WorkflowPollingInterval,
+			MaxPollingInterval:   resolveMaxPollingInterval(options.MaxWorkflowPollingInterval, taskReady(backend)),
+			BackoffMultiplier:    options.WorkflowPollingBackoffMultiplier,
+			MaxParallelTasks:     resolveMaxParallel(options.MaxParallelWorkflowTasks),
+			BatchSize:            workflowBatchSize,
+			BatchMetric:          metrickeys.WorkflowTaskBatchClaimed,
+			ClaimDurationMetric:  metrickeys.WorkflowTaskClaimDuration,
+			HeartbeatInterval:    options.WorkflowHeartbeatInterval,
+			PollTimeout:          options.WorkflowPollTimeout,
+			DrainTimeout:         drainTimeout,
+			TaskTimeout:          taskTimeout,
+			Middlewares:          mws,
+			Queues:               options.WorkflowQueues,
+			QueueGate:            gate,
+			TaskStuckHandler:     stuckHandler,
+			MaxStuckReplacements: maxStuckReplacements,
 		},
 		Hooks:                     hooks,
 		WorkflowExecutorCache:     options.WorkflowExecutorCache,
@@ -213,6 +271,8 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 // To stop the worker, cancel the context passed to Start. To wait for completion of the active
 // tasks, call `WaitForCompletion`.
 func (w *Worker) Start(ctx context.Context) error {
+	w.warnIfOverPoolBudget()
+
 	for _, worker := range w.workers {
 		if err := worker.Start(ctx); err != nil {
 			return fmt.Errorf("starting worker: %w", err)
@@ -220,6 +280,57 @@ func (w *Worker) Start(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// warnIfOverPoolBudget logs a warning when configured task slots plus pollers
+// exceed the backend's connection pool, since work then waits on connections
+// instead of failing fast.
+func (w *Worker) warnIfOverPoolBudget() {
+	reporter, ok := w.backend.(backend.PoolConfigReporter)
+	if !ok {
+		return
+	}
+
+	maxOpen := reporter.MaxOpenConnections()
+	if maxOpen <= 0 {
+		return
+	}
+
+	logger := w.backend.Options().Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	var slots, pollers int
+	unlimited := false
+	for _, wk := range w.workers {
+		budgeted, ok := wk.(interface {
+			ConcurrencyBudget() (int, int)
+		})
+		if !ok {
+			continue
+		}
+
+		s, p := budgeted.ConcurrencyBudget()
+		pollers += p
+		if s <= 0 {
+			unlimited = true
+			continue
+		}
+		slots += s
+	}
+
+	if unlimited {
+		logger.Warn("worker task concurrency is unlimited; database connection pool budget cannot be bounded",
+			"max_open_conns", maxOpen, "pollers", pollers)
+		return
+	}
+
+	if slots+pollers > maxOpen {
+		logger.Warn("worker concurrency budget exceeds database connection pool",
+			"task_slots", slots, "pollers", pollers,
+			"required_connections", slots+pollers, "max_open_conns", maxOpen)
+	}
 }
 
 // WaitForCompletion waits for all active tasks to complete.
@@ -266,6 +377,83 @@ func (w *Worker) Scheduler() *scheduler.Scheduler {
 // mutate it after workers have started.
 func (w *Worker) Registry() *registry.Registry {
 	return w.registry
+}
+
+// PauseQueue stops this worker from polling the given queue at runtime. Tasks
+// already in flight finish normally; new tasks remain in the backend until
+// ResumeQueue is called. Pausing an already-paused queue is a no-op.
+func (w *Worker) PauseQueue(queue workflow.Queue) error {
+	q, err := controlQueue(queue)
+	if err != nil {
+		return err
+	}
+
+	w.queueGate.Pause(q)
+	return nil
+}
+
+// ResumeQueue resumes polling a queue previously paused with PauseQueue.
+func (w *Worker) ResumeQueue(queue workflow.Queue) error {
+	q, err := controlQueue(queue)
+	if err != nil {
+		return err
+	}
+
+	w.queueGate.Resume(q)
+	return nil
+}
+
+// IsQueuePaused reports whether the given queue is currently paused on this
+// worker.
+func (w *Worker) IsQueuePaused(queue workflow.Queue) bool {
+	return w.queueGate.IsPaused(queue)
+}
+
+// SetActivityRateLimit changes the per-queue activity rate limit at runtime.
+// PerSecond <= 0 removes the limit (the queue becomes unlimited). The new limit
+// takes effect on the next poll and resets the queue's burst bucket.
+//
+// The limit is per worker process: with N workers the effective ceiling is N
+// times the configured rate. Size accordingly, or run a single dedicated
+// worker for a strict global cap.
+func (w *Worker) SetActivityRateLimit(queue workflow.Queue, limit QueueRateLimit) error {
+	q, err := controlQueue(queue)
+	if err != nil {
+		return err
+	}
+	if len(w.activityRateLimiters) == 0 {
+		return fmt.Errorf("worker has no activity worker")
+	}
+
+	for _, c := range w.activityRateLimiters {
+		c.SetRateLimit(q, internal.RateLimit{PerSecond: limit.PerSecond, Burst: limit.Burst})
+	}
+	return nil
+}
+
+// ClearActivityRateLimit removes any activity rate limit for the given queue.
+func (w *Worker) ClearActivityRateLimit(queue workflow.Queue) error {
+	return w.SetActivityRateLimit(queue, QueueRateLimit{})
+}
+
+// ActivityRateLimit returns the currently configured activity rate limit for
+// the given queue.
+func (w *Worker) ActivityRateLimit(queue workflow.Queue) (QueueRateLimit, bool) {
+	for _, c := range w.activityRateLimiters {
+		if rl, ok := c.GetRateLimit(queue); ok {
+			return QueueRateLimit{PerSecond: rl.PerSecond, Burst: rl.Burst}, true
+		}
+	}
+
+	return QueueRateLimit{}, false
+}
+
+func controlQueue(queue workflow.Queue) (core.Queue, error) {
+	q := queue
+	if err := core.ValidQueue(q); err != nil {
+		return "", fmt.Errorf("invalid queue %q: %w", queue, err)
+	}
+	return q, nil
 }
 
 // validateQueues panics if any configured queue name is invalid. Worker

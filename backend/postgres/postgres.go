@@ -55,7 +55,7 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 	}
 
 	// Apply payload-size limits and other derived defaults after all options are set.
-	options.Options.Finalize()
+	options.Finalize()
 
 	// Build a URL DSN so credentials and query values are escaped correctly
 	// (a keyword DSN breaks on passwords containing spaces or quotes).
@@ -126,7 +126,7 @@ func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
 	}
 
 	// Apply payload-size limits and other derived defaults after all options are set.
-	options.Options.Finalize()
+	options.Finalize()
 
 	b := &postgresBackend{
 		dsn:            "",
@@ -182,6 +182,16 @@ func (pb *postgresBackend) qctx(ctx context.Context) (context.Context, context.C
 
 func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {
 	return true
+}
+
+// MaxOpenConnections reports the pool's configured maximum open connections, or
+// 0 when unlimited. It implements backend.PoolConfigReporter.
+func (pb *postgresBackend) MaxOpenConnections() int {
+	if pb.db == nil {
+		return 0
+	}
+
+	return pb.db.Stats().MaxOpenConnections
 }
 
 func (pb *postgresBackend) Close() error {

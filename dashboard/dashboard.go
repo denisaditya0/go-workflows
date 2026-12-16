@@ -100,6 +100,12 @@ func NewServeMux(opts Options) *http.ServeMux {
 	d.handle(mux, "POST /api/schedules/{id}/resume", d.handleResumeSchedule)
 	d.handle(mux, "POST /api/schedules/{id}/trigger", d.handleTriggerSchedule)
 
+	d.handle(mux, "GET /api/queues/{queue}", d.handleGetQueue)
+	d.handle(mux, "POST /api/queues/{queue}/pause", d.handlePauseQueue)
+	d.handle(mux, "POST /api/queues/{queue}/resume", d.handleResumeQueue)
+	d.handle(mux, "PUT /api/queues/{queue}/rate-limit", d.handleSetQueueRateLimit)
+	d.handle(mux, "DELETE /api/queues/{queue}/rate-limit", d.handleClearQueueRateLimit)
+
 	return mux
 }
 

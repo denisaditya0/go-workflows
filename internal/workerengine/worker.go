@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -33,6 +34,11 @@ type Worker[Task, TaskResult any] struct {
 
 	taskQueue *workQueue[Task]
 
+	// queueGate filters runtime-paused queues out of polling. It is shared with
+	// the other engine worker so pausing a queue applies to workflow and
+	// activity polling alike.
+	queueGate *QueueGate
+
 	// batchSize is the maximum number of tasks claimed per poll. 1 disables batching.
 	batchSize int
 
@@ -52,6 +58,10 @@ type Worker[Task, TaskResult any] struct {
 	// shutdown exceeds DrainTimeout so stuck tasks can observe cancellation.
 	drainCtx    context.Context
 	drainCancel context.CancelFunc
+
+	// stuckReplacements counts stuck tasks that were granted a replacement slot
+	// and are still running. Bounded by options.MaxStuckReplacements.
+	stuckReplacements atomic.Int32
 }
 
 type WorkerOptions struct {
@@ -92,6 +102,10 @@ type WorkerOptions struct {
 	// Queues is the set of queues this worker consumes.
 	Queues []core.Queue
 
+	// QueueGate tracks runtime-paused queues. Nil creates an empty gate; pass a
+	// shared gate to pause workflow and activity polling together.
+	QueueGate *QueueGate
+
 	// BatchSize is the maximum number of tasks claimed per poll. Values below 2
 	// disable batching (one task per poll).
 	BatchSize int
@@ -105,6 +119,13 @@ type WorkerOptions struct {
 	// RateLimits caps how many activity tasks this worker starts per second, per
 	// queue. Queues without an entry are unlimited. Nil disables gating.
 	RateLimits map[core.Queue]RateLimit
+
+	// TaskStuckHandler is called when an in-flight task is marked stuck.
+	TaskStuckHandler func(StuckTask)
+
+	// MaxStuckReplacements caps how many stuck tasks may free their worker slot
+	// early to admit replacement work. 0 disables replacement slots.
+	MaxStuckReplacements int
 }
 
 func NewWorker[Task, TaskResult any](
@@ -138,10 +159,16 @@ func NewWorker[Task, TaskResult any](
 		m = b.Metrics()
 	}
 
+	gate := options.QueueGate
+	if gate == nil {
+		gate = NewQueueGate()
+	}
+
 	return &Worker[Task, TaskResult]{
 		tw:             tw,
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
+		queueGate:      gate,
 		batchSize:      batchSize,
 		metrics:        m,
 		logger:         b.Options().Logger,
@@ -223,6 +250,15 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 		case <-ctx.Done():
 			return
 		default:
+		}
+
+		if len(w.activeQueues()) == 0 {
+			// Every configured queue is paused: wait briefly without reserving
+			// a slot or issuing a claim.
+			if err := waitForRateLimit(ctx); err != nil {
+				return
+			}
+			continue
 		}
 
 		// Reserve slots for the work we are about to claim. When batching is
@@ -335,7 +371,12 @@ func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]
 	start := time.Now()
 	defer w.recordClaimDuration(start)
 
-	tasks, err := w.tw.GetBatch(ctx, w.options.Queues, limit)
+	queues := w.activeQueues()
+	if len(queues) == 0 {
+		return nil, nil
+	}
+
+	tasks, err := w.tw.GetBatch(ctx, queues, limit)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, nil
@@ -404,21 +445,36 @@ func (w *Worker[Task, TaskResult]) dispatcher() {
 	for t := range w.taskQueue.tasks {
 		wg.Add(1)
 
-		t := t
-		go func() {
-			defer w.taskQueue.release()
+		go func(t *Task) {
 			defer wg.Done()
+
+			var released atomic.Bool
+			releaseSlot := func() {
+				if released.CompareAndSwap(false, true) {
+					w.taskQueue.release()
+				}
+			}
+			defer releaseSlot()
+
+			run := &taskRun{
+				started: time.Now(),
+				grantReplacement: func() (bool, bool) {
+					return w.grantReplacementSlot(releaseSlot)
+				},
+			}
+			defer func() {
+				if run.replacementGranted.Load() {
+					w.stuckReplacements.Add(-1)
+				}
+			}()
 
 			// Tasks run on a context rooted at drainCtx rather than the caller's
 			// context, so in-flight work can finish after the root context is
 			// canceled, while still being cancellable on a drain timeout.
-			taskCtx, cancelTask := context.WithCancel(w.drainCtx)
-			defer cancelTask()
-
-			if err := w.handle(taskCtx, t); err != nil {
-				w.logger.ErrorContext(taskCtx, "error handling task", "error", err)
+			if err := w.handleTask(w.drainCtx, t, run); err != nil {
+				w.logger.ErrorContext(w.drainCtx, "error handling task", "error", err)
 			}
-		}()
+		}(t)
 	}
 
 	// Wait for all pending tasks to finish
@@ -429,6 +485,16 @@ func (w *Worker[Task, TaskResult]) dispatcher() {
 }
 
 func (w *Worker[Task, TaskResult]) handle(ctx context.Context, t *Task) error {
+	return w.handleTask(ctx, t, nil)
+}
+
+func (w *Worker[Task, TaskResult]) handleTask(ctx context.Context, t *Task, run *taskRun) error {
+	started := time.Now()
+	if run != nil {
+		started = run.started
+	}
+	baseInfo := describeTask(t)
+
 	// Create a cancelable context for this task so we can abort processing on heartbeat failure
 	taskCtx, cancelTask := context.WithCancel(ctx)
 	defer cancelTask()
@@ -437,6 +503,57 @@ func (w *Worker[Task, TaskResult]) handle(ctx context.Context, t *Task) error {
 		taskCtx, cancelTimeout = context.WithTimeout(taskCtx, w.options.TaskTimeout)
 		defer cancelTimeout()
 	}
+
+	var stuckOnce sync.Once
+	onStuck := func(reason string) {
+		stuckOnce.Do(func() {
+			info := baseInfo
+			info.Reason = reason
+			info.Duration = time.Since(started)
+			if run != nil {
+				granted, capped := run.tryReplaceSlot()
+				info.ReplacementGranted = granted
+				info.MaxReplacementsReached = capped
+			}
+			w.reportStuckTask(info)
+		})
+	}
+
+	// Watch for task context cancellation while the task is still running so a
+	// task that exceeds TaskTimeout, loses its lease, or survives DrainTimeout is
+	// reported as stuck. Wait for the watcher before returning so the dispatcher
+	// observes the final replacement state.
+	finished := make(chan struct{})
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+
+		select {
+		case <-finished:
+			return
+		case <-taskCtx.Done():
+			select {
+			case <-finished:
+				return
+			default:
+			}
+
+			var reason string
+			switch {
+			case errors.Is(taskCtx.Err(), context.DeadlineExceeded):
+				reason = "timeout"
+			case errors.Is(ctx.Err(), context.Canceled):
+				reason = "drain timeout"
+			default:
+				reason = "lease lost"
+			}
+			onStuck(reason)
+		}
+	}()
+	defer func() {
+		close(finished)
+		<-watchDone
+	}()
 
 	if w.options.HeartbeatInterval > 0 {
 		// Start heartbeat while processing task.
@@ -493,7 +610,12 @@ func (w *Worker[Task, TaskResult]) poll(ctx context.Context, timeout time.Durati
 	start := time.Now()
 	defer w.recordClaimDuration(start)
 
-	task, err := w.tw.Get(ctx, w.options.Queues)
+	queues := w.activeQueues()
+	if len(queues) == 0 {
+		return nil, nil
+	}
+
+	task, err := w.tw.Get(ctx, queues)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, nil
@@ -503,4 +625,44 @@ func (w *Worker[Task, TaskResult]) poll(ctx context.Context, timeout time.Durati
 	}
 
 	return task, nil
+}
+
+// activeQueues returns the configured queues that are not currently paused.
+func (w *Worker[Task, TaskResult]) activeQueues() []core.Queue {
+	if w.queueGate == nil {
+		return w.options.Queues
+	}
+	return w.queueGate.filter(w.options.Queues)
+}
+
+// SetRateLimit updates a queue's rate limit at runtime. It reports false when
+// the task worker does not support rate limits (e.g. workflow workers).
+func (w *Worker[Task, TaskResult]) SetRateLimit(queue core.Queue, limit RateLimit) bool {
+	c, ok := w.tw.(interface {
+		SetRateLimit(core.Queue, RateLimit)
+	})
+	if !ok {
+		return false
+	}
+
+	c.SetRateLimit(queue, limit)
+	return true
+}
+
+// GetRateLimit returns the current limit for a queue, if supported and set.
+func (w *Worker[Task, TaskResult]) GetRateLimit(queue core.Queue) (RateLimit, bool) {
+	c, ok := w.tw.(interface {
+		GetRateLimit(core.Queue) (RateLimit, bool)
+	})
+	if !ok {
+		return RateLimit{}, false
+	}
+
+	return c.GetRateLimit(queue)
+}
+
+// ConcurrencyBudget reports the configured task-slot cap (0 = unlimited) and
+// poller count, for pool-budget checks.
+func (w *Worker[Task, TaskResult]) ConcurrencyBudget() (slots, pollers int) {
+	return w.options.MaxParallelTasks, w.options.Pollers
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/scheduler"
+	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -36,6 +37,18 @@ type WorkflowControl interface {
 	CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance) error
 	TerminateWorkflowInstance(ctx context.Context, instance *workflow.Instance, reason string) error
 	RemoveWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) error
+}
+
+// QueueControl is optional runtime admission control for worker queues,
+// satisfied by *worker.Worker and *worker.WorkflowOrchestrator. When nil, queue
+// routes return 501 Not Implemented.
+type QueueControl interface {
+	PauseQueue(queue workflow.Queue) error
+	ResumeQueue(queue workflow.Queue) error
+	IsQueuePaused(queue workflow.Queue) bool
+	SetActivityRateLimit(queue workflow.Queue, limit worker.QueueRateLimit) error
+	ClearActivityRateLimit(queue workflow.Queue) error
+	ActivityRateLimit(queue workflow.Queue) (worker.QueueRateLimit, bool)
 }
 
 // ScheduleManager is satisfied by *scheduler.Scheduler.
@@ -61,6 +74,11 @@ type Options struct {
 
 	// Scheduler is optional. When nil, schedule routes return 501.
 	Scheduler ScheduleManager
+
+	// QueueControl is optional runtime admission control (pause/resume and
+	// activity rate limits). Pass the worker.Worker handling the queues. When
+	// nil, queue routes return 501.
+	QueueControl QueueControl
 
 	// Registry is optional. When set (e.g. worker.Registry()), the dashboard can
 	// list registered workflow/activity names; otherwise that route returns 501.
