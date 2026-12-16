@@ -683,7 +683,9 @@ func (e *executor) handleSubWorkflowCompleted(event *history.Event, a *history.S
 
 func (e *executor) handleSignalReceived(event *history.Event, a *history.SignalReceivedAttributes) error {
 	// Send signal to workflow channel
-	workflowstate.ReceiveSignal(e.workflowState, a.Name, a.Arg)
+	if err := workflowstate.ReceiveSignal(e.workflowState, a.Name, a.Arg); err != nil {
+		return err
+	}
 
 	return e.workflow.Continue()
 }

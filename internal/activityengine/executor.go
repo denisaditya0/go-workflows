@@ -43,6 +43,10 @@ func NewExecutor(
 }
 
 func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTask) (payload.Payload, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	a := task.Event.Attributes.(*history.ActivityScheduledAttributes)
 
 	// Add activity state to context
@@ -112,6 +116,16 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 	args, addContext, err := args.InputsToArgs(e.converter, activityFn, a.Inputs)
 	if err != nil {
 		return nil, workflowerrors.NewPermanentError(fmt.Errorf("converting activity inputs: %w", err))
+	}
+
+	// Do not invoke an activity whose attempt context is already canceled.
+	if err := activityCtx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, workflowerrors.NewTimeoutError(fmt.Sprintf(
+				"activity %q exceeded its start-to-close timeout of %s (attempt %d)",
+				a.Name, a.StartToCloseTimeout, a.Attempt))
+		}
+		return nil, err
 	}
 
 	// Execute activity

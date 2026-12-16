@@ -166,3 +166,34 @@ func TestExecutor_ExecuteActivity(t *testing.T) {
 		})
 	}
 }
+
+// TestExecutor_ExecuteActivity_CanceledContextDoesNotRun verifies an activity is
+// not invoked when the task context is already canceled (e.g. lease lost, drain).
+func TestExecutor_ExecuteActivity_CanceledContextDoesNotRun(t *testing.T) {
+	invoked := false
+	a := func(context.Context) error {
+		invoked = true
+		return nil
+	}
+	r := registry.New()
+	require.NoError(t, r.RegisterActivity(a))
+
+	e := &Executor{
+		logger:    slog.Default(),
+		r:         r,
+		converter: converter.DefaultConverter,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := e.ExecuteActivity(ctx, &backend.ActivityTask{
+		ID:               uuid.New().String(),
+		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
+		Event: history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled,
+			&history.ActivityScheduledAttributes{Name: fn.Name(a)}),
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+	require.False(t, invoked, "a canceled activity attempt must not start executing")
+}

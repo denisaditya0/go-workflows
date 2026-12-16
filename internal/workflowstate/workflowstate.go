@@ -47,7 +47,7 @@ func AsDecodingSettable[T any](cv converter.Converter, name string, f sync.Setta
 }
 
 type signalChannel struct {
-	receive func(payload.Payload)
+	receive func(payload.Payload) error
 	channel interface{}
 }
 

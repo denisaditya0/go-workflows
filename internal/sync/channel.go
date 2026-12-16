@@ -49,6 +49,16 @@ func NewBufferedChannel[T any](size int) Channel[T] {
 	}
 }
 
+// NewUnboundedChannel returns a channel with no capacity limit. Sending never
+// blocks on a full buffer: Send queues directly and SendNonblocking always
+// succeeds. size < 0 marks the channel as unbounded.
+func NewUnboundedChannel[T any]() Channel[T] {
+	return &channel[T]{
+		c:    make([]T, 0),
+		size: -1,
+	}
+}
+
 type channel[T any] struct {
 	c         []T
 	receivers []*Receiver[T]
@@ -237,7 +247,7 @@ func (c *channel[T]) tryReceive() (v T, ok bool, rok bool) {
 }
 
 func (c *channel[T]) hasCapacity() bool {
-	return len(c.c) < c.size
+	return c.size < 0 || len(c.c) < c.size
 }
 
 func (c *channel[T]) AddReceiveCallback(cb *Receiver[T]) {

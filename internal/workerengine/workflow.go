@@ -78,6 +78,16 @@ func (wtw *WorkflowTaskWorker) Start(ctx context.Context, queues []core.Queue) e
 	return nil
 }
 
+func (wtw *WorkflowTaskWorker) evictCachedExecutor(ctx context.Context, instance *core.WorkflowInstance, logger *slog.Logger) {
+	if wtw.cache == nil {
+		return
+	}
+
+	if err := wtw.cache.Evict(ctx, instance); err != nil {
+		logger.ErrorContext(ctx, "could not evict workflow executor from cache", "error", err)
+	}
+}
+
 // Complete implements TaskWorker.
 func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.ExecutionResult, t *backend.WorkflowTask) error {
 	logger := wtw.logger.With(
@@ -97,11 +107,7 @@ func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.Ex
 		}
 
 		// Workflow is finished, explicitly evict from cache (if one is used)
-		if wtw.cache != nil {
-			if err := wtw.cache.Evict(ctx, t.WorkflowInstance); err != nil {
-				logger.ErrorContext(ctx, "could not evict workflow executor from cache", "error", err)
-			}
-		}
+		wtw.evictCachedExecutor(ctx, t.WorkflowInstance, logger)
 	}
 
 	wtw.backend.Metrics().Counter(metrickeys.ActivityTaskScheduled, metrics.Tags{}, int64(len(result.ActivityEvents)))
@@ -109,6 +115,9 @@ func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.Ex
 	if err := wtw.backend.CompleteWorkflowTask(
 		ctx, t, state, result.Executed, result.ActivityEvents, result.TimerEvents, result.WorkflowEvents); err != nil {
 		logger.ErrorContext(ctx, "could not complete workflow task", "error", err)
+		// The executor has already advanced in memory. Evict it so the retry replays
+		// committed history instead of failing with "older history than current state".
+		wtw.evictCachedExecutor(ctx, t.WorkflowInstance, logger)
 		return fmt.Errorf("completing workflow task: %w", err)
 	}
 
@@ -190,6 +199,10 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	timer.Stop()
 
 	if err != nil {
+		// Any error may have left the cached executor partially advanced; drop it so the
+		// next attempt replays from committed history.
+		wtw.evictCachedExecutor(ctx, t.WorkflowInstance, wtw.logger)
+
 		// A cancellation (e.g. shutdown/drain or a failed heartbeat) is not a poison
 		// failure and must never count toward quarantine.
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

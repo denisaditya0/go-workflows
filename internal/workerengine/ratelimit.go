@@ -82,34 +82,66 @@ func (b *rateBucket) take(now time.Time) bool {
 }
 
 // rateLimiter holds one bucket per rate-limited queue. Queues without a bucket
-// are unlimited.
+// are unlimited. The bucket map and limits are guarded so limits can be changed
+// while pollers call allow/capacity/consume concurrently.
 type rateLimiter struct {
+	mu      sync.RWMutex
 	buckets map[core.Queue]*rateBucket
+	limits  map[core.Queue]RateLimit
 }
 
-// newRateLimiter returns nil when no queue has a positive rate, so the caller
-// can skip gating entirely.
+// newRateLimiter returns an empty (fully unlimited) limiter when no queue has a
+// positive rate. It is always non-nil so limits can be enabled at runtime.
 func newRateLimiter(limits map[core.Queue]RateLimit, now time.Time) *rateLimiter {
-	buckets := make(map[core.Queue]*rateBucket, len(limits))
+	l := &rateLimiter{
+		buckets: make(map[core.Queue]*rateBucket, len(limits)),
+		limits:  make(map[core.Queue]RateLimit, len(limits)),
+	}
+
 	for q, rl := range limits {
 		if rl.PerSecond <= 0 {
 			continue
 		}
 
-		buckets[q] = newRateBucket(rl, now)
+		l.limits[q] = rl
+		l.buckets[q] = newRateBucket(rl, now)
 	}
 
-	if len(buckets) == 0 {
-		return nil
+	return l
+}
+
+// setLimit sets or clears (PerSecond <= 0) the limit for a queue at runtime.
+// A changed limit resets the queue's bucket to a full burst so the new rate
+// takes effect immediately.
+func (l *rateLimiter) setLimit(q core.Queue, rl RateLimit, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if rl.PerSecond <= 0 {
+		delete(l.buckets, q)
+		delete(l.limits, q)
+		return
 	}
 
-	return &rateLimiter{buckets: buckets}
+	l.limits[q] = rl
+	l.buckets[q] = newRateBucket(rl, now)
+}
+
+func (l *rateLimiter) getLimit(q core.Queue) (RateLimit, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	rl, ok := l.limits[q]
+	return rl, ok
 }
 
 // allow returns the queues that currently have at least one token, so a poll
 // only asks the backend for work it is willing to start. Queues without a
 // bucket are always allowed.
 func (l *rateLimiter) allow(queues []core.Queue, now time.Time) []core.Queue {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
 	allowed := make([]core.Queue, 0, len(queues))
 
 	for _, q := range queues {
@@ -126,6 +158,9 @@ func (l *rateLimiter) allow(queues []core.Queue, now time.Time) []core.Queue {
 // capacity reports how many tasks may be claimed across the given queues, or -1
 // when the limit cannot be determined because an unlimited queue is included.
 func (l *rateLimiter) capacity(queues []core.Queue, now time.Time) int {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
 	total := 0
 
 	for _, q := range queues {
@@ -144,6 +179,9 @@ func (l *rateLimiter) capacity(queues []core.Queue, now time.Time) int {
 // poller won the race, which at worst overshoots the configured rate by the
 // number of concurrent pollers.
 func (l *rateLimiter) consume(q core.Queue, now time.Time) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
 	if b, ok := l.buckets[q]; ok {
 		b.take(now)
 	}

@@ -36,6 +36,9 @@ func SideEffect[TResult any](ctx Context, f func(ctx Context) TResult) Future[TR
 		payload, err := cv.To(r)
 		if err != nil {
 			future.Set(*new(TResult), err)
+			cmd.Done()
+			wfState.RemoveFuture(scheduleEventID)
+			return future
 		}
 
 		cmd.SetResult(payload)

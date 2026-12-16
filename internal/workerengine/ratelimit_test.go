@@ -2,6 +2,7 @@ package workerengine
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,13 +12,81 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRateLimiter_NilWhenDisabled(t *testing.T) {
+func TestRateLimiter_EmptyIsUnlimited(t *testing.T) {
 	now := time.Now()
 
-	require.Nil(t, newRateLimiter(nil, now))
-	require.Nil(t, newRateLimiter(map[core.Queue]RateLimit{
+	rl := newRateLimiter(nil, now)
+	require.NotNil(t, rl)
+	require.Equal(t, []core.Queue{"a"}, rl.allow([]core.Queue{"a"}, now))
+	require.Equal(t, -1, rl.capacity([]core.Queue{"a"}, now))
+
+	rl = newRateLimiter(map[core.Queue]RateLimit{
 		"q": {PerSecond: 0, Burst: 5},
-	}, now))
+	}, now)
+	require.NotNil(t, rl)
+	require.Equal(t, []core.Queue{"q"}, rl.allow([]core.Queue{"q"}, now))
+	require.Equal(t, -1, rl.capacity([]core.Queue{"q"}, now))
+}
+
+func TestRateLimiter_SetLimitAtRuntime(t *testing.T) {
+	now := time.Now()
+	rl := newRateLimiter(nil, now)
+	queues := []core.Queue{"q"}
+
+	// Initially unlimited.
+	require.Equal(t, queues, rl.allow(queues, now))
+	require.Equal(t, -1, rl.capacity(queues, now))
+
+	// Enable a limit at runtime.
+	rl.setLimit("q", RateLimit{PerSecond: 1, Burst: 1}, now)
+	got, ok := rl.getLimit("q")
+	require.True(t, ok)
+	require.Equal(t, RateLimit{PerSecond: 1, Burst: 1}, got)
+	require.Equal(t, queues, rl.allow(queues, now))
+	rl.consume("q", now)
+	require.Empty(t, rl.allow(queues, now))
+	require.Equal(t, 0, rl.capacity(queues, now))
+
+	// Changing the limit resets the bucket to a full burst immediately.
+	rl.setLimit("q", RateLimit{PerSecond: 100, Burst: 2}, now)
+	require.Equal(t, 2, rl.capacity(queues, now))
+	require.Equal(t, queues, rl.allow(queues, now))
+
+	// Clearing restores unlimited behavior.
+	rl.setLimit("q", RateLimit{}, now)
+	_, ok = rl.getLimit("q")
+	require.False(t, ok)
+	require.Equal(t, -1, rl.capacity(queues, now))
+	require.Equal(t, queues, rl.allow(queues, now))
+}
+
+func TestRateLimiter_ConcurrentReload(t *testing.T) {
+	now := time.Now()
+	rl := newRateLimiter(map[core.Queue]RateLimit{
+		"q": {PerSecond: 1000, Burst: 10},
+	}, now)
+	queues := []core.Queue{"q", "free"}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				_ = rl.allow(queues, now)
+				_ = rl.capacity(queues, now)
+				rl.consume("q", now)
+			}
+		}()
+	}
+
+	for i := 0; i < 200; i++ {
+		rl.setLimit("q", RateLimit{PerSecond: float64(i%5 + 1), Burst: i%3 + 1}, now)
+		if i%7 == 0 {
+			rl.setLimit("q", RateLimit{}, now)
+		}
+	}
+	wg.Wait()
 }
 
 func TestRateLimiter_AllowAndConsume(t *testing.T) {

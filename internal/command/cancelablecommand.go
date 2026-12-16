@@ -36,7 +36,7 @@ func (c *cancelableCommand) HandleCancel() {
 
 func (c *cancelableCommand) Done() {
 	switch c.state {
-	case CommandState_Committed, CommandState_Canceled:
+	case CommandState_Committed, CommandState_CancelPending, CommandState_Canceled:
 		c.state = CommandState_Done
 		if c.whenDone != nil {
 			c.whenDone()

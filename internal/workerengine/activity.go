@@ -58,6 +58,7 @@ type ActivityTaskWorker struct {
 func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Event, task *backend.ActivityTask) error {
 	if err := atw.backend.CompleteActivityTask(ctx, task, result); err != nil {
 		atw.backend.Options().Logger.Error("completing activity task", "error", err)
+		return fmt.Errorf("completing activity task: %w", err)
 	}
 
 	return nil
@@ -89,6 +90,11 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	err := atw.middlewares.ExecuteActivity(ctx, params, func(ctx context.Context) error {
 		result, execErr := atw.activityTaskExecutor.ExecuteActivity(ctx, task)
 		params.Result = result
+		if ctx.Err() != nil {
+			// The task context was canceled (drain, task timeout, or lost lease).
+			// Abort without reporting a spurious ActivityFailed event.
+			return ctx.Err()
+		}
 		event = atw.resultToEvent(task.Event.ScheduleEventID, result, execErr)
 
 		return nil
@@ -106,6 +112,23 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 
 func (atw *ActivityTaskWorker) Extend(ctx context.Context, task *backend.ActivityTask) error {
 	return atw.backend.ExtendActivityTask(ctx, task)
+}
+
+// SetRateLimit changes a queue's rate limit at runtime. PerSecond <= 0 removes
+// the limit (the queue becomes unlimited).
+func (atw *ActivityTaskWorker) SetRateLimit(queue core.Queue, limit RateLimit) {
+	if atw.rateLimiter == nil {
+		return
+	}
+	atw.rateLimiter.setLimit(queue, limit, time.Now())
+}
+
+// GetRateLimit returns the configured limit for a queue, if any.
+func (atw *ActivityTaskWorker) GetRateLimit(queue core.Queue) (RateLimit, bool) {
+	if atw.rateLimiter == nil {
+		return RateLimit{}, false
+	}
+	return atw.rateLimiter.getLimit(queue)
 }
 
 func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {

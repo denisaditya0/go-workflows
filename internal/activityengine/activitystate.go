@@ -56,10 +56,19 @@ func (as *ActivityState) RecordHeartbeat(ctx context.Context, details any) error
 		as.hbMu.Unlock()
 		return nil
 	}
+	as.hbMu.Unlock()
+
+	if err := as.Heartbeat(ctx, details); err != nil {
+		// Leave hbLast untouched so a retry after a failure is not throttled
+		// into a false success.
+		return err
+	}
+
+	as.hbMu.Lock()
 	as.hbLast = time.Now()
 	as.hbMu.Unlock()
 
-	return as.Heartbeat(ctx, details)
+	return nil
 }
 
 type key int

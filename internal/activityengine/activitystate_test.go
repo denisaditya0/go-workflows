@@ -39,3 +39,24 @@ func TestActivityState_RecordHeartbeat_PropagatesLeaseLost(t *testing.T) {
 	err := as.RecordHeartbeat(context.Background(), "progress")
 	require.EqualError(t, err, "lease lost")
 }
+
+// TestActivityState_RecordHeartbeat_DoesNotHideFailureByThrottle reproduces a
+// live bug: RecordHeartbeat advances the throttle timestamp before calling the
+// backend, so a retry immediately after a failed heartbeat is throttled into a
+// false success (nil) instead of surfacing the error again.
+func TestActivityState_RecordHeartbeat_DoesNotHideFailureByThrottle(t *testing.T) {
+	as := NewActivityState("activity", 0, core.NewWorkflowInstance("i", "e"), slog.Default())
+	as.hbInterval = time.Hour
+
+	leaseLost := errors.New("activity lease lost")
+	calls := 0
+	as.Heartbeat = func(context.Context, any) error {
+		calls++
+		return leaseLost
+	}
+
+	require.ErrorIs(t, as.RecordHeartbeat(context.Background(), "one"), leaseLost)
+	require.ErrorIs(t, as.RecordHeartbeat(context.Background(), "two"), leaseLost,
+		"a retry after a failed heartbeat must not be throttled into false success")
+	require.Equal(t, 2, calls)
+}
