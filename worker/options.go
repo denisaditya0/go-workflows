@@ -91,6 +91,13 @@ type Options struct {
 	// worker with both workflow and activity task workers may take up to twice this
 	// long to drain. 0 (the default) waits indefinitely.
 	DrainTimeout time.Duration
+
+	// TaskTimeout bounds how long a single workflow or activity task may run,
+	// including the backend calls made while handling it. Without it a stalled
+	// backend can hold a pooled connection indefinitely. 0 (the default)
+	// disables the bound; callers that need long tasks should set an explicit,
+	// generous value rather than leaving it unbounded.
+	TaskTimeout time.Duration
 }
 
 type ActivityWorkerOptions struct {

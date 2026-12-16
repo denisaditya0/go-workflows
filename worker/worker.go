@@ -51,8 +51,8 @@ func New(backend backend.Backend, options *Options) *Worker {
 		options = &DefaultOptions
 	}
 
-	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout)
-	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout)
+	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout, options.TaskTimeout)
+	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout, options.TaskTimeout)
 
 	workers := []worker{workflowWorker, activityWorker}
 
@@ -91,14 +91,14 @@ func New(backend backend.Backend, options *Options) *Worker {
 func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0)})
+	return newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0, 0)})
 }
 
 // NewActivityWorker creates a worker that only processes activities.
 func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) *Worker {
 	registry := registry.New()
 
-	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil, 0)})
+	return newWorker(backend, registry, []worker{newActivityWorker(backend, registry, options, nil, 0, 0)})
 }
 
 func newWorker(backend backend.Backend, registry *registry.Registry, workers []worker) *Worker {
@@ -123,7 +123,7 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	}
 }
 
-func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout time.Duration) worker {
+func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout, taskTimeout time.Duration) worker {
 	if options == nil {
 		options = &DefaultOptions.ActivityWorkerOptions
 	}
@@ -147,6 +147,7 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 		HeartbeatInterval:   options.ActivityHeartbeatInterval,
 		PollTimeout:         options.ActivityPollTimeout,
 		DrainTimeout:        drainTimeout,
+		TaskTimeout:         taskTimeout,
 		Middlewares:         mws,
 		Queues:              options.ActivityQueues,
 		RateLimits:          toRateLimits(options.ActivityRateLimits),
@@ -169,7 +170,7 @@ func toRateLimits(limits map[workflow.Queue]QueueRateLimit) map[core.Queue]inter
 	return out
 }
 
-func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout time.Duration) worker {
+func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout, taskTimeout time.Duration) worker {
 	if options == nil {
 		options = &DefaultOptions.WorkflowWorkerOptions
 	}
@@ -194,6 +195,7 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			HeartbeatInterval:   options.WorkflowHeartbeatInterval,
 			PollTimeout:         options.WorkflowPollTimeout,
 			DrainTimeout:        drainTimeout,
+			TaskTimeout:         taskTimeout,
 			Middlewares:         mws,
 			Queues:              options.WorkflowQueues,
 		},

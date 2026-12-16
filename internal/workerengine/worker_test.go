@@ -531,6 +531,48 @@ func TestWorker_Handle(t *testing.T) {
 	})
 }
 
+// TestWorker_TaskTimeout verifies that a configured TaskTimeout bounds both
+// task execution and completion, and that leaving it at 0 preserves the old
+// cancel-only behavior.
+func TestWorker_TaskTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		timeout      time.Duration
+		wantDeadline bool
+	}{
+		{name: "configured", timeout: time.Second, wantDeadline: true},
+		{name: "disabled by default", timeout: 0, wantDeadline: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockBackend := createMockBackend()
+			mockTaskWorker := &mockTaskWorker{}
+			worker := NewWorker(mockBackend, mockTaskWorker, &WorkerOptions{
+				Pollers:          1,
+				MaxParallelTasks: 1,
+				TaskTimeout:      tc.timeout,
+			})
+
+			task := &testTask{ID: 1, Data: "test"}
+			result := &testResult{Output: "success"}
+
+			var executeCtx, completeCtx context.Context
+			mockTaskWorker.On("Execute", mock.Anything, task).
+				Run(func(args mock.Arguments) { executeCtx = args.Get(0).(context.Context) }).
+				Return(result, nil)
+			mockTaskWorker.On("Complete", mock.Anything, result, task).
+				Run(func(args mock.Arguments) { completeCtx = args.Get(0).(context.Context) }).
+				Return(nil)
+
+			require.NoError(t, worker.handle(context.Background(), task))
+
+			_, executeHasDeadline := executeCtx.Deadline()
+			_, completeHasDeadline := completeCtx.Deadline()
+			require.Equal(t, tc.wantDeadline, executeHasDeadline, "Execute context deadline")
+			require.Equal(t, tc.wantDeadline, completeHasDeadline, "Complete context deadline")
+		})
+	}
+}
+
 func TestWorker_HeartbeatTask(t *testing.T) {
 	t.Run("successful heartbeat", func(t *testing.T) {
 		mockBackend := createMockBackend()

@@ -40,8 +40,8 @@ func NewWorkflowOrchestrator(backend backend.Backend, options *Options) *Workflo
 	reg := registry.New()
 
 	// Create a regular worker with the registry
-	workflowWorker := newWorkflowWorker(backend, reg, &orchestratorOptions.WorkflowWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.Hooks, orchestratorOptions.DrainTimeout)
-	activityWorker := newActivityWorker(backend, reg, &orchestratorOptions.ActivityWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.DrainTimeout)
+	workflowWorker := newWorkflowWorker(backend, reg, &orchestratorOptions.WorkflowWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.Hooks, orchestratorOptions.DrainTimeout, orchestratorOptions.TaskTimeout)
+	activityWorker := newActivityWorker(backend, reg, &orchestratorOptions.ActivityWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.DrainTimeout, orchestratorOptions.TaskTimeout)
 	w := newWorker(backend, reg, []worker{workflowWorker, activityWorker})
 	c := client.New(backend, client.WithMiddleware(orchestratorOptions.Middlewares...))
 

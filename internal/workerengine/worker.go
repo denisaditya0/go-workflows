@@ -85,6 +85,10 @@ type WorkerOptions struct {
 	// before canceling them. 0 waits indefinitely.
 	DrainTimeout time.Duration
 
+	// TaskTimeout bounds a single task's processing, including its backend
+	// calls. 0 leaves task contexts cancel-only.
+	TaskTimeout time.Duration
+
 	// Queues is the set of queues this worker consumes.
 	Queues []core.Queue
 
@@ -428,6 +432,11 @@ func (w *Worker[Task, TaskResult]) handle(ctx context.Context, t *Task) error {
 	// Create a cancelable context for this task so we can abort processing on heartbeat failure
 	taskCtx, cancelTask := context.WithCancel(ctx)
 	defer cancelTask()
+	if w.options.TaskTimeout > 0 {
+		var cancelTimeout context.CancelFunc
+		taskCtx, cancelTimeout = context.WithTimeout(taskCtx, w.options.TaskTimeout)
+		defer cancelTimeout()
+	}
 
 	if w.options.HeartbeatInterval > 0 {
 		// Start heartbeat while processing task.
@@ -445,7 +454,7 @@ func (w *Worker[Task, TaskResult]) handle(ctx context.Context, t *Task) error {
 		return fmt.Errorf("executing task: %w", err)
 	}
 
-	return w.tw.Complete(ctx, result, t)
+	return w.tw.Complete(taskCtx, result, t)
 }
 
 func (w *Worker[Task, TaskResult]) heartbeatTask(ctx context.Context, task *Task, cancel func()) {
