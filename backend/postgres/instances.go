@@ -19,6 +19,8 @@ import (
 )
 
 func (pb *postgresBackend) CreateWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})
@@ -53,6 +55,8 @@ func (pb *postgresBackend) CreateWorkflowInstance(ctx context.Context, instance 
 }
 
 func (pb *postgresBackend) RemoveWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -67,6 +71,8 @@ func (pb *postgresBackend) RemoveWorkflowInstance(ctx context.Context, instance 
 }
 
 func (pb *postgresBackend) removeWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, tx *sql.Tx) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	row := tx.QueryRowContext(ctx, "SELECT state FROM instances WHERE instance_id = $1 AND execution_id = $2 LIMIT 1", instance.InstanceID, instance.ExecutionID)
 	var state core.WorkflowInstanceState
 	if err := row.Scan(&state); err != nil {
@@ -108,6 +114,8 @@ func (pb *postgresBackend) removeWorkflowInstance(ctx context.Context, instance 
 var _ backend.HistoryPager = (*postgresBackend)(nil)
 
 func (pb *postgresBackend) RemoveWorkflowInstances(ctx context.Context, options ...backend.RemovalOption) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	ro := backend.DefaultRemovalOptions
 	for _, opt := range options {
 		opt(&ro)
@@ -140,6 +148,8 @@ type instancePair struct {
 }
 
 func (pb *postgresBackend) selectFinishedInstancePairs(ctx context.Context, before time.Time, limit int) ([]instancePair, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	rows, err := pb.db.QueryContext(ctx,
 		"SELECT instance_id, execution_id FROM instances WHERE completed_at < $1 ORDER BY id LIMIT $2",
 		before, limit)
@@ -163,6 +173,8 @@ func (pb *postgresBackend) selectFinishedInstancePairs(ctx context.Context, befo
 }
 
 func (pb *postgresBackend) deleteInstancePairs(ctx context.Context, pairs []instancePair) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if len(pairs) == 0 {
 		return nil
 	}
@@ -205,6 +217,8 @@ func (pb *postgresBackend) deleteInstancePairs(ctx context.Context, pairs []inst
 }
 
 func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})
@@ -253,15 +267,21 @@ func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executi
 }
 
 func (pb *postgresBackend) GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	return pb.getWorkflowInstanceHistory(ctx, instance, lastSequenceID, 0)
 }
 
 // GetWorkflowInstanceHistoryPage returns at most limit events after afterSequenceID.
 func (pb *postgresBackend) GetWorkflowInstanceHistoryPage(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	return pb.getWorkflowInstanceHistory(ctx, instance, afterSequenceID, limit)
 }
 
 func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -336,6 +356,8 @@ func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, insta
 }
 
 func (pb *postgresBackend) GetWorkflowInstanceState(ctx context.Context, instance *workflow.Instance) (core.WorkflowInstanceState, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	row := pb.db.QueryRowContext(
 		ctx,
 		"SELECT state FROM instances WHERE instance_id = $1 AND execution_id = $2",
@@ -665,6 +687,8 @@ func stripFinishedResult(event *history.Event) *history.Event {
 
 // SignalWorkflow signals a running workflow instance
 func (pb *postgresBackend) SignalWorkflow(ctx context.Context, instanceID string, event *history.Event) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})

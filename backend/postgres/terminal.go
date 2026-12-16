@@ -13,6 +13,8 @@ import (
 // GetWorkflowInstanceTerminalEvent implements backend.WorkflowTerminalEventReader. It
 // reads only the most recent terminal event instead of the whole history.
 func (pb *postgresBackend) GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *workflow.Instance) (*history.Event, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

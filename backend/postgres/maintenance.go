@@ -13,6 +13,8 @@ var _ backend.MaintenanceLocker = (*postgresBackend)(nil)
 // connection is held until unlock (or the session ends), so another replica sees
 // the lock as taken.
 func (pb *postgresBackend) TryAcquireMaintenanceLock(ctx context.Context, name string) (func(), bool, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	conn, err := pb.db.Conn(ctx)
 	if err != nil {
 		return nil, false, err

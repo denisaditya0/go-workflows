@@ -20,6 +20,8 @@ func (pb *postgresBackend) PrepareActivityQueues(ctx context.Context, queues []w
 
 // GetActivityTask returns a pending activity task or nil if there are no pending activities
 func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tasks, err := pb.GetActivityTasks(ctx, queues, 1)
 	if err != nil {
 		return nil, err
@@ -32,6 +34,8 @@ func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []workflo
 
 // GetActivityTasks claims up to limit pending activities in a single transaction.
 func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -46,6 +50,8 @@ func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []workfl
 }
 
 func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}
@@ -144,6 +150,8 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 }
 
 func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}
@@ -229,6 +237,8 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 
 // CompleteActivityTask completes a activity task retrieved using GetActivityTask
 func (pb *postgresBackend) CompleteActivityTask(ctx context.Context, task *backend.ActivityTask, result *history.Event) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})
@@ -272,6 +282,8 @@ func (pb *postgresBackend) CompleteActivityTask(ctx context.Context, task *backe
 }
 
 func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend.ActivityTask) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -305,6 +317,8 @@ func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend
 // activity's lease in one round-trip. It reports backend.ErrActivityLeaseLost
 // when the row is no longer owned by this worker, so the activity can stop.
 func (pb *postgresBackend) RecordActivityHeartbeat(ctx context.Context, task *backend.ActivityTask, details payload.Payload) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	until := time.Now().Add(pb.options.ActivityLockTimeout)
 
 	res, err := pb.db.ExecContext(

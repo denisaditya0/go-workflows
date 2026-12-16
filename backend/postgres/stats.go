@@ -12,6 +12,8 @@ import (
 )
 
 func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	s := &backend.Stats{}
 
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{

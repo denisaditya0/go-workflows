@@ -80,10 +80,14 @@ func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, e
 }
 
 func (pb *postgresBackend) GetWorkflowInstances(ctx context.Context, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	return pb.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{}, afterInstanceID, afterExecutionID, count)
 }
 
 func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -170,6 +174,8 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 }
 
 func (pb *postgresBackend) GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceRef, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -194,6 +200,8 @@ func (pb *postgresBackend) GetWorkflowInstance(ctx context.Context, instance *co
 }
 
 func (pb *postgresBackend) GetWorkflowInstancePayloads(ctx context.Context, instance *core.WorkflowInstance) (input, result, errPayload []byte, err error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	row := pb.db.QueryRowContext(
 		ctx,
 		`SELECT input, result, error FROM instances WHERE instance_id = $1 AND execution_id = $2`,
@@ -211,6 +219,8 @@ func (pb *postgresBackend) GetWorkflowInstancePayloads(ctx context.Context, inst
 }
 
 func (pb *postgresBackend) GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceTree, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	itb := diag.NewInstanceTreeBuilder(pb)
 	return itb.BuildWorkflowInstanceTree(ctx, instance)
 }

@@ -18,6 +18,8 @@ import (
 // history, discards queued work, and marks the instance finished. Terminating an
 // already-terminated (or otherwise terminal) instance is a no-op.
 func (pb *postgresBackend) TerminateWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, event *history.Event) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})

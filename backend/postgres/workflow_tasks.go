@@ -23,6 +23,8 @@ func (pb *postgresBackend) PrepareWorkflowQueues(ctx context.Context, queues []w
 
 // GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
 func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tasks, err := pb.GetWorkflowTasks(ctx, queues, 1)
 	if err != nil {
 		return nil, err
@@ -35,6 +37,8 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 
 // GetWorkflowTasks claims up to limit ready workflow tasks in a single transaction.
 func (pb *postgresBackend) GetWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -54,6 +58,8 @@ func instanceKey(instanceID, executionID string) string {
 }
 
 func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}
@@ -318,6 +324,8 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 }
 
 func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if len(queues) == 0 {
 		return nil, errors.New("no queues provided")
 	}
@@ -527,6 +535,8 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 	executedEvents, activityEvents, timerEvents []*history.Event,
 	workflowEvents []*history.WorkflowEvent,
 ) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
 	})
@@ -749,6 +759,8 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 }
 
 func (pb *postgresBackend) ExtendWorkflowTask(ctx context.Context, task *backend.WorkflowTask) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

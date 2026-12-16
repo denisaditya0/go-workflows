@@ -31,6 +31,8 @@ var scheduleColumns = []string{
 var scheduleSelectColumns = strings.Join(scheduleColumns, ", ")
 
 func (pb *postgresBackend) CreateSchedule(ctx context.Context, schedule *backend.Schedule) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	inputs, err := marshalScheduleInputs(schedule.Inputs)
 	if err != nil {
 		return err
@@ -71,6 +73,8 @@ func (pb *postgresBackend) CreateSchedule(ctx context.Context, schedule *backend
 }
 
 func (pb *postgresBackend) UpdateSchedule(ctx context.Context, schedule *backend.Schedule) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	inputs, err := marshalScheduleInputs(schedule.Inputs)
 	if err != nil {
 		return err
@@ -108,6 +112,8 @@ func (pb *postgresBackend) UpdateSchedule(ctx context.Context, schedule *backend
 }
 
 func (pb *postgresBackend) DeleteSchedule(ctx context.Context, id string) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	res, err := pb.db.ExecContext(ctx, `DELETE FROM schedules WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("deleting schedule: %w", err)
@@ -116,6 +122,8 @@ func (pb *postgresBackend) DeleteSchedule(ctx context.Context, id string) error 
 }
 
 func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend.Schedule, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	row := pb.db.QueryRowContext(ctx, `SELECT `+scheduleSelectColumns+` FROM schedules WHERE id = $1`, id)
 	s, err := scanSchedule(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -128,11 +136,15 @@ func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend
 }
 
 func (pb *postgresBackend) ListSchedules(ctx context.Context) ([]*backend.Schedule, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	return pb.ListSchedulesPage(ctx, 0, "")
 }
 
 // ListSchedulesPage returns up to limit schedules ordered by ID, after afterID.
 func (pb *postgresBackend) ListSchedulesPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	args := make([]any, 0, 2)
 	where := ""
 	if afterID != "" {
@@ -168,6 +180,8 @@ func (pb *postgresBackend) ListSchedulesPage(ctx context.Context, limit int, aft
 }
 
 func (pb *postgresBackend) ClaimDueSchedules(ctx context.Context, now, leaseUntil time.Time, limit int) ([]*backend.Schedule, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -211,6 +225,8 @@ func (pb *postgresBackend) ClaimDueSchedules(ctx context.Context, now, leaseUnti
 }
 
 func (pb *postgresBackend) AdvanceSchedule(ctx context.Context, id string, expectedNextRunAt, nextRunAt, firedAt time.Time, instanceID, executionID string) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	var fired int
 	if instanceID != "" {
 		fired = 1
@@ -244,6 +260,8 @@ func (pb *postgresBackend) AdvanceSchedule(ctx context.Context, id string, expec
 }
 
 func (pb *postgresBackend) ReleaseSchedule(ctx context.Context, id string) error {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	_, err := pb.db.ExecContext(ctx,
 		`UPDATE schedules SET locked_until = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, id)
 	if err != nil {

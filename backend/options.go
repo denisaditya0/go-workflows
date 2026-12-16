@@ -24,6 +24,11 @@ type Options struct {
 
 	StickyTimeout time.Duration
 
+	// QueryTimeout bounds any database operation whose caller context has no
+	// deadline. Without it, a stalled database can pin every pooled connection
+	// indefinitely; see DefaultQueryTimeout. 0 disables the bound.
+	QueryTimeout time.Duration
+
 	// WorkflowLockTimeout determines how long a workflow task can be locked for. If the workflow task is not completed
 	// by that timeframe, it's considered abandoned and another worker might pick it up.
 	//
@@ -90,8 +95,13 @@ type Options struct {
 	WorkerName string
 }
 
+// DefaultQueryTimeout bounds database operations that arrive without a caller
+// deadline. It prevents a DB stall from holding pooled connections forever.
+const DefaultQueryTimeout = 30 * time.Second
+
 var DefaultOptions Options = Options{
 	StickyTimeout:       30 * time.Second,
+	QueryTimeout:        DefaultQueryTimeout,
 	WorkflowLockTimeout: time.Minute,
 	ActivityLockTimeout: time.Minute * 2,
 
@@ -118,6 +128,15 @@ type BackendOption func(*Options)
 func WithStickyTimeout(timeout time.Duration) BackendOption {
 	return func(o *Options) {
 		o.StickyTimeout = timeout
+	}
+}
+
+// WithQueryTimeout bounds database operations whose caller context has no
+// deadline. Defaults to DefaultQueryTimeout (30s); pass 0 to restore the old
+// unbounded behavior. Caller-supplied deadlines are always preserved.
+func WithQueryTimeout(timeout time.Duration) BackendOption {
+	return func(o *Options) {
+		o.QueryTimeout = timeout
 	}
 }
 

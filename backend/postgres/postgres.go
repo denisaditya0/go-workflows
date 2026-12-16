@@ -167,6 +167,19 @@ type postgresBackend struct {
 	readySubs []chan struct{}
 }
 
+// qctx bounds a backend operation when the caller did not supply a deadline.
+// Callers with their own deadline (polls, health checks, retention) are left
+// untouched, and QueryTimeout=0 restores the old unbounded behavior.
+func (pb *postgresBackend) qctx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return ctx, func() {}
+	}
+	if pb.options.QueryTimeout <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, pb.options.QueryTimeout)
+}
+
 func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {
 	return true
 }

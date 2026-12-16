@@ -13,6 +13,8 @@ import (
 // atomically increments the instance's consecutive task-failure count and reports
 // whether the configured threshold has been reached.
 func (pb *postgresBackend) RecordWorkflowTaskFailure(ctx context.Context, task *backend.WorkflowTask) (bool, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
 	maxAttempts := pb.options.MaxWorkflowTaskAttempts
 	if maxAttempts <= 0 {
 		return false, nil
