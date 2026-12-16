@@ -245,6 +245,7 @@ func Test_PostgresBackend_RescueQuarantine(t *testing.T) {
 		}
 		if task == nil {
 			t.Fatalf("claim %d: expected a task", i+1)
+			return
 		}
 		if wantQuarantine := i >= 3; task.Quarantined != wantQuarantine {
 			t.Fatalf("claim %d: Quarantined=%v, want %v", i+1, task.Quarantined, wantQuarantine)

@@ -77,15 +77,15 @@ func (m *memMetrics) Print() {
 	for _, k := range distNames {
 		vs := append([]float64(nil), m.s.dists[k]...)
 		var sum float64
-		max := vs[0]
+		peak := vs[0]
 		for _, v := range vs {
 			sum += v
-			if v > max {
-				max = v
+			if v > peak {
+				peak = v
 			}
 		}
 		fmt.Printf("%s: count=%d avg=%.1f max=%.0f\n",
-			k, len(vs), sum/float64(len(vs)), max)
+			k, len(vs), sum/float64(len(vs)), peak)
 	}
 }
 

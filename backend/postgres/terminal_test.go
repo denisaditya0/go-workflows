@@ -37,6 +37,7 @@ func Test_PostgresBackend_GetWorkflowInstanceTerminalEvent(t *testing.T) {
 	}
 	if task == nil {
 		t.Fatal("expected a workflow task")
+		return
 	}
 
 	result, err := converter.DefaultConverter.To(42)
@@ -58,6 +59,7 @@ func Test_PostgresBackend_GetWorkflowInstanceTerminalEvent(t *testing.T) {
 	}
 	if event == nil {
 		t.Fatal("expected a terminal event")
+		return
 	}
 	if event.Type != history.EventType_WorkflowExecutionFinished {
 		t.Fatalf("type = %v, want Finished", event.Type)

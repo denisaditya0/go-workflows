@@ -114,10 +114,10 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 
 	// Inputs may arrive already encoded (e.g. from the scheduler), bypassing the
 	// converter. Enforce the payload-size budget here for that path as well.
-	if max := c.backend.Options().MaxPayloadSize; max > 0 {
+	if maxSize := c.backend.Options().MaxPayloadSize; maxSize > 0 {
 		for _, in := range inputs {
-			if int64(len(in)) > max {
-				return nil, fmt.Errorf("%w: %d > %d bytes", converter.ErrPayloadTooLarge, len(in), max)
+			if int64(len(in)) > maxSize {
+				return nil, fmt.Errorf("%w: %d > %d bytes", converter.ErrPayloadTooLarge, len(in), maxSize)
 			}
 		}
 	}

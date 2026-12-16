@@ -14,7 +14,7 @@ func Test_applyNotifyDefaults(t *testing.T) {
 		applyNotifyDefaults(o, make(chan struct{}))
 
 		require.Equal(t, defaultNotifyMaxPollingInterval, o.MaxPollingInterval)
-		require.Equal(t, 2.0, o.BackoffMultiplier)
+		require.InDelta(t, 2.0, o.BackoffMultiplier, 1e-9)
 	})
 
 	t.Run("no-op without notifications", func(t *testing.T) {
@@ -36,6 +36,6 @@ func Test_applyNotifyDefaults(t *testing.T) {
 		applyNotifyDefaults(o, make(chan struct{}))
 
 		require.Equal(t, 5*time.Second, o.MaxPollingInterval)
-		require.Equal(t, 3.0, o.BackoffMultiplier)
+		require.InDelta(t, 3.0, o.BackoffMultiplier, 1e-9)
 	})
 }

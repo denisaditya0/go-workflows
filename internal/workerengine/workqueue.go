@@ -32,18 +32,19 @@ func (w *workQueue[Task]) reserve(ctx context.Context) error {
 	}
 }
 
-// reserveUpTo reserves up to max slots without blocking and returns how many were
-// reserved. When there is no parallelism limit it returns max (release is a no-op).
-func (w *workQueue[Task]) reserveUpTo(max int) int {
-	if max <= 0 {
+// reserveUpTo reserves up to limit slots without blocking and returns how many
+// were reserved. When there is no parallelism limit it returns limit (release
+// is a no-op).
+func (w *workQueue[Task]) reserveUpTo(limit int) int {
+	if limit <= 0 {
 		return 0
 	}
 	if w.slots == nil {
-		return max
+		return limit
 	}
 
 	n := 0
-	for n < max {
+	for n < limit {
 		select {
 		case w.slots <- struct{}{}:
 			n++

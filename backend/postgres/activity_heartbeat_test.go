@@ -108,7 +108,7 @@ func Test_PostgresBackend_ActivityHeartbeat_ClearedOnClaim(t *testing.T) {
 
 		_, err = b.db.ExecContext(ctx,
 			`INSERT INTO attributes (event_id, instance_id, execution_id, data) VALUES ($1, 'instance-1', 'execution-1', $2)`,
-			activityID, []byte(attributes))
+			activityID, attributes)
 		require.NoError(t, err)
 	}
 

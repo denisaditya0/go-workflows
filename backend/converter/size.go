@@ -25,11 +25,11 @@ type sizeLimitedConverter struct {
 
 // WithMaxSize returns a Converter that rejects any payload larger than max bytes.
 // A nil converter or a non-positive max returns the converter unchanged.
-func WithMaxSize(c Converter, max int64) Converter {
-	if c == nil || max <= 0 {
+func WithMaxSize(c Converter, limit int64) Converter {
+	if c == nil || limit <= 0 {
 		return c
 	}
-	return &sizeLimitedConverter{inner: c, max: max}
+	return &sizeLimitedConverter{inner: c, max: limit}
 }
 
 func (s *sizeLimitedConverter) To(v interface{}) (payload.Payload, error) {
