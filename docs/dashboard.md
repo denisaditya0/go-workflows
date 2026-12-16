@@ -19,6 +19,7 @@ mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
         Client:    client.New(b), // *client.Client implements WorkflowControl
         Scheduler: sched,         // optional; schedule routes return 501 when nil
         Registry:  w.Registry(),  // optional; worker exposes it for in-process listing
+        QueueControl: w,          // optional; *worker.Worker or *worker.WorkflowOrchestrator
         // Auth: requireAuth,     // optional per-handler wrapper
         // MaxBodyBytes: 1 << 20, // default 1 MiB
         // PageSize: 50,          // default 50, max 200
@@ -29,6 +30,8 @@ mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
 `Reader` is a narrow interface (`GetStats`, filtered instance list, instance,
 payloads, history, tree); pass the backend (through `diag.Backend`). `Scheduler`
 is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
+`QueueControl` is optional and is satisfied by `*worker.Worker` or
+`*worker.WorkflowOrchestrator`; when nil, queue routes return `501`.
 
 ## Routes
 
@@ -48,6 +51,10 @@ is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
 | POST | `/api/schedules` | create: `{id, workflow, cron|interval, queue?, args?, timezone?, start_at?, end_at?, enabled?, overlap?, catchup?}` |
 | GET/PUT/DELETE | `/api/schedules/{id}` | get / update / delete |
 | POST | `/api/schedules/{id}/pause` \| `/resume` \| `/trigger` | schedule actions |
+| GET | `/api/queues/{queue}` | queue admission state: `{queue, paused, rate_limit?}` |
+| POST | `/api/queues/{queue}/pause` \| `/resume` | pause or resume polling for a queue |
+| PUT | `/api/queues/{queue}/rate-limit` | set an activity rate limit: `{per_second, burst?}` |
+| DELETE | `/api/queues/{queue}/rate-limit` | remove the queue's rate limit |
 
 ## Behavior
 
@@ -56,8 +63,8 @@ is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
 - `interval` is a Go duration string (`"5m"`). Exactly one of `cron`/`interval` is
   required (validated by the scheduler).
 - Errors map to `400` (validation), `404` (missing instance/schedule), `409`
-  (duplicate instance or stale schedule), `501` (scheduler not configured), `413`
-  (body over `MaxBodyBytes`).
+  (duplicate instance or stale schedule), `501` (scheduler or queue control not
+  configured), `413` (body over `MaxBodyBytes`).
 - `remove` returns `204`; create returns `201`; cancel/terminate/signal return
   `202`.
 - Pagination: when a page is full, the response includes

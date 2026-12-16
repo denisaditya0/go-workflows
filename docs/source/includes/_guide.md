@@ -338,6 +338,84 @@ Details that matter:
 - With batching enabled, a batch claim is capped to the tokens available, so
   batching does not overshoot the configured rate.
 
+### Runtime admission controls
+
+Workers can be throttled while running without resizing the database pool. Keep
+the pool fixed and adapt work to it:
+
+```go
+// Pause a queue: pollers stop claiming it; in-flight tasks finish normally.
+w.PauseQueue("billing-api")
+w.ResumeQueue("billing-api")
+
+// Change or clear a queue's activity rate limit at runtime.
+w.SetActivityRateLimit("billing-api", worker.QueueRateLimit{PerSecond: 2, Burst: 4})
+w.ClearActivityRateLimit("billing-api")
+```
+
+- `PauseQueue` stops both workflow and activity polling for the queue (the gate
+  is shared by the engine workers). Tasks already in flight complete normally;
+  new tasks wait in the backend until `ResumeQueue`.
+- `SetActivityRateLimit` takes effect on the next poll and resets that queue's
+  burst bucket to full. `ClearActivityRateLimit` (or `PerSecond <= 0`) removes
+  the limit. A workflow-only worker has no activity worker, so
+  `SetActivityRateLimit` returns an error.
+- `ActivityRateLimit(queue)` returns the current limit, if any.
+
+Budget worker concurrency against the fixed pool rather than growing connections:
+
+```
+MaxParallelWorkflowTasks + MaxParallelActivityTasks + pollers + headroom <= MaxOpenConns
+```
+
+The Postgres LISTEN connection (when notifications are enabled) and any health
+or dashboard connections also count against `MaxOpenConns`. If workers exceed
+the pool, work does not fail fast: tasks wait for an available connection until
+the query or task timeout, and throughput is capped by the pool, not by the
+worker concurrency. These controls are per process by design; a strict
+cross-worker cap needs coordination in the backend.
+
+### Stuck tasks and replacement slots
+
+Set `TaskTimeout` to bound a single task; when a task exceeds it, loses its lease
+(a heartbeat extend fails), or is still running at `DrainTimeout`, the worker
+marks it stuck:
+
+```go
+w := worker.New(b, &worker.Options{
+	TaskTimeout:          30 * time.Second,
+	MaxStuckReplacements: 2,
+	TaskStuckHandler: func(info worker.TaskStuckInfo) {
+		logger.Error("task stuck",
+			"kind", info.Kind,
+			"task", info.TaskID,
+			"reason", info.Reason,
+			"replacement_granted", info.ReplacementGranted,
+			"max_replacements_reached", info.MaxReplacementsReached)
+	},
+})
+```
+
+- When `MaxStuckReplacements > 0`, a stuck task frees its worker slot early
+  (bounded by the cap, per engine worker) so another task can run while the stuck
+  goroutine unwinds. When the cap is reached no more slots are freed and the
+  worker logs that a restart is recommended, so a supervisor can recycle the
+  process.
+- `TaskStuckInfo.Reason` is `timeout`, `lease lost`, or `drain timeout`.
+- The handler may be called concurrently from task goroutines.
+
+### Dashboard queue controls
+
+If you serve `dashboard.NewServeMux`, pass the worker as `Options.QueueControl`
+to expose runtime admission controls (wrapped by `Options.Auth` when set):
+
+- `GET /api/queues/{queue}` — current paused and rate-limit state
+- `POST /api/queues/{queue}/pause` and `/resume`
+- `PUT /api/queues/{queue}/rate-limit` with `{"per_second": 5, "burst": 2}`
+- `DELETE /api/queues/{queue}/rate-limit`
+
+Without `QueueControl`, these routes return `501 Not Implemented`.
+
 ## Executing activities
 
 ```go
