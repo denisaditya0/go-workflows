@@ -34,6 +34,10 @@ type WorkflowWorkerOptions struct {
 	WorkflowExecutorCache     executor.Cache
 	WorkflowExecutorCacheSize int
 	WorkflowExecutorCacheTTL  time.Duration
+
+	// WorkflowExecutorCachePinWindow bounds how long an active workflow's executor
+	// stays cached until its next task is due. <= 0 disables pinning.
+	WorkflowExecutorCachePinWindow time.Duration
 }
 
 func NewWorkflowWorker(
@@ -52,6 +56,7 @@ func NewWorkflowWorker(
 		logger:      b.Options().Logger,
 		middlewares: options.Middlewares,
 		hooks:       options.Hooks,
+		pinWindow:   options.WorkflowExecutorCachePinWindow,
 	}
 
 	return NewWorker(b, tw, &options.WorkerOptions)
@@ -64,6 +69,9 @@ type WorkflowTaskWorker struct {
 	logger      *slog.Logger
 	middlewares middleware.Middlewares
 	hooks       middleware.Hooks
+
+	// pinWindow bounds executor pinning until the next due task; <= 0 disables it.
+	pinWindow time.Duration
 }
 
 func (wtw *WorkflowTaskWorker) Start(ctx context.Context, queues []core.Queue) error {
@@ -139,7 +147,55 @@ func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.Ex
 		}
 	}
 
+	// Keep the executor cached until its next task (a timer or retry) so an idle
+	// workflow does not replay its whole history on the next task. Capacity
+	// eviction still wins.
+	if state == core.WorkflowInstanceStateActive {
+		wtw.pinExecutorUntilNextTask(ctx, t.WorkflowInstance, logger)
+	}
+
 	return nil
+}
+
+// pinMargin is added to the next due time so the executor is still cached when
+// the task is actually claimed (claim latency, clock granularity).
+const pinMargin = 10 * time.Second
+
+// pinExecutorUntilNextTask extends the cached executor's TTL to its next due
+// task, bounded by pinWindow. It is advisory: caches without Pinner, backends
+// without due hints, or an unknown due time are all no-ops.
+func (wtw *WorkflowTaskWorker) pinExecutorUntilNextTask(ctx context.Context, instance *core.WorkflowInstance, logger *slog.Logger) {
+	if wtw.pinWindow <= 0 || wtw.cache == nil {
+		return
+	}
+
+	pinner, ok := wtw.cache.(executor.Pinner)
+	if !ok {
+		return
+	}
+
+	dueSource, ok := wtw.backend.(backend.WorkflowTaskDueForInstance)
+	if !ok {
+		return
+	}
+
+	due, err := dueSource.NextWorkflowTaskDueForInstance(ctx, instance)
+	if err != nil {
+		logger.DebugContext(ctx, "could not determine next workflow task due time", "error", err)
+		return
+	}
+	if due.IsZero() {
+		return
+	}
+
+	until := due.Add(pinMargin)
+	if maxUntil := time.Now().Add(wtw.pinWindow); until.After(maxUntil) {
+		until = maxUntil
+	}
+
+	if err := pinner.PinUntil(ctx, instance, until); err != nil {
+		logger.DebugContext(ctx, "could not pin workflow executor", "error", err)
+	}
 }
 
 func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowTask) (*executor.ExecutionResult, error) {

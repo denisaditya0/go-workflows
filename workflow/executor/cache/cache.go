@@ -218,6 +218,36 @@ func (lc *lruCache) Acquire(
 // executor: a concurrent TTL or capacity eviction may close it as soon as Get
 // returns. Code that is about to call ExecuteTask must use Acquire instead, or
 // it can race with Close.
+// PinUntil implements executor.Pinner: it extends a cached entry's TTL so the
+// executor survives until the next task is due (bounded by the caller's window).
+// Capacity eviction still wins, and a missing entry is a no-op.
+func (lc *lruCache) PinUntil(ctx context.Context, instance *core.WorkflowInstance, until time.Time) error {
+	key := getKey(instance)
+	ttl := time.Until(until)
+	if ttl <= 0 {
+		return nil
+	}
+
+	lc.mu.Lock()
+	defer lc.mu.Unlock()
+
+	item := lc.c.Get(key)
+	if item == nil {
+		return nil
+	}
+
+	entry := item.Value()
+	if entry == nil {
+		return nil
+	}
+
+	// Re-set with the explicit TTL. Set updates the existing item in place, so no
+	// eviction callback fires and the executor stays alive.
+	lc.c.Set(key, entry, ttl)
+
+	return nil
+}
+
 func (lc *lruCache) Get(ctx context.Context, instance *core.WorkflowInstance) (executor.WorkflowExecutor, bool, error) {
 	item := lc.c.Get(getKey(instance))
 	if item != nil {

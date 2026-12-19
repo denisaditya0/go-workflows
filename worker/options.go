@@ -53,11 +53,19 @@ type WorkflowWorkerOptions struct {
 	// empty polls. Defaults to 2.0 if MaxWorkflowPollingInterval is set.
 	WorkflowPollingBackoffMultiplier float64
 
-	// WorkflowExecutorCache is the max size of the workflow executor cache. Defaults to 128
+	// WorkflowExecutorCacheSize is the maximum number of cached workflow executors. Defaults to 128.
 	WorkflowExecutorCacheSize int
 
-	// WorkflowExecutorCache is the max TTL of the workflow executor cache. Defaults to 10 seconds
+	// WorkflowExecutorCacheTTL is the idle TTL of a cached workflow executor.
+	// Defaults to 10 seconds.
 	WorkflowExecutorCacheTTL time.Duration
+
+	// WorkflowExecutorCachePinWindow bounds how long an executor for an active
+	// workflow may be kept cached until its next task is due (a timer or retry),
+	// instead of being evicted by the TTL and replaying its whole history. The
+	// cache size still bounds memory. Defaults to 1h; a negative value disables
+	// pinning.
+	WorkflowExecutorCachePinWindow time.Duration
 
 	// WorkflowExecutorCache is the cache to use for workflow executors. If nil, a default cache implementation
 	// will be used.
@@ -313,9 +321,10 @@ var DefaultOptions = Options{
 		WorkflowHeartbeatInterval: 25 * time.Second,
 		WorkflowBatchSize:         1,
 
-		WorkflowExecutorCacheSize: 128,
-		WorkflowExecutorCacheTTL:  time.Second * 10,
-		WorkflowExecutorCache:     nil,
+		WorkflowExecutorCacheSize:      128,
+		WorkflowExecutorCacheTTL:       time.Second * 10,
+		WorkflowExecutorCachePinWindow: time.Hour,
+		WorkflowExecutorCache:          nil,
 	},
 
 	ActivityWorkerOptions: ActivityWorkerOptions{

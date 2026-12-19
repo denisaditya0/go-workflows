@@ -13,9 +13,52 @@ import (
 )
 
 var (
-	_ backend.WorkflowTaskClaimer = (*postgresBackend)(nil)
-	_ backend.ActivityTaskClaimer = (*postgresBackend)(nil)
+	_ backend.WorkflowTaskClaimer        = (*postgresBackend)(nil)
+	_ backend.ActivityTaskClaimer        = (*postgresBackend)(nil)
+	_ backend.WorkflowTaskDueForInstance = (*postgresBackend)(nil)
 )
+
+// NextWorkflowTaskDueForInstance reports when a workflow task for one execution
+// may next become claimable: a future pending event becoming visible, or the
+// instance's lease/sticky window ending. It returns the zero time when nothing is
+// scheduled. Workers use it to keep that instance's executor cached instead of
+// replaying its history on the next task.
+func (pb *postgresBackend) NextWorkflowTaskDueForInstance(ctx context.Context, instance *core.WorkflowInstance) (time.Time, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
+
+	now := time.Now()
+	query := `SELECT GREATEST(
+			CASE WHEN i.sticky_until IS NOT NULL AND i.sticky_until > $2 AND i.worker IS DISTINCT FROM $3
+				THEN i.sticky_until ELSE $2 END,
+			CASE WHEN i.locked_until IS NOT NULL AND i.locked_until > $2
+				THEN i.locked_until ELSE $2 END,
+			CASE WHEN BOOL_OR(pe.visible_at IS NULL OR pe.visible_at <= $2)
+				THEN $2 ELSE MIN(pe.visible_at) END
+		) AS due_at
+		FROM instances i
+		JOIN pending_events pe
+		  ON pe.instance_id = i.instance_id AND pe.execution_id = i.execution_id
+		WHERE i.instance_id = $1 AND i.execution_id = $4
+		GROUP BY i.id, i.sticky_until, i.locked_until, i.worker`
+
+	var due sql.NullTime
+	if err := pb.db.QueryRowContext(ctx, query,
+		instance.InstanceID, now, pb.workerName, instance.ExecutionID,
+	).Scan(&due); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return time.Time{}, nil
+		}
+
+		return time.Time{}, fmt.Errorf("querying next workflow task due time: %w", err)
+	}
+
+	if !due.Valid || !due.Time.After(now) {
+		return time.Time{}, nil
+	}
+
+	return due.Time, nil
+}
 
 // ClaimWorkflowTasks implements backend.WorkflowTaskClaimer. It claims up to
 // limit tasks and, when none are claimable, returns the earliest future moment

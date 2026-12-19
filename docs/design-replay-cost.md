@@ -1,7 +1,9 @@
 # Design: replay cost on executor cache miss
 
-Status: design only. The audit lists this as a performance item, not a
-correctness one; nothing here changes history or determinism.
+Status: implemented (option 1). The executor is pinned until its next due task:
+`backend.WorkflowTaskDueForInstance` + `executor.Pinner`, window
+`WorkflowExecutorCachePinWindow` (default 1h, negative disables). Options 2-4
+below remain rejected/optional as described.
 
 ## Where the cost is
 

@@ -152,3 +152,25 @@ func Test_Cache_AcquireReusesEntry(t *testing.T) {
 	require.Equal(t, 1, creates, "second acquisition must reuse the cached executor")
 	release()
 }
+
+// Test_Cache_PinUntilExtendsTTL verifies executor pinning keeps an entry alive
+// past its idle TTL (used when a workflow's next task is a future timer).
+func Test_Cache_PinUntilExtendsTTL(t *testing.T) {
+	c := NewWorkflowExecutorLRUCache(metrics.NewNoopMetricsClient(), 10, 10*time.Millisecond)
+	i := core.NewWorkflowInstance("instanceID", "executionID")
+	e := &countingExecutor{}
+
+	require.NoError(t, c.Store(context.Background(), i, e))
+	require.NoError(t, c.PinUntil(context.Background(), i, time.Now().Add(time.Hour)))
+
+	time.Sleep(30 * time.Millisecond)
+	c.c.DeleteExpired()
+
+	got, ok, err := c.Get(context.Background(), i)
+	require.NoError(t, err)
+	require.True(t, ok, "a pinned entry must survive its original TTL")
+	require.Same(t, e, got)
+
+	// Unknown instances are a no-op rather than an error.
+	require.NoError(t, c.PinUntil(context.Background(), core.NewWorkflowInstance("missing", "missing"), time.Now().Add(time.Hour)))
+}

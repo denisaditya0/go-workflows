@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/core"
 )
@@ -11,6 +12,16 @@ type Cache interface {
 	Evict(ctx context.Context, instance *core.WorkflowInstance) error
 	Get(ctx context.Context, instance *core.WorkflowInstance) (WorkflowExecutor, bool, error)
 	StartEviction(ctx context.Context)
+}
+
+// Pinner is an optional extension to Cache. It lets the worker extend a cached
+// executor's lifetime until its next task is due (for example a timer far longer
+// than the idle TTL), so the executor is not evicted and replayed in between.
+//
+// It is advisory: the cache may ignore the request (capacity eviction still
+// wins), and PinUntil is a no-op for entries that are not cached.
+type Pinner interface {
+	PinUntil(ctx context.Context, instance *core.WorkflowInstance, until time.Time) error
 }
 
 // AcquiringCache is an optional extension to Cache. A cache that implements it

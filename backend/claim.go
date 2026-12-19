@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -30,6 +31,14 @@ type TaskClaim[T any] struct {
 // workers fall back to GetWorkflowTask/GetWorkflowTasks without a hint.
 type WorkflowTaskClaimer interface {
 	ClaimWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) (TaskClaim[WorkflowTask], error)
+}
+
+// WorkflowTaskDueForInstance reports when a workflow task for one execution may
+// next become claimable (a future timer or retry, or the instance's lease/sticky
+// window ending). It returns the zero time when nothing is scheduled. Workers use
+// it to keep that instance's executor cached until the task is due.
+type WorkflowTaskDueForInstance interface {
+	NextWorkflowTaskDueForInstance(ctx context.Context, instance *core.WorkflowInstance) (time.Time, error)
 }
 
 // ActivityTaskClaimer is the activity counterpart of WorkflowTaskClaimer.

@@ -270,10 +270,11 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			TaskStuckHandler:     stuckHandler,
 			MaxStuckReplacements: maxStuckReplacements,
 		},
-		Hooks:                     hooks,
-		WorkflowExecutorCache:     options.WorkflowExecutorCache,
-		WorkflowExecutorCacheSize: options.WorkflowExecutorCacheSize,
-		WorkflowExecutorCacheTTL:  options.WorkflowExecutorCacheTTL,
+		Hooks:                          hooks,
+		WorkflowExecutorCache:          options.WorkflowExecutorCache,
+		WorkflowExecutorCacheSize:      options.WorkflowExecutorCacheSize,
+		WorkflowExecutorCacheTTL:       options.WorkflowExecutorCacheTTL,
+		WorkflowExecutorCachePinWindow: options.WorkflowExecutorCachePinWindow,
 	})
 
 	return workflowWorker

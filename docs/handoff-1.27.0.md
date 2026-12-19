@@ -167,8 +167,16 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   (`maxAbandonedCommands = 4096`) so late completions stay deterministic. Tests:
   `internal/workflowstate/workflowstate_test.go` plus updated executor
   timeout/sub-workflow expectations.
-- Still open: #14 replay cost (`docs/design-replay-cost.md`) and #15 per-queue
-  weighted claiming for user queues (needs `EXPLAIN` on a real backlog).
+- **#14 replay cost — DONE (pinning).** After an active workflow task commits,
+  the worker asks the backend when the instance's next task is due
+  (`backend.WorkflowTaskDueForInstance`, a single indexed lookup) and extends the
+  cached executor's TTL to that time (+10s delivery margin), bounded by the new
+  `WorkflowExecutorCachePinWindow` (default 1h, negative disables). Capacity
+  eviction still wins and replay remains the fallback; snapshots stay rejected
+  (coroutine stacks cannot be serialized). Tests: cache `PinUntil`, worker pin
+  paths (due, window cap, no-ops), and a DB test for the per-instance hint.
+- Still open: #15 per-queue weighted claiming for user queues (needs `EXPLAIN`
+  on a real backlog).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
