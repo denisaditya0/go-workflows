@@ -16,3 +16,11 @@ type TaskNotifier interface {
 	// are disabled.
 	TaskReady() <-chan struct{}
 }
+
+// TaskNotificationStatus is implemented by notifiers that can report whether
+// notifications are enabled without registering a subscriber. Constructors use it
+// to pick polling defaults; calling TaskReady just to check would leak one
+// subscription per probe.
+type TaskNotificationStatus interface {
+	TaskNotificationsEnabled() bool
+}

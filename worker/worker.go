@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -45,6 +46,11 @@ type Worker struct {
 	// activityRateLimiters are the engine workers that support runtime rate
 	// limit changes (the activity worker).
 	activityRateLimiters []activityRateLimiter
+
+	// queues are the queues this worker polls (workflow + activity, plus the
+	// engine's defaults). Runtime queue control rejects anything else so a
+	// typo or an arbitrary name cannot grow the pause/rate-limit maps.
+	queues []workflow.Queue
 }
 
 type worker interface {
@@ -99,6 +105,7 @@ func New(backend backend.Backend, options *Options) *Worker {
 	// Register internal activities
 	w := newWorker(backend, registry, workers)
 	w.queueGate = gate
+	w.queues = workerQueueSet(append(append([]workflow.Queue(nil), options.WorkflowQueues...), options.ActivityQueues...)...)
 	if c, ok := activityWorker.(activityRateLimiter); ok {
 		w.activityRateLimiters = append(w.activityRateLimiters, c)
 	}
@@ -114,6 +121,7 @@ func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) 
 
 	w := newWorker(backend, registry, []worker{newWorkflowWorker(backend, registry, options, nil, nil, 0, 0, gate, nil, 0)})
 	w.queueGate = gate
+	w.queues = workerQueueSet(options.WorkflowQueues...)
 	return w
 }
 
@@ -125,6 +133,7 @@ func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) 
 
 	w := newWorker(backend, registry, []worker{aw})
 	w.queueGate = gate
+	w.queues = workerQueueSet(options.ActivityQueues...)
 	if c, ok := aw.(activityRateLimiter); ok {
 		w.activityRateLimiters = append(w.activityRateLimiters, c)
 	}
@@ -169,7 +178,7 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 	activityWorker := internal.NewActivityWorker(backend, registry, clock.New(), internal.WorkerOptions{
 		Pollers:              options.ActivityPollers,
 		PollingInterval:      options.ActivityPollingInterval,
-		MaxPollingInterval:   resolveMaxPollingInterval(options.MaxActivityPollingInterval, taskReady(backend)),
+		MaxPollingInterval:   resolveMaxPollingInterval(options.MaxActivityPollingInterval, notificationsEnabled(backend)),
 		BackoffMultiplier:    options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:     resolveMaxParallel(options.MaxParallelActivityTasks),
 		BatchSize:            activityBatchSize,
@@ -241,7 +250,7 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 		WorkerOptions: internal.WorkerOptions{
 			Pollers:              options.WorkflowPollers,
 			PollingInterval:      options.WorkflowPollingInterval,
-			MaxPollingInterval:   resolveMaxPollingInterval(options.MaxWorkflowPollingInterval, taskReady(backend)),
+			MaxPollingInterval:   resolveMaxPollingInterval(options.MaxWorkflowPollingInterval, notificationsEnabled(backend)),
 			BackoffMultiplier:    options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:     resolveMaxParallel(options.MaxParallelWorkflowTasks),
 			BatchSize:            workflowBatchSize,
@@ -383,7 +392,7 @@ func (w *Worker) Registry() *registry.Registry {
 // already in flight finish normally; new tasks remain in the backend until
 // ResumeQueue is called. Pausing an already-paused queue is a no-op.
 func (w *Worker) PauseQueue(queue workflow.Queue) error {
-	q, err := controlQueue(queue)
+	q, err := w.controlQueue(queue)
 	if err != nil {
 		return err
 	}
@@ -394,7 +403,7 @@ func (w *Worker) PauseQueue(queue workflow.Queue) error {
 
 // ResumeQueue resumes polling a queue previously paused with PauseQueue.
 func (w *Worker) ResumeQueue(queue workflow.Queue) error {
-	q, err := controlQueue(queue)
+	q, err := w.controlQueue(queue)
 	if err != nil {
 		return err
 	}
@@ -417,7 +426,7 @@ func (w *Worker) IsQueuePaused(queue workflow.Queue) bool {
 // times the configured rate. Size accordingly, or run a single dedicated
 // worker for a strict global cap.
 func (w *Worker) SetActivityRateLimit(queue workflow.Queue, limit QueueRateLimit) error {
-	q, err := controlQueue(queue)
+	q, err := w.controlQueue(queue)
 	if err != nil {
 		return err
 	}
@@ -448,10 +457,37 @@ func (w *Worker) ActivityRateLimit(queue workflow.Queue) (QueueRateLimit, bool) 
 	return QueueRateLimit{}, false
 }
 
-func controlQueue(queue workflow.Queue) (core.Queue, error) {
+func validateControlQueue(queue workflow.Queue) (core.Queue, error) {
 	q := queue
 	if err := core.ValidQueue(q); err != nil {
 		return "", fmt.Errorf("invalid queue %q: %w", queue, err)
+	}
+	return q, nil
+}
+
+// workerQueueSet returns the queues a worker polls: the engine defaults plus the
+// configured workflow and activity queues. Runtime queue control rejects names
+// outside this set, so an arbitrary (but syntactically valid) queue cannot grow
+// the pause or rate-limit maps without bound.
+func workerQueueSet(queues ...workflow.Queue) []workflow.Queue {
+	set := []workflow.Queue{core.QueueDefault, core.QueueSystem}
+	for _, q := range queues {
+		if !slices.Contains(set, q) {
+			set = append(set, q)
+		}
+	}
+	return set
+}
+
+// controlQueue validates a runtime queue-control target and requires it to be a
+// queue this worker actually polls.
+func (w *Worker) controlQueue(queue workflow.Queue) (core.Queue, error) {
+	q, err := validateControlQueue(queue)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(w.queues, q) {
+		return "", fmt.Errorf("unknown queue %q: not configured on this worker", queue)
 	}
 	return q, nil
 }

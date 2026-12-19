@@ -118,9 +118,18 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   carry SRI hashes and the mux sends a CSP (`default-src 'none'` plus the pinned
   jsdelivr origin, `frame-ancestors 'none'`); the dashboard sets a no-content CSP
   and `Referrer-Policy`. Action upgrades now require updating the pinned SHA.
-- Still open: Perf/reliability #14 replay cost, #15 head-of-line blocking,
-  #19 N+1 heartbeats/transactions, #21 unbounded growth, #22 smaller items.
-  #6 (sslmode) and #10 (MaxHistoryBytes default) are deliberately skipped.
+- **#22 small items — partially DONE.** Runtime queue control (pause/resume,
+  activity rate limits) rejects queues the worker does not poll, so the
+  pause/rate-limit maps cannot grow on arbitrary valid names; the dashboard maps
+  it to 400. Worker constructors pick the polling default from
+  `backend.TaskNotificationStatus` instead of calling `TaskReady()`, which
+  registered two throwaway notification subscriptions per worker.
+- Still open: #14 replay cost, #15 head-of-line blocking, #19 N+1
+  heartbeats/transactions, #21 unbounded growth (command pruning is unsafe
+  without a tombstone design), and the remaining #22 items (partial `Start`
+  leak, diag tree nil guards, keyset pagination edges, pool-option ordering,
+  retention index order, chain hand-offs).
+- Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

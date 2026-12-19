@@ -132,3 +132,15 @@ func Test_PostgresBackend_NotifyListenerMetrics(t *testing.T) {
 		return rm.gauge(metrickeys.NotifyListenerConnected) == 1
 	}, 10*time.Second, 50*time.Millisecond, "listener should report connected")
 }
+
+// Test_PostgresBackend_TaskNotificationsEnabled verifies the capability probe
+// used by worker constructors does not register a subscriber.
+func Test_PostgresBackend_TaskNotificationsEnabled(t *testing.T) {
+	pb := &postgresBackend{options: &options{Options: &backend.Options{TaskNotifications: true}}}
+
+	require.True(t, pb.TaskNotificationsEnabled())
+	require.Empty(t, pb.readySubs, "probing must not register a subscriber")
+
+	pb.options.TaskNotifications = false
+	require.False(t, pb.TaskNotificationsEnabled())
+}

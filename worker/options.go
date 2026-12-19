@@ -275,25 +275,30 @@ func resolveMaxParallel(v int) int {
 	}
 }
 
-// taskReady mirrors the engine's wake-up detection: the channel a backend can
-// signal when new work may be available, or nil when it cannot notify.
-func taskReady(b backend.Backend) <-chan struct{} {
-	if n, ok := b.(backend.TaskNotifier); ok {
-		return n.TaskReady()
+// notificationsEnabled reports whether the backend can push task-ready
+// notifications. It never calls TaskReady (which would register a subscriber):
+// backends that can answer cheaply implement backend.TaskNotificationStatus, and
+// the rest are assumed to notify because the engine will register a channel.
+func notificationsEnabled(b backend.Backend) bool {
+	if s, ok := b.(backend.TaskNotificationStatus); ok {
+		return s.TaskNotificationsEnabled()
 	}
-	return nil
+
+	_, ok := b.(backend.TaskNotifier)
+
+	return ok
 }
 
 // resolveMaxPollingInterval maps the public polling-backoff semantics onto the
 // engine's. An explicit value (positive cap or negative opt-out) passes through
 // unchanged. The default (0) resolves to DefaultMaxPollingInterval when the
-// backend cannot push task-ready notifications (ready == nil), or stays 0 when
-// it can, so the engine applies its larger notification-aware default (30s).
-func resolveMaxPollingInterval(v time.Duration, ready <-chan struct{}) time.Duration {
+// backend cannot push task-ready notifications, or stays 0 when it can, so the
+// engine applies its larger notification-aware default (30s).
+func resolveMaxPollingInterval(v time.Duration, notifications bool) time.Duration {
 	if v != 0 {
 		return v
 	}
-	if ready != nil {
+	if notifications {
 		return 0 // engine: notification default (30s)
 	}
 	return DefaultMaxPollingInterval

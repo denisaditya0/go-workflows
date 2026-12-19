@@ -57,7 +57,7 @@ func (d *dashboard) queueState(w http.ResponseWriter, q workflow.Queue) {
 
 func (d *dashboard) writeQueueControlError(w http.ResponseWriter, r *http.Request, err error) {
 	msg := err.Error()
-	if strings.Contains(msg, "invalid queue") || strings.Contains(msg, "no activity worker") {
+	if strings.Contains(msg, "invalid queue") || strings.Contains(msg, "unknown queue") || strings.Contains(msg, "no activity worker") {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}

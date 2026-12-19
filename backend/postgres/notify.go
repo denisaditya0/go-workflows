@@ -16,6 +16,12 @@ import (
 // pending_events and activities inserts. It must match the migration.
 const taskReadyChannel = "go_workflows_task_ready"
 
+// TaskNotificationsEnabled implements backend.TaskNotificationStatus without
+// registering a subscriber.
+func (pb *postgresBackend) TaskNotificationsEnabled() bool {
+	return pb.options.TaskNotifications
+}
+
 // TaskReady implements backend.TaskNotifier. It returns nil when notifications are
 // disabled so the worker can fall back to plain periodic polling (and skip
 // notification-driven backoff tuning).
@@ -29,6 +35,7 @@ func (pb *postgresBackend) TaskReady() <-chan struct{} {
 	if !pb.options.TaskNotifications {
 		return nil
 	}
+
 	pb.readyMu.Lock()
 	defer pb.readyMu.Unlock()
 	ch := make(chan struct{}, 1)

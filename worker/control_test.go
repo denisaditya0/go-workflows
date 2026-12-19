@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,6 +22,7 @@ func newControlTestBackend() *backend.MockBackend {
 func TestWorker_DynamicAdmissionControls(t *testing.T) {
 	workerOpts := DefaultOptions
 	workerOpts.Scheduler = nil
+	workerOpts.WorkflowQueues = []workflow.Queue{"email"}
 	w := New(newControlTestBackend(), &workerOpts)
 
 	// Queue pause/resume.
@@ -34,6 +36,12 @@ func TestWorker_DynamicAdmissionControls(t *testing.T) {
 	require.Error(t, w.PauseQueue(""))
 	require.Error(t, w.ResumeQueue("bad queue"))
 	require.Error(t, w.SetActivityRateLimit("x", QueueRateLimit{PerSecond: 1}))
+
+	// A syntactically valid queue this worker does not poll is rejected, so the
+	// pause/rate-limit maps cannot grow on arbitrary names.
+	err := w.PauseQueue("notserved")
+	require.ErrorContains(t, err, "unknown queue")
+	require.ErrorContains(t, w.SetActivityRateLimit("notserved", QueueRateLimit{PerSecond: 1}), "unknown queue")
 
 	// Runtime rate-limit changes.
 	_, ok := w.ActivityRateLimit("email")

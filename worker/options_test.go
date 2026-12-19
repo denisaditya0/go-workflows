@@ -55,25 +55,23 @@ func TestDefaultOptionsBounded(t *testing.T) {
 // backend cannot notify (otherwise the engine's 30s default applies), while an
 // explicit cap or a negative opt-out passes through unchanged.
 func TestResolvePollingInterval(t *testing.T) {
-	var noNotify <-chan struct{}         // nil: polling is the only discovery path
-	withNotify := make(chan struct{}, 1) // LISTEN/NOTIFY enabled
 
 	cases := []struct {
-		name  string
-		in    time.Duration
-		ready <-chan struct{}
-		want  time.Duration
+		name          string
+		in            time.Duration
+		notifications bool
+		want          time.Duration
 	}{
-		{"default without notifications gets the bounded default", 0, noNotify, DefaultMaxPollingInterval},
-		{"default with notifications defers to the engine (30s)", 0, withNotify, 0},
-		{"explicit cap passes through", 5 * time.Second, noNotify, 5 * time.Second},
-		{"explicit cap passes through with notifications", 5 * time.Second, withNotify, 5 * time.Second},
-		{"negative opt-out passes through (no backoff)", -1, noNotify, -1},
-		{"negative opt-out passes through with notifications", -1, withNotify, -1},
+		{"default without notifications gets the bounded default", 0, false, DefaultMaxPollingInterval},
+		{"default with notifications defers to the engine (30s)", 0, true, 0},
+		{"explicit cap passes through", 5 * time.Second, false, 5 * time.Second},
+		{"explicit cap passes through with notifications", 5 * time.Second, true, 5 * time.Second},
+		{"negative opt-out passes through (no backoff)", -1, false, -1},
+		{"negative opt-out passes through with notifications", -1, true, -1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveMaxPollingInterval(tc.in, tc.ready); got != tc.want {
+			if got := resolveMaxPollingInterval(tc.in, tc.notifications); got != tc.want {
 				t.Errorf("resolveMaxPollingInterval(%v) = %v, want %v", tc.in, got, tc.want)
 			}
 		})
