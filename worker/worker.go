@@ -84,11 +84,7 @@ func New(backend backend.Backend, options *Options) *Worker {
 		// Scheduled launches go through the worker's own client so they inherit
 		// the same middleware and configuration as other creates.
 		scheduleClient := client.New(backend, client.WithMiddleware(options.Middlewares...))
-		engine, err := schedulerengine.New(backend, scheduledInstanceStarter(scheduleClient), &schedulerengine.Options{
-			PollInterval:  options.Scheduler.PollInterval,
-			LeaseDuration: options.Scheduler.LeaseDuration,
-			BatchSize:     options.Scheduler.BatchSize,
-		})
+		engine, err := schedulerengine.New(backend, scheduledInstanceStarter(scheduleClient), schedulerEngineOptions(options.Scheduler))
 		if err != nil {
 			panic(fmt.Errorf("starting built-in scheduler: %w", err))
 		}

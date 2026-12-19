@@ -5,11 +5,13 @@ schedule is stored in PostgreSQL and, when due, creates a workflow instance. Thi
 is the same shape as Temporal Schedules and River periodic jobs: the trigger is
 durable state, and firing it produces ordinary engine work.
 
-Because schedules live in the same database as workflows, the scheduler can run:
+Definition and firing are separate:
 
-- **embedded** in the worker (`worker.WithScheduler`), or
-- **standalone** in its own process (`scheduler.New(...).Start(ctx)`), pointed at
-  the same database.
+- **Definitions** are managed with `client.Schedules()` (create, update, list,
+  pause, resume, trigger, delete, and declarative `Sync`).
+- **Firing** is a loop in `internal/schedulerengine`. It can run **embedded** in a
+  worker (`worker.WithScheduler`) or **standalone** in its own process
+  (`worker.NewScheduler`), pointed at the same database.
 
 Multiple scheduler processes can run at once. A due schedule is leased before it
 is fired, so only one process fires a given occurrence; if a process crashes
@@ -32,13 +34,10 @@ single side-effecting job, register a thin workflow that executes one activity.
 ## Defining schedules
 
 ```go
-sched, err := scheduler.New(b, nil) // management only; loop not started
-if err != nil {
-    panic(err)
-}
+schedules := client.New(b).Schedules()
 
 // Fixed interval ("schedule timer")
-_, err = sched.Create(ctx, scheduler.ScheduleSpec{
+_, err := schedules.Create(ctx, client.ScheduleSpec{
     ID:       "cleanup-interval",
     Workflow: CleanupWorkflow,
     Interval: 15 * time.Minute,
@@ -46,7 +45,7 @@ _, err = sched.Create(ctx, scheduler.ScheduleSpec{
 })
 
 // Cron expression (5 fields, optional 6th seconds field, or an @macro)
-_, err = sched.Create(ctx, scheduler.ScheduleSpec{
+_, err = schedules.Create(ctx, client.ScheduleSpec{
     ID:       "report-daily",
     Workflow: ReportWorkflow,
     Cron:     "0 9 * * mon-fri",
@@ -58,7 +57,8 @@ Exactly one of `Cron` and `Interval` is required. Cron supports `*`, lists,
 ranges, steps, month/weekday names, `?`, and the macros `@yearly`, `@monthly`,
 `@weekly`, `@daily`, `@hourly`, and `@every <duration>`.
 
-Management methods: `Get`, `List`, `ListPage`, `Pause`, `Resume`, `Trigger`, `Delete`.
+Management methods on `*client.ScheduleClient`: `Get`, `List`, `ListPage`,
+`Pause`, `Resume`, `Trigger`, `Delete`.
 
 ## Declarative schedules (`Sync`)
 
@@ -66,7 +66,7 @@ Management methods: `Get`, `List`, `ListPage`, `Pause`, `Resume`, `Trigger`, `De
 schedules can be "registered" like workflows:
 
 ```go
-result, err := sched.Sync(ctx, []scheduler.ScheduleSpec{
+result, err := schedules.Sync(ctx, []client.ScheduleSpec{
     {ID: "app-cleanup", Workflow: CleanupWorkflow, Interval: 15 * time.Minute},
     {ID: "app-report", Workflow: ReportWorkflow, Cron: "0 9 * * mon-fri", TimeZone: "Asia/Jakarta"},
 }, nil)
@@ -85,21 +85,19 @@ result, err := sched.Sync(ctx, []scheduler.ScheduleSpec{
 Embedded in the worker:
 
 ```go
-opts := worker.WithScheduler(&scheduler.Options{
+opts := worker.WithScheduler(&worker.ScheduleOptions{
     PollInterval:  1 * time.Second,
     LeaseDuration: 30 * time.Second,
     BatchSize:     50,
 })
 w := worker.New(b, opts)
-
-// The embedded scheduler is also available for management calls:
-sched := w.Scheduler()
 ```
 
-Standalone (its own process):
+Standalone (its own process; definitions can still be managed from here or a
+separate control-plane process):
 
 ```go
-sched, err := scheduler.New(b, &scheduler.Options{PollInterval: time.Second})
+sched, err := worker.NewScheduler(b, &worker.ScheduleOptions{PollInterval: time.Second})
 if err != nil {
     panic(err)
 }
@@ -111,6 +109,9 @@ defer sched.Stop()
 <-ctx.Done()
 sched.WaitForCompletion()
 ```
+
+The loop only fires schedules. It does not register or run workflow/activity code;
+run a worker against the same database (or queue) for the created instances.
 
 ## Firing semantics
 
@@ -132,26 +133,23 @@ sched.WaitForCompletion()
 
 ## Instrumentation
 
-The scheduler creates instances through an internal `client.Client`. Pass
-`ClientOptions` to attach the same instrumentation used elsewhere:
+Scheduled launches are ordinary client creates:
+
+- Embedded: `worker.WithScheduler(...)` builds the starter from the worker's own
+  client, so the worker's `Options.Middlewares` observe scheduled fires.
+- Standalone: pass client options to `worker.NewScheduler`:
 
 ```go
-sched, err := scheduler.New(b, &scheduler.Options{
+sched, err := worker.NewScheduler(b, &worker.ScheduleOptions{
     PollInterval: time.Second,
-    ClientOptions: []client.Option{
-        client.WithMiddleware(myMetricsMiddleware),
-    },
-})
+}, client.WithMiddleware(myMetricsMiddleware))
 ```
-
-When the scheduler is embedded with `worker.WithScheduler(...)`, the worker's
-`Options.Middlewares` are applied to the scheduler's client automatically, so a
-scheduled fire looks like any other workflow creation to your middleware.
 
 ## Storage
 
 `schedules` is created by migration `000006_schedules`. The worker task and
 schedule claim loops both use `FOR UPDATE SKIP LOCKED`-style leases so multiple
-processes are safe. The backend exposes this via `backend.ScheduleStore`;
-`scheduler.New` returns `ErrSchedulesNotSupported` for backends that do not
-implement it.
+processes are safe. The backend exposes this via `backend.ScheduleStore`.
+`client.Schedules()` returns `client.ErrSchedulesNotSupported` and
+`worker.NewScheduler` returns `worker.ErrSchedulesNotSupported` for backends that
+do not implement it.

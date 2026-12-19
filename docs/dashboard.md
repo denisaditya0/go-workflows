@@ -9,15 +9,14 @@ default, so put them behind your own auth or an internal network.
 
 ```go
 b := postgres.NewPostgresBackendWithDB(db, postgres.WithApplyMigrations(false))
-sched, err := scheduler.New(b, nil)
-if err != nil { panic(err) }
+c := client.New(b)
 
 mux := http.NewServeMux()
 mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
     requireAuth(dashboard.NewServeMux(dashboard.Options{
-        Reader:    b,             // backend implements diag.Backend, a superset of Reader
-        Client:    client.New(b), // *client.Client implements WorkflowControl
-        Scheduler: sched,         // optional; schedule routes return 501 when nil
+        Reader:    b,             // backend implements dashboard.Reader directly
+        Client:    c,             // *client.Client implements WorkflowControl
+        Scheduler: c.Schedules(), // optional; schedule routes return 501 when nil
         Registry:  w.Registry(),  // optional; worker exposes it for in-process listing
         QueueControl: w,          // optional; *worker.Worker or *worker.WorkflowOrchestrator
         // Auth: requireAuth,     // optional per-handler wrapper
@@ -28,8 +27,8 @@ mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
 ```
 
 `Reader` is a narrow interface (`GetStats`, filtered instance list, instance,
-payloads, history, tree); pass the backend (through `diag.Backend`). `Scheduler`
-is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
+payloads, history, tree); pass the backend (it implements `backend.Visibility`).
+`Scheduler` is optional and is satisfied by `*client.ScheduleClient`.
 `QueueControl` is optional and is satisfied by `*worker.Worker` or
 `*worker.WorkflowOrchestrator`; when nil, queue routes return `501`.
 

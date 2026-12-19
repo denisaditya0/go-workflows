@@ -44,7 +44,7 @@ of confusion:
 |---|---|---|---|
 | Workflow | `worker.RegisterWorkflow` | `registry` | process (code) |
 | Activity | `worker.RegisterActivity` | `registry` | process (code) |
-| Schedule | `scheduler.Create` / `POST /api/schedules` | `schedules` table | durable (data) |
+| Schedule | `client.Schedules().Create` / `POST /api/schedules` | `schedules` table | durable (data) |
 
 A schedule only stores a **workflow name**; it cannot register code. That workflow
 must be registered in whichever worker processes the schedule's queue.

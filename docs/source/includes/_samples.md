@@ -3,7 +3,7 @@
 ## Basic (all-in-one)
 
 One runnable file covering the generic path: a workflow, an activity, a worker, the
-client, a durable schedule reconciled with `scheduler.Sync`, and the optional
+client, a durable schedule reconciled with `client.Schedules().Sync`, and the optional
 `dashboard` mounted over HTTP.
 
 ## Demo (feature tour)

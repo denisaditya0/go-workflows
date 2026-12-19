@@ -987,20 +987,17 @@ There is no leader election; the deletes are idempotent, so every worker may run
 The scheduler adds durable, cron- and interval-driven triggers. A schedule is stored in Postgres; when due it creates a workflow instance, which then runs through the normal worker flow. Because the trigger state lives in the database, the scheduler can run **embedded in a worker** or **standalone** in its own process.
 
 ```go
-sched, err := scheduler.New(b, nil) // management only; does not start a loop
-if err != nil {
-	panic(err)
-}
+schedules := client.New(b).Schedules() // management only; does not start a loop
 
 // Fixed interval ("schedule timer")
-_, err = sched.Create(ctx, scheduler.ScheduleSpec{
+_, err := schedules.Create(ctx, client.ScheduleSpec{
 	ID:       "cleanup",
 	Workflow: CleanupWorkflow,
 	Interval: 15 * time.Minute,
 })
 
 // Cron expression (5 fields, optional seconds field, or an @macro)
-_, err = sched.Create(ctx, scheduler.ScheduleSpec{
+_, err = schedules.Create(ctx, client.ScheduleSpec{
 	ID:       "report-daily",
 	Workflow: ReportWorkflow,
 	Cron:     "0 9 * * mon-fri",
@@ -1010,10 +1007,10 @@ _, err = sched.Create(ctx, scheduler.ScheduleSpec{
 
 Exactly one of `Cron` and `Interval` must be set. Cron supports `*`, lists, ranges, steps, month/weekday names, `?`, and the macros `@yearly`, `@monthly`, `@weekly`, `@daily`, `@hourly`, and `@every <duration>`.
 
-Embed the scheduler loop in a worker:
+Embed the firing loop in a worker:
 
 ```go
-w := worker.New(b, worker.WithScheduler(&scheduler.Options{
+w := worker.New(b, worker.WithScheduler(&worker.ScheduleOptions{
 	PollInterval:  time.Second,
 	LeaseDuration: 30 * time.Second,
 	BatchSize:     50,
@@ -1023,17 +1020,20 @@ w := worker.New(b, worker.WithScheduler(&scheduler.Options{
 Or run it standalone:
 
 ```go
-sched, _ := scheduler.New(b, &scheduler.Options{PollInterval: time.Second})
+sched, err := worker.NewScheduler(b, &worker.ScheduleOptions{PollInterval: time.Second})
+if err != nil {
+	panic(err)
+}
 if err := sched.Start(ctx); err != nil {
 	panic(err)
 }
 defer sched.Stop()
 ```
 
-Management methods on `*scheduler.Scheduler`: `Get`, `List`, `Pause`, `Resume`, `Trigger`, `Delete`. Overlap (`OverlapSkip`/`OverlapAllow`) and catch-up (`CatchupNone`/`CatchupAll`) policies control what happens when the previous run is still active or fires were missed during downtime. Multiple scheduler processes are safe: due schedules are leased before firing, and firing advances `NextRunAt` with a compare-and-swap.
+Management methods on `*client.ScheduleClient`: `Get`, `List`, `Pause`, `Resume`, `Trigger`, `Delete`. Overlap (`OverlapSkip`/`OverlapAllow`) and catch-up (`CatchupNone`/`CatchupAll`) policies control what happens when the previous run is still active or fires were missed during downtime. Multiple scheduler processes are safe: due schedules are leased before firing, and firing advances `NextRunAt` with a compare-and-swap.
 
 <aside class="notice">
-    Schedules are stored via <code>backend.ScheduleStore</code>. The PostgreSQL backend implements it; <code>scheduler.New</code> returns <code>ErrSchedulesNotSupported</code> for a backend that does not.
+    Schedules are stored via <code>backend.ScheduleStore</code>. The PostgreSQL backend implements it; <code>client.Schedules()</code> returns <code>client.ErrSchedulesNotSupported</code> (and <code>worker.NewScheduler</code> returns <code>worker.ErrSchedulesNotSupported</code>) for a backend that does not.
 </aside>
 
 See `docs/scheduler.md` for the full reference.
