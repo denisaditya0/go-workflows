@@ -107,9 +107,33 @@ func NewServeMuxWithOptions(backend diag.Backend, opts Options) *http.ServeMux {
 	if opts.Auth != nil {
 		h = opts.Auth(h)
 	}
-	mux.Handle("/", h)
+
+	mux.Handle("/", securityHeaders(h))
 
 	return mux
+}
+
+// contentSecurityPolicy restricts the UI to its own pages plus the pinned
+// Bootstrap CSS/JS (served with SRI). Templates use one inline style block, so
+// style-src needs 'unsafe-inline'; there is no inline script.
+const contentSecurityPolicy = "default-src 'none'; " +
+	"style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+	"script-src 'self' https://cdn.jsdelivr.net; " +
+	"img-src 'self' data:; " +
+	"form-action 'self'; " +
+	"base-uri 'none'; " +
+	"frame-ancestors 'none'"
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", contentSecurityPolicy)
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Cache-Control", "no-store")
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request, b diag.Backend) {

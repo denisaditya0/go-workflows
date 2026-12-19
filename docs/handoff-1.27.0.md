@@ -111,10 +111,16 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   the executor logs a warning and increments
   `workflows.activity.task.abandoned` (tags: activity name). No quarantine:
   retries remain the mechanism.
-- Still open: P1 supply chain (#12). Perf/reliability: #14 replay cost, #15
-  head-of-line blocking, #19 N+1 heartbeats/transactions, #21 unbounded growth,
-  #22 smaller items. #6 (sslmode) and #10 (MaxHistoryBytes default) are
-  deliberately skipped.
+- **P1 #12 supply chain — DONE.** CI declares `permissions: contents: read`,
+  actions are pinned by commit (`checkout` v7.0.1, `setup-go` v7.1.0),
+  `govulncheck` is pinned to `v1.11.0`, and the Postgres image is pinned by
+  digest in both CI and `docker-compose.yml`. The diagnostics UI's CDN assets
+  carry SRI hashes and the mux sends a CSP (`default-src 'none'` plus the pinned
+  jsdelivr origin, `frame-ancestors 'none'`); the dashboard sets a no-content CSP
+  and `Referrer-Policy`. Action upgrades now require updating the pinned SHA.
+- Still open: Perf/reliability #14 replay cost, #15 head-of-line blocking,
+  #19 N+1 heartbeats/transactions, #21 unbounded growth, #22 smaller items.
+  #6 (sslmode) and #10 (MaxHistoryBytes default) are deliberately skipped.
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

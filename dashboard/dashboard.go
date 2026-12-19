@@ -180,11 +180,14 @@ func sameOriginOrNoOrigin(r *http.Request) bool {
 }
 
 // securityHeaders marks dashboard responses as non-cacheable (they can contain
-// payloads) and blocks content sniffing.
+// payloads), blocks content sniffing, and forbids the API from being framed or
+// loading anything.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }

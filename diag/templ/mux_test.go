@@ -159,6 +159,13 @@ func TestServeMux_Home(t *testing.T) {
 	require.Contains(t, body, `href="/wf-1/exec-1"`)
 	// Bootstrap JS bundle must be present so the history accordion is clickable
 	require.Contains(t, body, "bootstrap.bundle.min.js")
+	// ...pinned by a subresource-integrity hash, not just a version tag.
+	require.Contains(t, body, `integrity="sha384-`)
+
+	// The UI can only load its own pages plus the pinned CDN assets.
+	require.Contains(t, rr.Header().Get("Content-Security-Policy"), "default-src 'none'")
+	require.Contains(t, rr.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'")
+	require.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
 }
 
 func TestServeMux_InstanceDetail_Completed(t *testing.T) {
