@@ -6,6 +6,15 @@ One runnable file covering the generic path: a workflow, an activity, a worker, 
 client, a durable schedule reconciled with `scheduler.Sync`, and the optional
 `dashboard` mounted over HTTP.
 
+## Demo (feature tour)
+
+One process that exercises the main workflow features and serves both the
+server-rendered diagnostics UI (`diag/templ`) and the JSON `dashboard` on one
+port. It seeds instances in every interesting state, runs two schedules, shows a
+paused queue, a rate-limited queue, and a completion-driven chain, and offers
+one-click scenarios plus queue and schedule controls. See
+`samples/demo/README.md`.
+
 ## Retention
 
 Shows time-based retention: `WithRetentionPeriod` removes terminal instances after

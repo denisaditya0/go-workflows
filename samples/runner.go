@@ -10,6 +10,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/postgres"
+	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -32,6 +33,29 @@ var validDatabaseName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 // when recreate is true) so each sample runs in isolation. A diagnostics UI is
 // served at http://localhost:3000/diag.
 func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
+	b := NewBackend(name, recreate, opt...)
+
+	db, ok := b.(diag.Backend)
+	if !ok {
+		panic("samples: backend does not implement diag.Backend")
+	}
+
+	// Start diagnostic server under /diag. Bound to loopback: the UI exposes
+	// workflow payloads and cancel/terminate/remove actions and is
+	// unauthenticated by default (see diag/templ.Options.Auth).
+	m := http.NewServeMux()
+	m.Handle("/diag/", http.StripPrefix("/diag", diagtempl.NewServeMux(db)))
+	Serve("127.0.0.1:3000", m)
+
+	log.Println("Debug UI available at http://localhost:3000/diag")
+
+	return b
+}
+
+// NewBackend returns a Postgres-backed backend for the samples without starting
+// the diagnostics HTTP server. Use it when a sample serves its own UI (for
+// example, mounting diag/templ and the dashboard JSON API on a single port).
+func NewBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
 	flag.Parse()
 
 	if !validDatabaseName.MatchString(name) {
@@ -60,16 +84,5 @@ func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backen
 		log.Printf("note: could not create database %q (it may already exist): %v", name, err)
 	}
 
-	b := postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, name, postgres.WithBackendOptions(opt...))
-
-	// Start diagnostic server under /diag. Bound to loopback: the UI exposes
-	// workflow payloads and cancel/terminate/remove actions and is
-	// unauthenticated by default (see diag/templ.Options.Auth).
-	m := http.NewServeMux()
-	m.Handle("/diag/", http.StripPrefix("/diag", diagtempl.NewServeMux(b)))
-	Serve("127.0.0.1:3000", m)
-
-	log.Println("Debug UI available at http://localhost:3000/diag")
-
-	return b
+	return postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, name, postgres.WithBackendOptions(opt...))
 }
