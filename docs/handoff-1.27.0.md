@@ -136,9 +136,9 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   and typed pool settings, so a hook that calls `SetMaxOpenConns` is no longer
   overwritten.
 - Still open: #14 replay cost, #15 head-of-line blocking, #19 N+1
-  heartbeats/transactions, #21 command pruning (needs a tombstone design) and
-  the remaining #22 items that need a database (keyset pagination edges,
-  retention index order).
+  heartbeats/transactions (design: `docs/design-heartbeat-path.md`), #21 command
+  pruning (design: `docs/design-command-pruning.md`) and the remaining #22 items
+  that need a database (keyset pagination edges, retention index order).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
