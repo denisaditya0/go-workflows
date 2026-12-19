@@ -68,7 +68,7 @@ func (f *fakeReader) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*
 	if len(f.instances) == 0 {
 		return nil, nil
 	}
-	return &diag.WorkflowInstanceTree{WorkflowInstanceRef: f.instances[0]}, nil
+	return &diag.WorkflowInstanceTree{InstanceRef: f.instances[0]}, nil
 }
 
 type fakeControl struct {

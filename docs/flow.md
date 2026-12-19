@@ -64,8 +64,6 @@ that disappears fails until its entry is deleted.
 
 - `backend -> workflow`, `backend/postgres -> workflow` — replace `workflow.Queue`/
   `Instance` with the `core` aliases.
-- `backend/postgres -> diag` — diagnostics implements `diag.Backend`.
-- `client -> diag` — `client.ListWorkflowInstances` takes `diag.InstanceFilter`.
 - `scheduler -> client` — the scheduler builds its own client instead of a `Starter`.
 - `dashboard -> worker`, `dashboard -> scheduler` — runtime controls take concrete
   types instead of narrow interfaces.

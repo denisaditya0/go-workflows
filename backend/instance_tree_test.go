@@ -1,4 +1,4 @@
-package diag
+package backend
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -14,12 +13,12 @@ import (
 )
 
 type fakeTreeBackend struct {
-	*backend.MockBackend
-	instances map[string]*WorkflowInstanceRef
+	*MockBackend
+	instances map[string]*InstanceRef
 	histories map[string][]*history.Event
 }
 
-func (f *fakeTreeBackend) GetWorkflowInstance(_ context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceRef, error) {
+func (f *fakeTreeBackend) GetWorkflowInstance(_ context.Context, instance *core.WorkflowInstance) (*InstanceRef, error) {
 	return f.instances[treeKey(instance)], nil
 }
 
@@ -48,11 +47,11 @@ func (f *fakeTreeBackend) GetWorkflowInstanceHistoryPage(_ context.Context, inst
 	return events[start:end], nil
 }
 
-func (f *fakeTreeBackend) GetWorkflowInstances(context.Context, string, string, int) ([]*WorkflowInstanceRef, error) {
+func (f *fakeTreeBackend) GetWorkflowInstances(context.Context, string, string, int) ([]*InstanceRef, error) {
 	return nil, nil
 }
 
-func (f *fakeTreeBackend) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*WorkflowInstanceTree, error) {
+func (f *fakeTreeBackend) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*InstanceTree, error) {
 	return nil, nil
 }
 
@@ -60,11 +59,11 @@ func (f *fakeTreeBackend) GetWorkflowInstancePayloads(context.Context, *core.Wor
 	return nil, nil, nil, nil
 }
 
-func (f *fakeTreeBackend) GetWorkflowInstancesFiltered(context.Context, InstanceFilter, string, string, int) ([]*WorkflowInstanceRef, error) {
+func (f *fakeTreeBackend) GetWorkflowInstancesFiltered(context.Context, InstanceFilter, string, string, int) ([]*InstanceRef, error) {
 	return nil, nil
 }
 
-func countTreeNodes(t *WorkflowInstanceTree) int {
+func countTreeNodes(t *InstanceTree) int {
 	if t == nil {
 		return 0
 	}
@@ -79,7 +78,7 @@ func TestInstanceTreeBuilder_MaxHistoryPerNode(t *testing.T) {
 	root := core.NewWorkflowInstance("i0", "e0")
 	child := core.NewWorkflowInstance("i1", "e1")
 
-	instances := map[string]*WorkflowInstanceRef{
+	instances := map[string]*InstanceRef{
 		treeKey(root):  {Instance: root, WorkflowName: "root"},
 		treeKey(child): {Instance: child, WorkflowName: "child"},
 	}
@@ -92,7 +91,7 @@ func TestInstanceTreeBuilder_MaxHistoryPerNode(t *testing.T) {
 		},
 	}
 
-	b := &fakeTreeBackend{MockBackend: &backend.MockBackend{}, instances: instances, histories: histories}
+	b := &fakeTreeBackend{MockBackend: &MockBackend{}, instances: instances, histories: histories}
 
 	tree, err := NewInstanceTreeBuilder(b).WithMaxNodes(10).WithMaxHistoryPerNode(2).BuildWorkflowInstanceTree(context.Background(), root)
 	if err != nil {
@@ -110,12 +109,12 @@ func TestInstanceTreeBuilder_MaxHistoryPerNode(t *testing.T) {
 func TestInstanceTreeBuilder_MaxNodes(t *testing.T) {
 	const n = 6
 
-	instances := map[string]*WorkflowInstanceRef{}
+	instances := map[string]*InstanceRef{}
 	histories := map[string][]*history.Event{}
 	chain := make([]*core.WorkflowInstance, n)
 	for i := 0; i < n; i++ {
 		chain[i] = core.NewWorkflowInstance(fmt.Sprintf("i%d", i), fmt.Sprintf("e%d", i))
-		instances[treeKey(chain[i])] = &WorkflowInstanceRef{
+		instances[treeKey(chain[i])] = &InstanceRef{
 			Instance:     chain[i],
 			WorkflowName: fmt.Sprintf("wf%d", i),
 		}
@@ -128,7 +127,7 @@ func TestInstanceTreeBuilder_MaxNodes(t *testing.T) {
 	}
 
 	b := &fakeTreeBackend{
-		MockBackend: &backend.MockBackend{},
+		MockBackend: &MockBackend{},
 		instances:   instances,
 		histories:   histories,
 	}
@@ -153,8 +152,8 @@ func TestInstanceTreeBuilder_MaxNodes(t *testing.T) {
 // no reference yields an error instead of a nil dereference.
 func TestInstanceTreeBuilder_MissingInstanceReference(t *testing.T) {
 	b := &fakeTreeBackend{
-		MockBackend: &backend.MockBackend{},
-		instances:   map[string]*WorkflowInstanceRef{},
+		MockBackend: &MockBackend{},
+		instances:   map[string]*InstanceRef{},
 		histories:   map[string][]*history.Event{},
 	}
 
@@ -173,8 +172,8 @@ func TestInstanceTreeBuilder_MalformedHistoryEntries(t *testing.T) {
 	root := core.NewWorkflowInstance("i-malformed", "e-malformed")
 
 	b := &fakeTreeBackend{
-		MockBackend: &backend.MockBackend{},
-		instances: map[string]*WorkflowInstanceRef{
+		MockBackend: &MockBackend{},
+		instances: map[string]*InstanceRef{
 			treeKey(root): {Instance: root, WorkflowName: "root"},
 		},
 		histories: map[string][]*history.Event{

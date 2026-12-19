@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -26,9 +25,9 @@ func clampListCount(count int) int {
 // ListWorkflowInstances returns workflow instances matching filter, newest first,
 // resuming after the (afterInstanceID, afterExecutionID) cursor. count bounds the page.
 //
-// It requires a backend that implements diag.Backend (the PostgreSQL backend does).
-func (c *Client) ListWorkflowInstances(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
-	lister, ok := c.backend.(diag.Backend)
+// It requires a backend that implements backend.Visibility (the PostgreSQL backend does).
+func (c *Client) ListWorkflowInstances(ctx context.Context, filter backend.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*backend.InstanceRef, error) {
+	lister, ok := c.backend.(backend.Visibility)
 	if !ok {
 		return nil, backend.ErrNotSupported{Message: "listing workflow instances"}
 	}
@@ -38,9 +37,9 @@ func (c *Client) ListWorkflowInstances(ctx context.Context, filter diag.Instance
 
 // GetWorkflowInstance returns the listing/detail reference for a single instance.
 //
-// It requires a backend that implements diag.Backend (the PostgreSQL backend does).
-func (c *Client) GetWorkflowInstance(ctx context.Context, instance *workflow.Instance) (*diag.WorkflowInstanceRef, error) {
-	lister, ok := c.backend.(diag.Backend)
+// It requires a backend that implements backend.Visibility (the PostgreSQL backend does).
+func (c *Client) GetWorkflowInstance(ctx context.Context, instance *workflow.Instance) (*backend.InstanceRef, error) {
+	lister, ok := c.backend.(backend.Visibility)
 	if !ok {
 		return nil, backend.ErrNotSupported{Message: "reading workflow instances"}
 	}

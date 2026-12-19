@@ -1,10 +1,9 @@
-package diag
+package backend
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 )
@@ -15,17 +14,21 @@ const (
 	treeHistoryPageSize      = 500
 )
 
-type instanceTreeBuilder struct {
-	b                 Backend
-	instanceByID      map[string]*WorkflowInstanceRef
+// InstanceTreeBuilder assembles the sub-workflow tree for one instance. It lives
+// next to the Visibility read models so the backend implementation can build a
+// tree without importing a presentation package.
+type InstanceTreeBuilder struct {
+	b                 Visibility
+	instanceByID      map[string]*InstanceRef
 	maxNodes          int
 	maxHistoryPerNode int
 }
 
-func NewInstanceTreeBuilder(db Backend) *instanceTreeBuilder {
-	return &instanceTreeBuilder{
+// NewInstanceTreeBuilder returns a builder reading through db.
+func NewInstanceTreeBuilder(db Visibility) *InstanceTreeBuilder {
+	return &InstanceTreeBuilder{
 		b:                 db,
-		instanceByID:      map[string]*WorkflowInstanceRef{},
+		instanceByID:      map[string]*InstanceRef{},
 		maxNodes:          defaultMaxTreeNodes,
 		maxHistoryPerNode: defaultMaxHistoryPerNode,
 	}
@@ -33,19 +36,21 @@ func NewInstanceTreeBuilder(db Backend) *instanceTreeBuilder {
 
 // WithMaxNodes caps how many nodes the tree may contain (0 = unlimited). When the
 // cap is hit the root is marked Truncated and traversal stops.
-func (itb *instanceTreeBuilder) WithMaxNodes(n int) *instanceTreeBuilder {
+func (itb *InstanceTreeBuilder) WithMaxNodes(n int) *InstanceTreeBuilder {
 	itb.maxNodes = n
 	return itb
 }
 
 // WithMaxHistoryPerNode caps how many history events are scanned per node (0 =
 // unlimited). Truncation is reported on the root.
-func (itb *instanceTreeBuilder) WithMaxHistoryPerNode(n int) *instanceTreeBuilder {
+func (itb *InstanceTreeBuilder) WithMaxHistoryPerNode(n int) *InstanceTreeBuilder {
 	itb.maxHistoryPerNode = n
 	return itb
 }
 
-func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceTree, error) {
+// BuildWorkflowInstanceTree walks up to the root instance and returns the tree
+// rooted there.
+func (itb *InstanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, instance *core.WorkflowInstance) (*InstanceTree, error) {
 	instanceState, err := itb.getInstance(ctx, instance)
 	if err != nil {
 		return nil, fmt.Errorf("getting instance: %w", err)
@@ -61,12 +66,12 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 		return nil, fmt.Errorf("no root instance found")
 	}
 
-	root := &WorkflowInstanceTree{
-		WorkflowInstanceRef: rootInstance,
-		Children:            []*WorkflowInstanceTree{},
+	root := &InstanceTree{
+		InstanceRef: rootInstance,
+		Children:    []*InstanceTree{},
 	}
 
-	s := []*WorkflowInstanceTree{root}
+	s := []*InstanceTree{root}
 	seen := map[string]struct{}{treeKey(root.Instance): {}}
 	truncated := false
 	for len(s) > 0 {
@@ -81,12 +86,12 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 			truncated = true
 		}
 
-		// Prefer the promoted columns (populated on the embedded ref by the diag
-		// query): workflow_name is set at create time, and the error column
-		// distinguishes failed from completed (#469). Fall back to the
+		// Prefer the promoted columns (populated on the embedded ref by the
+		// instance query): workflow_name is set at create time, and the error
+		// column distinguishes failed from completed. Fall back to the
 		// history-derived values for rows predating the promotion migration.
-		node.WorkflowName = firstNonEmpty(refWorkflowName(node.WorkflowInstanceRef), name)
-		node.Error = refHasError(node.WorkflowInstanceRef) || hasError
+		node.WorkflowName = firstNonEmpty(refWorkflowName(node.InstanceRef), name)
+		node.Error = refHasError(node.InstanceRef) || hasError
 
 		for _, child := range children {
 			key := treeKey(child.Instance)
@@ -99,9 +104,9 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 			}
 			seen[key] = struct{}{}
 
-			t := &WorkflowInstanceTree{
-				WorkflowInstanceRef: child,
-				Children:            []*WorkflowInstanceTree{},
+			t := &InstanceTree{
+				InstanceRef: child,
+				Children:    []*InstanceTree{},
 			}
 
 			// Enqueue
@@ -121,7 +126,7 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 	return root, nil
 }
 
-func (itb *instanceTreeBuilder) getRoot(ctx context.Context, instanceRef *WorkflowInstanceRef) (*WorkflowInstanceRef, error) {
+func (itb *InstanceTreeBuilder) getRoot(ctx context.Context, instanceRef *InstanceRef) (*InstanceRef, error) {
 	if instanceRef == nil || instanceRef.Instance == nil {
 		return nil, fmt.Errorf("instance reference is missing")
 	}
@@ -140,7 +145,7 @@ func (itb *instanceTreeBuilder) getRoot(ctx context.Context, instanceRef *Workfl
 	return instanceRef, nil
 }
 
-func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance *core.WorkflowInstance) (string, bool, []*WorkflowInstanceRef, bool, error) {
+func (itb *InstanceTreeBuilder) getNameAndChildren(ctx context.Context, instance *core.WorkflowInstance) (string, bool, []*InstanceRef, bool, error) {
 	h, truncated, err := itb.loadHistory(ctx, instance)
 	if err != nil {
 		return "", false, nil, false, fmt.Errorf("getting instance history: %w", err)
@@ -149,7 +154,7 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 	workflowName := ""
 	hasError := false
 
-	var children []*WorkflowInstanceRef
+	var children []*InstanceRef
 	for _, event := range h {
 		if event == nil {
 			continue
@@ -188,8 +193,8 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 
 // loadHistory returns a node's history up to maxHistoryPerNode, paging through the
 // backend when it supports it. The bool reports whether the history was truncated.
-func (itb *instanceTreeBuilder) loadHistory(ctx context.Context, instance *core.WorkflowInstance) ([]*history.Event, bool, error) {
-	if pager, ok := itb.b.(backend.HistoryPager); ok {
+func (itb *InstanceTreeBuilder) loadHistory(ctx context.Context, instance *core.WorkflowInstance) ([]*history.Event, bool, error) {
+	if pager, ok := itb.b.(HistoryPager); ok {
 		var all []*history.Event
 		var after *int64
 		for {
@@ -223,7 +228,7 @@ func (itb *instanceTreeBuilder) loadHistory(ctx context.Context, instance *core.
 	return events, false, nil
 }
 
-func (itb *instanceTreeBuilder) getInstance(ctx context.Context, instance *core.WorkflowInstance) (*WorkflowInstanceRef, error) {
+func (itb *InstanceTreeBuilder) getInstance(ctx context.Context, instance *core.WorkflowInstance) (*InstanceRef, error) {
 	instanceKey := treeKey(instance)
 
 	if instanceRef, ok := itb.instanceByID[instanceKey]; ok {
@@ -254,13 +259,13 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-func refWorkflowName(ref *WorkflowInstanceRef) string {
+func refWorkflowName(ref *InstanceRef) string {
 	if ref == nil {
 		return ""
 	}
 	return ref.WorkflowName
 }
 
-func refHasError(ref *WorkflowInstanceRef) bool {
+func refHasError(ref *InstanceRef) bool {
 	return ref != nil && ref.HasError
 }

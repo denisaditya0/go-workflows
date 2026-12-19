@@ -115,9 +115,6 @@ var knownViolations = map[string]string{
 	// TODO(layers): backend must speak core nouns, not the authoring DSL.
 	"backend->workflow":          "backend.go still uses workflow.Queue/Instance; replace with core aliases",
 	"backend/postgres->workflow": "postgres uses workflow.Queue/Instance; replace with core aliases",
-	// TODO(layers): read models still live in the presentation package.
-	"backend/postgres->diag": "diagnostics.go implements diag.Backend; move read models to backend",
-	"client->diag":           "client/list.go takes diag.InstanceFilter; move read models to backend",
 	// TODO(layers): scheduler owns its own client instead of a Starter interface.
 	"scheduler->client": "scheduler builds a client.Client; inject a Starter instead",
 	// TODO(layers): dashboard reaches into the execution plane.

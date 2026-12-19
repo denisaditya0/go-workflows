@@ -173,8 +173,8 @@ func NewServeMuxWithOptions(backend Backend, opts Options) *http.ServeMux {
 			}
 
 			result := &WorkflowInstanceInfo{
-				WorkflowInstanceRef: instanceRef,
-				History:             newHistory,
+				InstanceRef: instanceRef,
+				History:     newHistory,
 			}
 			if historyLimit > 0 && len(history) == historyLimit {
 				result.HistoryNext = history[len(history)-1].SequenceID

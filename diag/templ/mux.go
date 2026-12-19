@@ -269,7 +269,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b diag.Backend, inst
 		})
 	}
 
-	info := &diag.WorkflowInstanceInfo{WorkflowInstanceRef: ref, History: events}
+	info := &diag.WorkflowInstanceInfo{InstanceRef: ref, History: events}
 
 	// Tree is best-effort.
 	tree, _ := b.GetWorkflowTree(r.Context(), ref.Instance)

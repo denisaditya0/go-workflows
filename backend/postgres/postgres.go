@@ -7,7 +7,7 @@
 //   - workflow_tasks.go  workflow task queue operations (get/complete/extend)
 //   - activity_tasks.go  activity task queue operations (get/complete/extend/schedule)
 //   - events.go          pending/history event persistence helpers
-//   - diagnostics.go     diag.Backend implementation
+//   - diagnostics.go     backend.Visibility implementation
 //   - stats.go           backend stats
 package postgres
 

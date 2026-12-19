@@ -129,7 +129,7 @@ func newFakeBackend() *fakeDiagBackend {
 			},
 		},
 		tree: &diag.WorkflowInstanceTree{
-			WorkflowInstanceRef: &diag.WorkflowInstanceRef{Instance: inst, State: core.WorkflowInstanceStateFinished, WorkflowName: "MyWorkflow"},
+			InstanceRef: &diag.WorkflowInstanceRef{Instance: inst, State: core.WorkflowInstanceStateFinished, WorkflowName: "MyWorkflow"},
 			WorkflowName:        "MyWorkflow",
 		},
 		stats: &backend.Stats{

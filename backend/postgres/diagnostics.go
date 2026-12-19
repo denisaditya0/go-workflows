@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 )
 
-var _ diag.Backend = (*postgresBackend)(nil)
+var _ backend.Visibility = (*postgresBackend)(nil)
 
 // escapeILIKE escapes LIKE/ILIKE wildcards in a user-supplied filter fragment
 // so it matches literally. Without this, a filter like "100%" would match every
@@ -26,15 +26,15 @@ func escapeILIKE(s string) string {
 	return s
 }
 
-// diagInstanceColumns is the shared SELECT list for diag instance reads. It
+// instanceListColumns is the shared SELECT list for instance reads. It
 // includes the promoted columns (workflow_name, error, previous_execution_id) and
 // the real state column so the UI can show the workflow name and distinguish
 // failed/completed/continued without decoding the full history (#469).
-const diagInstanceColumns = `instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, ` +
+const instanceListColumns = `instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, ` +
 	`created_at, completed_at, queue, state, workflow_name, (error IS NOT NULL) AS has_error, previous_execution_id, quarantined`
 
-// scanInstanceRef scans a row selected with diagInstanceColumns into a ref.
-func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, error) {
+// scanInstanceRef scans a row selected with instanceListColumns into a ref.
+func scanInstanceRef(scan func(dest ...any) error) (*backend.InstanceRef, error) {
 	var id, executionID, queue string
 	var parentID, parentExecutionID *string
 	var parentScheduleEventID *int64
@@ -61,7 +61,7 @@ func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, e
 		instance = core.NewWorkflowInstance(id, executionID)
 	}
 
-	ref := &diag.WorkflowInstanceRef{
+	ref := &backend.InstanceRef{
 		Instance:    instance,
 		CreatedAt:   createdAt,
 		CompletedAt: completedAt,
@@ -79,29 +79,29 @@ func scanInstanceRef(scan func(dest ...any) error) (*diag.WorkflowInstanceRef, e
 	return ref, nil
 }
 
-func (pb *postgresBackend) GetWorkflowInstances(ctx context.Context, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
+func (pb *postgresBackend) GetWorkflowInstances(ctx context.Context, afterInstanceID, afterExecutionID string, count int) ([]*backend.InstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	return pb.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{}, afterInstanceID, afterExecutionID, count)
+	return pb.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{}, afterInstanceID, afterExecutionID, count)
 }
 
-func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
-	var cursor *diag.InstanceCursor
+func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, filter backend.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*backend.InstanceRef, error) {
+	var cursor *backend.InstanceCursor
 	if afterInstanceID != "" {
-		cursor = &diag.InstanceCursor{InstanceID: afterInstanceID, ExecutionID: afterExecutionID}
+		cursor = &backend.InstanceCursor{InstanceID: afterInstanceID, ExecutionID: afterExecutionID}
 	}
 
 	return pb.listWorkflowInstances(ctx, filter, cursor, count)
 }
 
-// GetWorkflowInstancesAfter implements diag.InstanceCursorPager. The cursor
+// GetWorkflowInstancesAfter implements backend.InstanceCursorPager. The cursor
 // carries created_at, so paging survives the cursor row being deleted (retention,
 // ContinueAsNew cleanup) or a new execution being inserted for the instance.
-func (pb *postgresBackend) GetWorkflowInstancesAfter(ctx context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, count int) ([]*diag.WorkflowInstanceRef, error) {
+func (pb *postgresBackend) GetWorkflowInstancesAfter(ctx context.Context, filter backend.InstanceFilter, cursor *backend.InstanceCursor, count int) ([]*backend.InstanceRef, error) {
 	return pb.listWorkflowInstances(ctx, filter, cursor, count)
 }
 
-func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, count int) ([]*diag.WorkflowInstanceRef, error) {
+func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter backend.InstanceFilter, cursor *backend.InstanceCursor, count int) ([]*backend.InstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 
@@ -167,7 +167,7 @@ func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter dia
 	}
 
 	limitParam := param(count)
-	query := `SELECT ` + diagInstanceColumns + `
+	query := `SELECT ` + instanceListColumns + `
 		FROM instances i
 		` + where + `
 		ORDER BY i.created_at DESC, i.instance_id DESC, i.execution_id DESC
@@ -179,7 +179,7 @@ func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter dia
 	}
 	defer rows.Close()
 
-	var instances []*diag.WorkflowInstanceRef
+	var instances []*backend.InstanceRef
 	for rows.Next() {
 		ref, err := scanInstanceRef(rows.Scan)
 		if err != nil {
@@ -195,13 +195,13 @@ func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter dia
 	return instances, nil
 }
 
-func (pb *postgresBackend) GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceRef, error) {
+func (pb *postgresBackend) GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 
 	res := pb.db.QueryRowContext(
 		ctx,
-		`SELECT `+diagInstanceColumns+`
+		`SELECT `+instanceListColumns+`
 			FROM instances i
 			WHERE instance_id = $1 AND execution_id = $2`, instance.InstanceID, instance.ExecutionID)
 
@@ -235,9 +235,9 @@ func (pb *postgresBackend) GetWorkflowInstancePayloads(ctx context.Context, inst
 	return input, result, errPayload, nil
 }
 
-func (pb *postgresBackend) GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceTree, error) {
+func (pb *postgresBackend) GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceTree, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	itb := diag.NewInstanceTreeBuilder(pb)
+	itb := backend.NewInstanceTreeBuilder(pb)
 	return itb.BuildWorkflowInstanceTree(ctx, instance)
 }
