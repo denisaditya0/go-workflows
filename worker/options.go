@@ -42,6 +42,11 @@ type WorkflowWorkerOptions struct {
 	// task-ready notifications, and the engine's larger notification default (30s) when it
 	// can ÔÇö so idle workers stop hammering the database with claim queries. A negative
 	// value disables backoff entirely (fixed WorkflowPollingInterval polling).
+	//
+	// Backoff only governs polls that found nothing. Work that becomes claimable later
+	// (a scheduled timer, a retry sleep, an expiring lease) still wakes the worker at its
+	// due time through the backend's due-time hint, and a rate-limited queue wakes when
+	// its next token refills.
 	MaxWorkflowPollingInterval time.Duration
 
 	// WorkflowPollingBackoffMultiplier controls how fast the workflow polling interval grows on
@@ -149,6 +154,10 @@ type ActivityWorkerOptions struct {
 	// task-ready notifications, and the engine's larger notification default (30s) when it
 	// can ÔÇö so idle workers stop hammering the database with claim queries. A negative
 	// value disables backoff entirely (fixed ActivityPollingInterval polling).
+	//
+	// Backoff only governs polls that found nothing: an activity whose lease expires (a
+	// stuck or abandoned attempt) wakes the worker when it becomes reclaimable, and a
+	// rate-limited queue wakes when its next token refills.
 	MaxActivityPollingInterval time.Duration
 
 	// ActivityPollingBackoffMultiplier controls how fast the activity polling interval grows on
@@ -245,7 +254,10 @@ const DefaultMaxParallelTasks = 100
 //
 // With backend.WithTaskNotifications the engine applies a much larger default
 // (30s) instead, because NOTIFY wakes pollers immediately regardless of the
-// polling interval. Set a negative value to disable backoff entirely.
+// polling interval. Backoff governs only polls that found nothing: future work
+// (a timer, a retry sleep, an expiring lease) wakes the poller at that work's
+// due time, so the cap bounds how stale an *unpredictable* wake-up may be. Set a
+// negative value to disable backoff entirely.
 const DefaultMaxPollingInterval = 2 * time.Second
 
 // resolveMaxParallel maps the public option semantics (0 = default, negative =

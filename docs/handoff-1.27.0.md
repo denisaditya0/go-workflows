@@ -54,8 +54,19 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   `ActionGuard` hook, `application/json` requirement, trailing-data rejection,
   one-time no-auth warning) and the scheduler catch-up fast-forward (O(1)
   interval skipping, next cron occurrence after now, 1ms interval floor).
-- Still open from P0: #1 poll backoff vs. time-based wakeups, pending-signal
-  caps and the per-claim `LIMIT` (#2), and the `GetStats` duplicate-count fix.
+- **P0 #1 poll backoff vs. time-based wakeups — DONE.** Idle backoff stays (it
+  is what keeps an idle worker cheap), but a poll that found nothing now sleeps
+  at most until work can appear: the backend reports the next due time
+  (`backend.WorkflowTaskDueReporter`/`ActivityTaskDueReporter`, postgres
+  `due.go`) for future timers, retry sleeps and expiring leases, and a
+  rate-limited queue wakes at its next token (`rateLimiter.nextTokenWait`).
+  Migration `000017` makes the notify trigger fire only when the inserted row is
+  claimable immediately, so future timers no longer cause useless wake-ups.
+  Tests: `internal/workerengine/idle_wake_test.go`,
+  `TestRateLimiter_NextTokenWait`.
+- Still open from P0: pending-signal caps and the per-claim `LIMIT` (#2), the
+  `GetStats` duplicate-count fix (#20), and poll-failure backoff plus
+  wake-on-listener-reconnect (#16).
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

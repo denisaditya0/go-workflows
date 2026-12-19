@@ -526,7 +526,14 @@ are harmless.
 **Notifications.** Task-ready notifications (`backend.WithTaskNotifications`) use a
 trigger-fired `pg_notify` channel and an opt-in LISTEN connection; polling stays the
 default and fallback, and idle poll backoff turns on automatically when notifications are
-active. The listener exposes `notify.listener.connected` (gauge) and
+active. The trigger fires only when the inserted row is claimable immediately
+(`visible_at` null or past); a timer or retry scheduled for later would otherwise wake a
+poller that finds nothing, and nothing would signal when it becomes due. Workers close
+that gap by asking the backend for the next due time
+(`backend.WorkflowTaskDueReporter` / `backend.ActivityTaskDueReporter`) and sleeping
+exactly until then, so the idle backoff no longer delays timers, retry sleeps or
+reclaimed leases; a rate-limited queue waits for its next token instead of the backoff.
+The listener exposes `notify.listener.connected` (gauge) and
 `notify.listener.reconnects` (counter) so missed-wakeup windows are visible. Flipping
 notifications on by default is deferred to a major release, once that telemetry shows the
 connection/write profile is safe.
