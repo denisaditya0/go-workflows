@@ -125,8 +125,40 @@ func (atw *ActivityTaskWorker) claim(
 	limit int,
 ) ([]*backend.ActivityTask, time.Time, error) {
 	if c, ok := atw.backend.(backend.ActivityTaskClaimer); ok {
-		claim, err := c.ClaimActivityTasks(ctx, queues, limit)
-		return claim.Tasks, claim.NextDue, err
+		if atw.rateLimiter == nil {
+			claim, err := c.ClaimActivityTasks(ctx, queues, limit)
+			return claim.Tasks, claim.NextDue, err
+		}
+
+		// Only ask for work from queues we are willing to start right now.
+		// Claiming a task we would then have to wait on holds its lease and a
+		// worker slot for no reason.
+		now := time.Now()
+		allowed := atw.rateLimiter.allow(queues, now)
+		if len(allowed) == 0 {
+			// Every queue is throttled. The poller learns when a token refills
+			// from nextTokenWait, so there is no hint to return here.
+			return nil, time.Time{}, nil
+		}
+
+		// Never claim more work than we may start in this poll.
+		if capacity := atw.rateLimiter.capacity(allowed, now); capacity >= 0 && capacity < limit {
+			limit = capacity
+		}
+		if limit <= 0 {
+			return nil, time.Time{}, nil
+		}
+
+		claim, err := c.ClaimActivityTasks(ctx, allowed, limit)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+
+		for _, task := range claim.Tasks {
+			atw.rateLimiter.consume(task.Queue, now)
+		}
+
+		return claim.Tasks, claim.NextDue, nil
 	}
 
 	if limit > 1 {

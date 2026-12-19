@@ -142,6 +142,12 @@ func (l *rateLimiter) allow(queues []core.Queue, now time.Time) []core.Queue {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 
+	// No queue is limited: return the caller's slice so the unconfigured hot
+	// path does not allocate on every claim.
+	if len(l.buckets) == 0 {
+		return queues
+	}
+
 	allowed := make([]core.Queue, 0, len(queues))
 
 	for _, q := range queues {
