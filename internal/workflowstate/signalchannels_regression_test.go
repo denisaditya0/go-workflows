@@ -96,3 +96,23 @@ func Test_SignalChannel_TypeMismatchReturnsError(t *testing.T) {
 	require.Error(t, recvErr)
 	require.Contains(t, recvErr.Error(), "decoding signal")
 }
+
+// Test_SignalChannel_PendingDecodeErrorRecorded verifies a malformed pending
+// signal (queued before the channel existed) is recorded as a workflow error
+// instead of panicking during replay.
+func Test_SignalChannel_PendingDecodeErrorRecorded(t *testing.T) {
+	wf := NewWorkflowState(core.NewWorkflowInstance("sig", ""), slog.Default(), clock.New())
+
+	ctx := sync.Background()
+	ctx = contextvalue.WithConverter(ctx, converter.DefaultConverter)
+
+	raw, err := converter.DefaultConverter.To("not-an-int")
+	require.NoError(t, err)
+	require.NoError(t, ReceiveSignal(wf, "numbers", raw))
+
+	require.NotPanics(t, func() {
+		_ = GetSignalChannel[int](ctx, wf, "numbers")
+	})
+	require.Error(t, wf.SignalError())
+	require.Contains(t, wf.SignalError().Error(), "decoding signal")
+}

@@ -38,7 +38,7 @@ func GetSignalChannel[T any](ctx sync.Context, wf *WfState, name string) sync.Ch
 	converter := contextvalue.Converter(ctx)
 
 	// Add channel to map
-	wf.signalChannels[name] = &signalChannel{
+	sc = &signalChannel{
 		receive: func(input payload.Payload) error {
 			var t T
 			if err := converter.From(input, &t); err != nil {
@@ -51,17 +51,18 @@ func GetSignalChannel[T any](ctx sync.Context, wf *WfState, name string) sync.Ch
 		},
 		channel: c,
 	}
+	wf.signalChannels[name] = sc
 
-	// Check for any pending signals, if there are, send to the channel in arrival order
+	// Check for any pending signals, if there are, send to the channel in arrival
+	// order. A decode failure is recorded on the workflow state (the executor
+	// turns it into a task error) instead of panicking the worker; the offending
+	// signal is skipped so later signals still arrive.
 	pendingSignals, ok := wf.pendingSignals[name]
 	if ok {
 		for _, payload := range pendingSignals {
-			var s T
-			if err := converter.From(payload, &s); err != nil {
-				panic(err)
+			if err := sc.receive(payload); err != nil {
+				wf.SetSignalError(err)
 			}
-
-			c.SendNonblocking(s)
 		}
 
 		delete(wf.pendingSignals, name)

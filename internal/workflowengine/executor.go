@@ -57,6 +57,21 @@ type executor struct {
 	closeOnce stdsync.Once
 }
 
+// ExecutorOption configures an executor created by NewExecutor.
+type ExecutorOption func(*executorConfig)
+
+type executorConfig struct {
+	activityTimeoutTimers bool
+}
+
+// WithoutActivityTimeoutTimers disables workflow-side schedule-to-close timers
+// for activities. The tester uses this to keep its mock-clock deadline behavior.
+func WithoutActivityTimeoutTimers() ExecutorOption {
+	return func(c *executorConfig) {
+		c.activityTimeoutTimers = false
+	}
+}
+
 func NewExecutor(
 	logger *slog.Logger,
 	r *registry.Registry,
@@ -68,8 +83,15 @@ func NewExecutor(
 	clock clock.Clock,
 	maxHistorySize int64,
 	maxHistoryBytes int64,
+	opts ...ExecutorOption,
 ) (executorapi.WorkflowExecutor, error) {
+	cfg := executorConfig{activityTimeoutTimers: true}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	s := workflowstate.NewWorkflowState(instance, logger, clock)
+	s.SetActivityTimeoutTimers(cfg.activityTimeoutTimers)
 
 	wfCtx := sync.Background()
 	wfCtx = contextvalue.WithConverter(wfCtx, cv)
@@ -213,6 +235,17 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 		TimerEvents:    timerEvents,
 		WorkflowEvents: workflowEvents,
 	}, nil
+}
+
+// continueWorkflow resumes the workflow coroutine and surfaces any deferred
+// signal-decode error (recorded while draining pending signals during replay)
+// as a task error. Without this, a malformed pending signal would previously
+// panic the workflow goroutine.
+func (e *executor) continueWorkflow() error {
+	if err := e.workflow.Continue(); err != nil {
+		return err
+	}
+	return e.workflowState.SignalError()
 }
 
 func eventSize(event *history.Event) int64 {
@@ -430,7 +463,7 @@ func (e *executor) handleWorkflowExecutionStarted(event *history.Event, a *histo
 func (e *executor) handleWorkflowCanceled() error {
 	e.workflowCtxCancel()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleWorkflowTaskStarted(event *history.Event, a *history.WorkflowTaskStartedAttributes) error {
@@ -461,6 +494,14 @@ func (e *executor) handleActivityScheduled(event *history.Event, a *history.Acti
 }
 
 func (e *executor) handleActivityCompleted(event *history.Event, a *history.ActivityCompletedAttributes) error {
+	if c := e.workflowState.CommandByScheduleEventID(event.ScheduleEventID); c != nil {
+		if sac, ok := c.(*command.ScheduleActivityCommand); ok && sac.State() == command.CommandState_Done {
+			// The attempt was abandoned (e.g. a schedule-to-close timeout fired
+			// first). Ignore the late completion deterministically across replay.
+			return nil
+		}
+	}
+
 	f, ok := e.workflowState.FutureByScheduleEventID(event.ScheduleEventID)
 	if !ok {
 		return fmt.Errorf("could not find pending future for activity completion")
@@ -485,10 +526,18 @@ func (e *executor) handleActivityCompleted(event *history.Event, a *history.Acti
 
 	sac.Done()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleActivityFailed(event *history.Event, a *history.ActivityFailedAttributes) error {
+	if c := e.workflowState.CommandByScheduleEventID(event.ScheduleEventID); c != nil {
+		if sac, ok := c.(*command.ScheduleActivityCommand); ok && sac.State() == command.CommandState_Done {
+			// The attempt was abandoned (e.g. a schedule-to-close timeout fired
+			// first). Ignore the late failure deterministically across replay.
+			return nil
+		}
+	}
+
 	f, ok := e.workflowState.FutureByScheduleEventID(event.ScheduleEventID)
 	if !ok {
 		return errors.New("no pending future for activity failed event")
@@ -513,7 +562,7 @@ func (e *executor) handleActivityFailed(event *history.Event, a *history.Activit
 
 	sac.Done()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleTimerScheduled(event *history.Event, a *history.TimerScheduledAttributes) error {
@@ -555,7 +604,7 @@ func (e *executor) handleTimerFired(event *history.Event, a *history.TimerFiredA
 
 	c.Done()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleTimerCanceled(event *history.Event, a *history.TimerCanceledAttributes) error {
@@ -584,7 +633,7 @@ func (e *executor) handleTimerCanceled(event *history.Event, a *history.TimerCan
 
 	e.workflowState.RemoveFuture(event.ScheduleEventID)
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleSubWorkflowScheduled(event *history.Event, a *history.SubWorkflowScheduledAttributes) error {
@@ -624,7 +673,7 @@ func (e *executor) handleSubWorkflowCancellationRequest(event *history.Event, a 
 
 	sswc.HandleCancel()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleSubWorkflowFailed(event *history.Event, a *history.SubWorkflowFailedAttributes) error {
@@ -652,7 +701,7 @@ func (e *executor) handleSubWorkflowFailed(event *history.Event, a *history.SubW
 
 	c.Done()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleSubWorkflowCompleted(event *history.Event, a *history.SubWorkflowCompletedAttributes) error {
@@ -678,7 +727,7 @@ func (e *executor) handleSubWorkflowCompleted(event *history.Event, a *history.S
 
 	c.Done()
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleSignalReceived(event *history.Event, a *history.SignalReceivedAttributes) error {
@@ -687,7 +736,7 @@ func (e *executor) handleSignalReceived(event *history.Event, a *history.SignalR
 		return err
 	}
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleSideEffectResult(event *history.Event, a *history.SideEffectResultAttributes) error {
@@ -714,14 +763,14 @@ func (e *executor) handleSideEffectResult(event *history.Event, a *history.SideE
 
 	e.workflowState.RemoveFuture(event.ScheduleEventID)
 
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) handleTraceStarted(event *history.Event, a *history.TraceStartedAttributes) error {
 	// Tracing has been removed. TraceStarted events can still be present in the
 	// history of instances created while tracing was enabled; ignore them so that
 	// replay of those histories does not fail.
-	return e.workflow.Continue()
+	return e.continueWorkflow()
 }
 
 func (e *executor) workflowCompleted(result payload.Payload, wfErr error) {

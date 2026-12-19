@@ -62,11 +62,21 @@ type WfState struct {
 	pendingSignals map[string][]payload.Payload
 	signalChannels map[string]*signalChannel
 
+	// signalErr records the first signal payload that failed to decode while
+	// replaying a pending signal. The executor surfaces it as a task error
+	// (deterministically) instead of panicking the worker.
+	signalErr error
+
 	logger *slog.Logger
 
 	clock         clock.Clock
 	time          time.Time
 	historyLength int64
+
+	// activityTimeoutTimers enables workflow-side schedule-to-close timers for
+	// activities. The tester disables it to keep deadline-based enforcement
+	// deterministic under its mock clock.
+	activityTimeoutTimers bool
 }
 
 func NewWorkflowState(instance *core.WorkflowInstance, logger *slog.Logger, clock clock.Clock) *WfState {
@@ -81,6 +91,8 @@ func NewWorkflowState(instance *core.WorkflowInstance, logger *slog.Logger, cloc
 		signalChannels: make(map[string]*signalChannel),
 
 		clock: clock,
+
+		activityTimeoutTimers: true,
 	}
 
 	state.logger = NewReplayLogger(state, logger)
@@ -165,10 +177,32 @@ func (wf *WfState) Logger() *slog.Logger {
 	return wf.logger
 }
 
+// SetSignalError records the first signal-decode error. Subsequent errors are
+// ignored so the first failure (and its payload name) is preserved.
+func (wf *WfState) SetSignalError(err error) {
+	if err == nil || wf.signalErr != nil {
+		return
+	}
+	wf.signalErr = err
+}
+
+// SignalError returns the recorded signal-decode error, if any.
+func (wf *WfState) SignalError() error {
+	return wf.signalErr
+}
+
 func (wf *WfState) SetHistoryLength(length int64) {
 	wf.historyLength = length
 }
 
 func (wf *WfState) HistoryLength() int64 {
 	return wf.historyLength
+}
+
+func (wf *WfState) ActivityTimeoutTimers() bool {
+	return wf.activityTimeoutTimers
+}
+
+func (wf *WfState) SetActivityTimeoutTimers(enabled bool) {
+	wf.activityTimeoutTimers = enabled
 }

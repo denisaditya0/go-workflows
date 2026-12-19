@@ -52,6 +52,17 @@ func NewScheduleActivityCommand(
 	}
 }
 
+// Abandon marks the activity command as done without emitting a scheduled event.
+// It is used when a workflow-side schedule-to-close timer fires before the
+// attempt was committed (or while it was in flight), so the command must neither
+// be scheduled nor transition through the normal Done() path.
+func (c *ScheduleActivityCommand) Abandon() {
+	switch c.state {
+	case CommandState_Pending, CommandState_Committed:
+		c.state = CommandState_Done
+	}
+}
+
 func (c *ScheduleActivityCommand) Execute(clock clock.Clock) *CommandResult {
 	switch c.state {
 	case CommandState_Pending:
