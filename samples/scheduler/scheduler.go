@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
@@ -18,13 +19,10 @@ func main() {
 	// The management API only needs the backend. This could just as well run in a
 	// separate control-plane process; it does not have to be the process that runs
 	// the scheduler loop.
-	sched, err := scheduler.New(b, nil)
-	if err != nil {
-		panic(err)
-	}
+	sched := client.New(b).Schedules()
 
 	// A fixed-interval ("schedule timer") trigger.
-	if _, err := sched.Create(ctx, scheduler.ScheduleSpec{
+	if _, err := sched.Create(ctx, client.ScheduleSpec{
 		ID:       "tick-interval",
 		Workflow: Tick,
 		Interval: 2 * time.Second,
@@ -35,7 +33,7 @@ func main() {
 
 	// A cron trigger. @every is a convenience macro; standard 5/6-field expressions
 	// such as "*/5 * * * *" work too.
-	if _, err := sched.Create(ctx, scheduler.ScheduleSpec{
+	if _, err := sched.Create(ctx, client.ScheduleSpec{
 		ID:       "tick-cron",
 		Workflow: Tick,
 		Cron:     "@every 3s",

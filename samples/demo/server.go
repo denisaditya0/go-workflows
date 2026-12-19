@@ -20,7 +20,6 @@ import (
 	"github.com/denisaditya0/go-workflows/dashboard"
 	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
@@ -31,7 +30,7 @@ type demo struct {
 	db     diag.Backend
 	c      *client.Client
 	w      *worker.Worker
-	sched  *scheduler.Scheduler
+	sched  *client.ScheduleClient
 	logger *slog.Logger
 }
 
@@ -460,7 +459,7 @@ func (d *demo) handleScheduleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	spec := scheduler.ScheduleSpec{
+	spec := client.ScheduleSpec{
 		ID:       id,
 		Workflow: ScheduledTick,
 		Args:     []any{"manual"},

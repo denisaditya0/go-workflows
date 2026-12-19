@@ -86,8 +86,10 @@ func TestSchedulerPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	schedules := client.New(b).Schedules()
+
 	startAt := time.Now().Add(-time.Second).UTC().Truncate(time.Second)
-	_, err = s.Create(ctx, ScheduleSpec{
+	_, err = schedules.Create(ctx, client.ScheduleSpec{
 		ID:       "nightly",
 		Workflow: "NightlyWorkflow",
 		Interval: time.Hour,
@@ -105,7 +107,7 @@ func TestSchedulerPostgres(t *testing.T) {
 	var instanceID, executionID string
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		schedule, err := s.Get(ctx, "nightly")
+		schedule, err := schedules.Get(ctx, "nightly")
 		if err != nil {
 			t.Fatalf("getting schedule: %v", err)
 		}

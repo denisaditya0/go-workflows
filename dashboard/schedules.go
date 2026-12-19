@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/scheduler"
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -31,12 +31,12 @@ type scheduleRequest struct {
 	Catchup  string            `json:"catchup,omitempty"` // none | all
 }
 
-func (r scheduleRequest) toSpec(id string) (scheduler.ScheduleSpec, error) {
+func (r scheduleRequest) toSpec(id string) (client.ScheduleSpec, error) {
 	if r.Workflow == "" {
-		return scheduler.ScheduleSpec{}, errors.New("workflow is required")
+		return client.ScheduleSpec{}, errors.New("workflow is required")
 	}
 
-	spec := scheduler.ScheduleSpec{
+	spec := client.ScheduleSpec{
 		ID:       id,
 		Workflow: r.Workflow,
 		Queue:    workflow.Queue(r.Queue),
@@ -50,7 +50,7 @@ func (r scheduleRequest) toSpec(id string) (scheduler.ScheduleSpec, error) {
 	if r.Interval != "" {
 		d, err := time.ParseDuration(r.Interval)
 		if err != nil {
-			return scheduler.ScheduleSpec{}, fmt.Errorf("invalid interval: %w", err)
+			return client.ScheduleSpec{}, fmt.Errorf("invalid interval: %w", err)
 		}
 		spec.Interval = d
 	}
@@ -65,7 +65,7 @@ func (r scheduleRequest) toSpec(id string) (scheduler.ScheduleSpec, error) {
 	case "allow":
 		spec.Overlap = backend.ScheduleOverlapAllow
 	default:
-		return scheduler.ScheduleSpec{}, fmt.Errorf("invalid overlap %q (want skip|allow)", r.Overlap)
+		return client.ScheduleSpec{}, fmt.Errorf("invalid overlap %q (want skip|allow)", r.Overlap)
 	}
 
 	switch strings.ToLower(r.Catchup) {
@@ -74,7 +74,7 @@ func (r scheduleRequest) toSpec(id string) (scheduler.ScheduleSpec, error) {
 	case "all":
 		spec.Catchup = backend.ScheduleCatchupAll
 	default:
-		return scheduler.ScheduleSpec{}, fmt.Errorf("invalid catchup %q (want none|all)", r.Catchup)
+		return client.ScheduleSpec{}, fmt.Errorf("invalid catchup %q (want none|all)", r.Catchup)
 	}
 
 	return spec, nil

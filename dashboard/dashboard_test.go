@@ -19,7 +19,6 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
 )
@@ -118,7 +117,7 @@ func newFakeScheduler() *fakeScheduler {
 	return &fakeScheduler{schedules: map[string]*backend.Schedule{}}
 }
 
-func (f *fakeScheduler) Create(_ context.Context, spec scheduler.ScheduleSpec) (*backend.Schedule, error) {
+func (f *fakeScheduler) Create(_ context.Context, spec client.ScheduleSpec) (*backend.Schedule, error) {
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
@@ -142,7 +141,7 @@ func (f *fakeScheduler) Create(_ context.Context, spec scheduler.ScheduleSpec) (
 	return s, nil
 }
 
-func (f *fakeScheduler) Update(_ context.Context, spec scheduler.ScheduleSpec) (*backend.Schedule, error) {
+func (f *fakeScheduler) Update(_ context.Context, spec client.ScheduleSpec) (*backend.Schedule, error) {
 	s, ok := f.schedules[spec.ID]
 	if !ok {
 		return nil, backend.ErrScheduleNotFound

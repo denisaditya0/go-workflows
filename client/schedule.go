@@ -1,14 +1,16 @@
-package scheduler
+package client
 
 import (
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
@@ -16,8 +18,21 @@ import (
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
+// MaxScheduleIDLength matches the schedules.id column width.
+const MaxScheduleIDLength = core.MaxScheduleIDLength
+
+// MinScheduleInterval is the smallest interval a schedule may use. Sub-millisecond
+// intervals cannot be honoured by the poll loop and only risk instance floods;
+// catch-up itself is O(1), so this is a policy floor rather than a correctness
+// guard.
+const MinScheduleInterval = time.Millisecond
+
+// ErrSchedulesNotSupported is returned when the backend does not implement
+// backend.ScheduleStore.
+var ErrSchedulesNotSupported = errors.New("backend does not support schedules")
+
 // ScheduleSpec is a convenient, user-facing description of a schedule. Args are
-// converted with the backend's converter, like client.CreateWorkflowInstance.
+// converted with the backend's converter, like CreateWorkflowInstance.
 type ScheduleSpec struct {
 	// ID is the stable identifier of the schedule. Required, max 200 chars.
 	ID string
@@ -55,32 +70,70 @@ type ScheduleSpec struct {
 	Catchup backend.ScheduleCatchupPolicy
 }
 
-// MinScheduleInterval is the smallest interval a schedule may use. Sub-millisecond
-// intervals cannot be honoured by the poll loop and only risk instance floods;
-// catch-up itself is O(1), so this is a policy floor rather than a correctness
-// guard.
-const MinScheduleInterval = time.Millisecond
+// SyncOptions controls Sync's deletion behavior.
+type SyncOptions struct {
+	// DeleteMissing removes prefixed schedules no longer present in the specs.
+	// Prefix is required for deletion, so the zero value deletes nothing.
+	DeleteMissing bool
+	Prefix        string
+}
 
-// Store exposes the underlying schedule store for advanced management.
-func (s *Scheduler) Store() backend.ScheduleStore {
-	return s.store
+// SyncResult reports what Sync changed.
+type SyncResult struct {
+	Created   []string
+	Updated   []string
+	Unchanged []string
+	Deleted   []string
+}
+
+// ScheduleClient manages durable schedule definitions. The worker (or a
+// dedicated process) fires them; this type only writes the schedules table.
+type ScheduleClient struct {
+	backend  backend.Backend
+	store    backend.ScheduleStore
+	clock    clock.Clock
+	logger   *slog.Logger
+	resolver *sched.Resolver
+}
+
+// Schedules returns a client for durable schedule definitions. It is safe to
+// call repeatedly; each client owns its own parse caches. Methods return
+// ErrSchedulesNotSupported when the backend cannot store schedules.
+func (c *Client) Schedules() *ScheduleClient {
+	store, _ := c.backend.(backend.ScheduleStore)
+
+	logger := c.backend.Options().Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return &ScheduleClient{
+		backend:  c.backend,
+		store:    store,
+		clock:    c.clock,
+		logger:   logger,
+		resolver: sched.NewResolver(),
+	}
 }
 
 // Create validates and persists a new schedule, computing its first run time.
-func (s *Scheduler) Create(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
-	schedule, err := s.buildSchedule(ctx, spec)
+func (sc *ScheduleClient) Create(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+	schedule, err := sc.buildSchedule(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.store.CreateSchedule(ctx, schedule); err != nil {
+	if err := sc.store.CreateSchedule(ctx, schedule); err != nil {
 		return nil, err
 	}
 
 	return schedule, nil
 }
 
-func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+func (sc *ScheduleClient) buildSchedule(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
 	if err := validateScheduleID(spec.ID); err != nil {
 		return nil, err
 	}
@@ -112,7 +165,7 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 		return nil, fmt.Errorf("interval %s is below the minimum of %s", spec.Interval, MinScheduleInterval)
 	}
 	if spec.Cron != "" {
-		if err := s.resolver.ValidateCron(spec.Cron); err != nil {
+		if err := sc.resolver.ValidateCron(spec.Cron); err != nil {
 			return nil, fmt.Errorf("invalid cron expression: %w", err)
 		}
 	}
@@ -121,22 +174,17 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 	if tz == "" {
 		tz = "UTC"
 	}
-	if err := s.resolver.ValidateTimeZone(tz); err != nil {
+	if err := sc.resolver.ValidateTimeZone(tz); err != nil {
 		return nil, fmt.Errorf("invalid timezone %q: %w", tz, err)
 	}
 
-	inputs, err := workflow.EncodeInputs(s.backend.Options().Converter, "schedule", spec.Args...)
+	inputs, err := workflow.EncodeInputs(sc.backend.Options().Converter, "schedule", spec.Args...)
 	if err != nil {
 		return nil, err
 	}
 
-	now := s.clock.Now()
-	first, err := s.resolver.FirstRun(sched.Trigger{
-		Cron:     spec.Cron,
-		Interval: spec.Interval,
-		TimeZone: tz,
-		StartAt:  spec.StartAt,
-	}, now)
+	now := sc.clock.Now()
+	first, err := sc.resolver.FirstRun(scheduleTrigger(spec.Cron, spec.Interval, tz, spec.StartAt), now)
 	if err != nil {
 		return nil, err
 	}
@@ -167,13 +215,17 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 // (cron/interval, timezone, start/end) is re-evaluated from now when it changes;
 // run metadata and the current next-run are preserved otherwise. When spec.Enabled
 // is nil the existing enabled state is kept.
-func (s *Scheduler) Update(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
-	existing, err := s.store.GetSchedule(ctx, spec.ID)
+func (sc *ScheduleClient) Update(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
+
+	existing, err := sc.store.GetSchedule(ctx, spec.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	updated, err := s.buildSchedule(ctx, spec)
+	updated, err := sc.buildSchedule(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +251,7 @@ func (s *Scheduler) Update(ctx context.Context, spec ScheduleSpec) (*backend.Sch
 		updated.NextRunAt = existing.NextRunAt
 	}
 
-	if err := s.store.UpdateSchedule(ctx, updated); err != nil {
+	if err := sc.store.UpdateSchedule(ctx, updated); err != nil {
 		return nil, err
 	}
 
@@ -213,45 +265,33 @@ func timePtrEqual(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-// SyncOptions controls Sync's deletion behavior.
-type SyncOptions struct {
-	// DeleteMissing removes prefixed schedules no longer present in the specs.
-	// Prefix is required for deletion, so the zero value deletes nothing.
-	DeleteMissing bool
-	Prefix        string
-}
-
-// SyncResult reports what Sync changed.
-type SyncResult struct {
-	Created   []string
-	Updated   []string
-	Unchanged []string
-	Deleted   []string
-}
-
 // Sync reconciles declarative schedules: create missing, update changed, leave
 // identical ones alone. With DeleteMissing+Prefix it also deletes prefixed
 // schedules no longer declared. Idempotent; safe to call from every replica.
-func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOptions) (*SyncResult, error) {
+func (sc *ScheduleClient) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOptions) (*SyncResult, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
+
 	result := &SyncResult{}
 	desired := make(map[string]struct{}, len(specs))
 
 	for _, spec := range specs {
 		desired[spec.ID] = struct{}{}
 
-		existing, err := s.store.GetSchedule(ctx, spec.ID)
+		existing, err := sc.store.GetSchedule(ctx, spec.ID)
 		if err != nil {
 			if !errors.Is(err, backend.ErrScheduleNotFound) {
 				return nil, fmt.Errorf("getting schedule %q: %w", spec.ID, err)
 			}
-			if _, err := s.Create(ctx, spec); err != nil {
+			if _, err := sc.Create(ctx, spec); err != nil {
 				return nil, fmt.Errorf("creating schedule %q: %w", spec.ID, err)
 			}
 			result.Created = append(result.Created, spec.ID)
 			continue
 		}
 
-		changed, err := s.scheduleChanged(ctx, existing, spec)
+		changed, err := sc.scheduleChanged(ctx, existing, spec)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +300,7 @@ func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOp
 			continue
 		}
 
-		if _, err := s.Update(ctx, spec); err != nil {
+		if _, err := sc.Update(ctx, spec); err != nil {
 			return nil, fmt.Errorf("updating schedule %q: %w", spec.ID, err)
 		}
 		result.Updated = append(result.Updated, spec.ID)
@@ -273,7 +313,7 @@ func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOp
 		const syncPageSize = 200
 		afterID := ""
 		for {
-			page, err := s.ListPage(ctx, syncPageSize, afterID)
+			page, err := sc.ListPage(ctx, syncPageSize, afterID)
 			if err != nil {
 				return nil, err
 			}
@@ -289,7 +329,7 @@ func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOp
 				if _, ok := desired[schedule.ID]; ok {
 					continue
 				}
-				if err := s.Delete(ctx, schedule.ID); err != nil {
+				if err := sc.Delete(ctx, schedule.ID); err != nil {
 					return nil, fmt.Errorf("deleting schedule %q: %w", schedule.ID, err)
 				}
 				result.Deleted = append(result.Deleted, schedule.ID)
@@ -306,8 +346,8 @@ func (s *Scheduler) Sync(ctx context.Context, specs []ScheduleSpec, opts *SyncOp
 
 // scheduleChanged reports whether spec differs in any managed field. An unset
 // spec.Enabled means "leave as-is".
-func (s *Scheduler) scheduleChanged(ctx context.Context, existing *backend.Schedule, spec ScheduleSpec) (bool, error) {
-	desired, err := s.buildSchedule(ctx, spec)
+func (sc *ScheduleClient) scheduleChanged(ctx context.Context, existing *backend.Schedule, spec ScheduleSpec) (bool, error) {
+	desired, err := sc.buildSchedule(ctx, spec)
 	if err != nil {
 		return false, fmt.Errorf("validating schedule %q: %w", spec.ID, err)
 	}
@@ -344,29 +384,42 @@ func equalInputs(a, b []payload.Payload) bool {
 }
 
 // Delete removes a schedule.
-func (s *Scheduler) Delete(ctx context.Context, id string) error {
-	return s.store.DeleteSchedule(ctx, id)
+func (sc *ScheduleClient) Delete(ctx context.Context, id string) error {
+	if err := sc.validate(); err != nil {
+		return err
+	}
+	return sc.store.DeleteSchedule(ctx, id)
 }
 
 // Get returns a schedule by ID.
-func (s *Scheduler) Get(ctx context.Context, id string) (*backend.Schedule, error) {
-	return s.store.GetSchedule(ctx, id)
+func (sc *ScheduleClient) Get(ctx context.Context, id string) (*backend.Schedule, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
+	return sc.store.GetSchedule(ctx, id)
 }
 
 // List returns all schedules.
-func (s *Scheduler) List(ctx context.Context) ([]*backend.Schedule, error) {
-	return s.store.ListSchedules(ctx)
+func (sc *ScheduleClient) List(ctx context.Context) ([]*backend.Schedule, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
+	return sc.store.ListSchedules(ctx)
 }
 
 // ListPage returns up to limit schedules ordered by ID, starting after afterID.
 // A non-positive limit returns all schedules. It uses the backend's paginated
 // query when available and falls back to filtering List in memory otherwise.
-func (s *Scheduler) ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
-	if pager, ok := s.store.(backend.SchedulePager); ok {
+func (sc *ScheduleClient) ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+	if err := sc.validate(); err != nil {
+		return nil, err
+	}
+
+	if pager, ok := sc.store.(backend.SchedulePager); ok {
 		return pager.ListSchedulesPage(ctx, limit, afterID)
 	}
 
-	all, err := s.store.ListSchedules(ctx)
+	all, err := sc.store.ListSchedules(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -386,41 +439,60 @@ func (s *Scheduler) ListPage(ctx context.Context, limit int, afterID string) ([]
 }
 
 // Pause stops a schedule from firing until it is resumed.
-func (s *Scheduler) Pause(ctx context.Context, id string) error {
-	schedule, err := s.store.GetSchedule(ctx, id)
+func (sc *ScheduleClient) Pause(ctx context.Context, id string) error {
+	if err := sc.validate(); err != nil {
+		return err
+	}
+
+	schedule, err := sc.store.GetSchedule(ctx, id)
 	if err != nil {
 		return err
 	}
 	schedule.Enabled = false
-	return s.store.UpdateSchedule(ctx, schedule)
+	return sc.store.UpdateSchedule(ctx, schedule)
 }
 
 // Resume re-enables a paused schedule, recomputing its next run from now.
-func (s *Scheduler) Resume(ctx context.Context, id string) error {
-	schedule, err := s.store.GetSchedule(ctx, id)
+func (sc *ScheduleClient) Resume(ctx context.Context, id string) error {
+	if err := sc.validate(); err != nil {
+		return err
+	}
+
+	schedule, err := sc.store.GetSchedule(ctx, id)
 	if err != nil {
 		return err
 	}
 
-	now := s.clock.Now()
-	next, err := s.resolver.NextRun(triggerOf(schedule), now, now, schedule.Catchup)
+	now := sc.clock.Now()
+	next, err := sc.resolver.NextRun(scheduleTrigger(schedule.Cron, schedule.Interval, schedule.TimeZone, schedule.StartAt), now, now, schedule.Catchup)
 	if err != nil {
 		return err
 	}
 
 	schedule.Enabled = true
 	schedule.NextRunAt = next
-	return s.store.UpdateSchedule(ctx, schedule)
+	return sc.store.UpdateSchedule(ctx, schedule)
 }
 
 // Trigger makes a schedule due immediately, without changing its trigger.
-func (s *Scheduler) Trigger(ctx context.Context, id string) error {
-	schedule, err := s.store.GetSchedule(ctx, id)
+func (sc *ScheduleClient) Trigger(ctx context.Context, id string) error {
+	if err := sc.validate(); err != nil {
+		return err
+	}
+
+	schedule, err := sc.store.GetSchedule(ctx, id)
 	if err != nil {
 		return err
 	}
-	schedule.NextRunAt = s.clock.Now()
-	return s.store.UpdateSchedule(ctx, schedule)
+	schedule.NextRunAt = sc.clock.Now()
+	return sc.store.UpdateSchedule(ctx, schedule)
+}
+
+func (sc *ScheduleClient) validate() error {
+	if sc.store == nil {
+		return ErrSchedulesNotSupported
+	}
+	return nil
 }
 
 func validateScheduleID(id string) error {
@@ -431,4 +503,13 @@ func validateScheduleID(id string) error {
 		return fmt.Errorf("schedule ID too long: %d > %d", len(id), MaxScheduleIDLength)
 	}
 	return nil
+}
+
+func scheduleTrigger(cronExpr string, interval time.Duration, tz string, startAt *time.Time) sched.Trigger {
+	return sched.Trigger{
+		Cron:     cronExpr,
+		Interval: interval,
+		TimeZone: tz,
+		StartAt:  startAt,
+	}
 }

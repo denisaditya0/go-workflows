@@ -1,4 +1,4 @@
-package scheduler
+package client
 
 import (
 	"context"
@@ -82,11 +82,11 @@ func (f *fakeScheduleStore) ReleaseSchedule(context.Context, string) error {
 	return nil
 }
 
-func newManageScheduler(store *fakeScheduleStore) *Scheduler {
+func newTestScheduleClient(store *fakeScheduleStore) *ScheduleClient {
 	b := &backend.MockBackend{}
 	b.On("Options").Return(backend.ApplyOptions())
 
-	return &Scheduler{
+	return &ScheduleClient{
 		backend:  b,
 		store:    store,
 		clock:    clock.New(),
@@ -95,7 +95,7 @@ func newManageScheduler(store *fakeScheduleStore) *Scheduler {
 	}
 }
 
-func TestSchedulerUpdatePreservesState(t *testing.T) {
+func TestScheduleClientUpdatePreservesState(t *testing.T) {
 	next := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	created := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	existing := &backend.Schedule{
@@ -111,7 +111,7 @@ func TestSchedulerUpdatePreservesState(t *testing.T) {
 		CreatedAt:       created,
 	}
 	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
-	s := newManageScheduler(store)
+	s := newTestScheduleClient(store)
 
 	updated, err := s.Update(context.Background(), ScheduleSpec{
 		ID:       "s1",
@@ -130,8 +130,8 @@ func TestSchedulerUpdatePreservesState(t *testing.T) {
 	require.True(t, updated.CreatedAt.Equal(created))
 }
 
-func TestSchedulerCreateRejectsSubMillisecondInterval(t *testing.T) {
-	s := newManageScheduler(&fakeScheduleStore{schedules: map[string]*backend.Schedule{}})
+func TestScheduleClientCreateRejectsSubMillisecondInterval(t *testing.T) {
+	s := newTestScheduleClient(&fakeScheduleStore{schedules: map[string]*backend.Schedule{}})
 	ctx := context.Background()
 
 	_, err := s.Create(ctx, ScheduleSpec{
@@ -151,7 +151,7 @@ func TestSchedulerCreateRejectsSubMillisecondInterval(t *testing.T) {
 	require.Equal(t, MinScheduleInterval, created.Interval)
 }
 
-func TestSchedulerUpdateRecomputesChangedTrigger(t *testing.T) {
+func TestScheduleClientUpdateRecomputesChangedTrigger(t *testing.T) {
 	existing := &backend.Schedule{
 		ID:           "s1",
 		WorkflowName: "WF",
@@ -161,7 +161,7 @@ func TestSchedulerUpdateRecomputesChangedTrigger(t *testing.T) {
 		NextRunAt:    time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
 	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
-	s := newManageScheduler(store)
+	s := newTestScheduleClient(store)
 
 	updated, err := s.Update(context.Background(), ScheduleSpec{
 		ID:       "s1",
@@ -174,7 +174,7 @@ func TestSchedulerUpdateRecomputesChangedTrigger(t *testing.T) {
 	require.Equal(t, "0 12 * * *", updated.Cron)
 }
 
-func TestSchedulerUpdateEnablesDisabled(t *testing.T) {
+func TestScheduleClientUpdateEnablesDisabled(t *testing.T) {
 	existing := &backend.Schedule{
 		ID:        "s1",
 		Cron:      "0 0 * * *",
@@ -183,7 +183,7 @@ func TestSchedulerUpdateEnablesDisabled(t *testing.T) {
 		NextRunAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
 	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
-	s := newManageScheduler(store)
+	s := newTestScheduleClient(store)
 
 	enabled := true
 	updated, err := s.Update(context.Background(), ScheduleSpec{
@@ -198,17 +198,17 @@ func TestSchedulerUpdateEnablesDisabled(t *testing.T) {
 	require.False(t, updated.NextRunAt.Equal(existing.NextRunAt), "re-enabling should recompute the next run")
 }
 
-func TestSchedulerUpdateNotFound(t *testing.T) {
+func TestScheduleClientUpdateNotFound(t *testing.T) {
 	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
-	s := newManageScheduler(store)
+	s := newTestScheduleClient(store)
 
 	_, err := s.Update(context.Background(), ScheduleSpec{ID: "missing", Workflow: "WF", Cron: "* * * * *"})
 	require.ErrorIs(t, err, backend.ErrScheduleNotFound)
 }
 
-func TestSchedulerSync(t *testing.T) {
+func TestScheduleClientSync(t *testing.T) {
 	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
-	s := newManageScheduler(store)
+	s := newTestScheduleClient(store)
 	ctx := context.Background()
 
 	specs := []ScheduleSpec{

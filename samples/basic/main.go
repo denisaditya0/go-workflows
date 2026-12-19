@@ -69,15 +69,15 @@ func main() {
 	log.Println("one-off result:", result)
 
 	// 4) Durable schedule, reconciled declaratively (idempotent).
-	sched := w.Scheduler()
-	res, err := sched.Sync(ctx, []scheduler.ScheduleSpec{
+	sched := c.Schedules()
+	res, err := sched.Sync(ctx, []client.ScheduleSpec{
 		{
 			ID:       "basic-tick",
 			Workflow: BasicWorkflow,
 			Interval: 500 * time.Millisecond,
 			Args:     []any{"scheduled", 1},
 		},
-	}, &scheduler.SyncOptions{DeleteMissing: true, Prefix: "basic-"})
+	}, &client.SyncOptions{DeleteMissing: true, Prefix: "basic-"})
 	if err != nil {
 		panic(err)
 	}

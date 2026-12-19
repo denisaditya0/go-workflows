@@ -117,8 +117,6 @@ var knownViolations = map[string]string{
 	"backend->workflow": "options.go holds []workflow.ContextPropagator; move the propagators out of backend.Options",
 	// TODO(layers): scheduler owns its own client instead of a Starter interface.
 	"scheduler->client": "scheduler builds a client.Client; inject a Starter instead",
-	// TODO(layers): dashboard reaches into the execution plane for schedules.
-	"dashboard->scheduler": "ScheduleManager is satisfied by *scheduler.Scheduler; use client.Schedules()",
 }
 
 func TestImportBoundaries(t *testing.T) {

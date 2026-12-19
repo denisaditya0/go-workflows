@@ -15,7 +15,6 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -50,10 +49,10 @@ type QueueControl interface {
 	ActivityRateLimit(queue workflow.Queue) (client.QueueRateLimit, bool)
 }
 
-// ScheduleManager is satisfied by *scheduler.Scheduler.
+// ScheduleManager is satisfied by *client.ScheduleClient.
 type ScheduleManager interface {
-	Create(ctx context.Context, spec scheduler.ScheduleSpec) (*backend.Schedule, error)
-	Update(ctx context.Context, spec scheduler.ScheduleSpec) (*backend.Schedule, error)
+	Create(ctx context.Context, spec client.ScheduleSpec) (*backend.Schedule, error)
+	Update(ctx context.Context, spec client.ScheduleSpec) (*backend.Schedule, error)
 	Delete(ctx context.Context, id string) error
 	Get(ctx context.Context, id string) (*backend.Schedule, error)
 	List(ctx context.Context) ([]*backend.Schedule, error)

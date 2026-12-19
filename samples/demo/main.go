@@ -93,11 +93,11 @@ func main() {
 	}
 
 	// Two durable schedules: a fixed interval and a cron macro.
-	sched := w.Scheduler()
-	if _, err := sched.Sync(ctx, []scheduler.ScheduleSpec{
+	sched := c.Schedules()
+	if _, err := sched.Sync(ctx, []client.ScheduleSpec{
 		{ID: "demo-interval", Workflow: ScheduledTick, Interval: 20 * time.Second, Args: []any{"interval"}},
 		{ID: "demo-cron", Workflow: ScheduledTick, Cron: "@every 30s", Args: []any{"cron"}},
-	}, &scheduler.SyncOptions{DeleteMissing: true, Prefix: "demo-"}); err != nil {
+	}, &client.SyncOptions{DeleteMissing: true, Prefix: "demo-"}); err != nil {
 		panic(err)
 	}
 
