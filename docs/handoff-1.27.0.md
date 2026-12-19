@@ -81,7 +81,10 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   function; the remainder stays pending for the next task. Signal names are
   validated (`core.ValidateSignalName`, 128 chars). DB tests:
   `backend/postgres/pending_signals_test.go`.
-- Still open from P0: the `GetStats` duplicate-count fix (#20).
+- **P0 #20 `GetStats` — DONE.** The pending-workflow count now uses `EXISTS`
+  instead of joining `pending_events`, so one instance with several visible
+  events (a signal burst, timer plus signal) is one claimable task, not one per
+  event. Test: `backend/postgres/stats_test.go`.
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

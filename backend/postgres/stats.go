@@ -40,21 +40,26 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 
 	s.ActiveWorkflowInstances = activeInstances
 
-	// Get workflow instances ready to be picked up
+	// Get workflow instances ready to be picked up. EXISTS keeps one pending event
+	// from counting as one task: an instance with several visible events (signals,
+	// timer plus signal) is still a single claimable task.
 	now := time.Now()
 	workflowRows, err := tx.QueryContext(
 		ctx,
 		`SELECT i.queue, COUNT(*)
 			FROM instances i
-			INNER JOIN pending_events pe ON i.instance_id = pe.instance_id AND i.execution_id = pe.execution_id
 			WHERE
 				i.state = $1 AND i.completed_at IS NULL
-				AND (pe.visible_at IS NULL OR pe.visible_at <= $2)
-				AND (i.locked_until IS NULL OR i.locked_until < $3)
+				AND (i.locked_until IS NULL OR i.locked_until < $2)
+				AND EXISTS (
+					SELECT 1 FROM pending_events pe
+					WHERE pe.instance_id = i.instance_id
+					  AND pe.execution_id = i.execution_id
+					  AND (pe.visible_at IS NULL OR pe.visible_at <= $2)
+				)
 			GROUP BY i.queue`,
 		core.WorkflowInstanceStateActive,
-		now, // event.visible_at
-		now, // locked_until
+		now, // event.visible_at and locked_until
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query active instances: %w", err)
