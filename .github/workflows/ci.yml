@@ -133,4 +133,5 @@ jobs:
           # Must match the service container password above. Kept as a literal
           # because it is an ephemeral, runner-local database.
           POSTGRES_PASSWORD: root
-        run: go test -timeout 240s -race -count 1 ./backend/postgres/...
+        # Each Postgres test creates and migrates its own database; the suite is IO-bound and takes several minutes on a busy runner.
+        run: go test -timeout 900s -race -count 1 ./backend/postgres/...
