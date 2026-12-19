@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
+	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 )
 
 // Scheduler owns schedule management and the polling loop.
@@ -29,13 +29,10 @@ type Scheduler struct {
 	store   backend.ScheduleStore
 	client  *client.Client
 
-	options Options
-	logger  *slog.Logger
-	clock   clock.Clock
-
-	cronMu sync.Mutex
-	crons  map[string]*cronSchedule
-	locs   map[string]*time.Location
+	options  Options
+	logger   *slog.Logger
+	clock    clock.Clock
+	resolver *sched.Resolver
 
 	wg     sync.WaitGroup
 	cancel context.CancelFunc
@@ -56,14 +53,13 @@ func New(b backend.Backend, options *Options) (*Scheduler, error) {
 	opts.applyDefaults()
 
 	return &Scheduler{
-		backend: b,
-		store:   store,
-		client:  client.New(b, opts.ClientOptions...),
-		options: opts,
-		logger:  b.Options().Logger,
-		clock:   clock.New(),
-		crons:   make(map[string]*cronSchedule),
-		locs:    make(map[string]*time.Location),
+		backend:  b,
+		store:    store,
+		client:   client.New(b, opts.ClientOptions...),
+		options:  opts,
+		logger:   b.Options().Logger,
+		clock:    clock.New(),
+		resolver: sched.NewResolver(),
 	}, nil
 }
 
@@ -189,7 +185,7 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 }
 
 func (s *Scheduler) advance(ctx context.Context, schedule *backend.Schedule, fireTime, now time.Time, instanceID, executionID string) {
-	next, err := s.nextRun(schedule, fireTime, now)
+	next, err := s.resolver.NextRun(triggerOf(schedule), fireTime, now, schedule.Catchup)
 	if err != nil {
 		// A schedule that cannot produce a next run would otherwise spin; disable it.
 		s.logger.ErrorContext(ctx, "computing next schedule run; disabling schedule",
@@ -231,141 +227,13 @@ func (s *Scheduler) previousActive(ctx context.Context, schedule *backend.Schedu
 	return state == core.WorkflowInstanceStateActive
 }
 
-// firstRun computes the first fire time for a new schedule.
-func (s *Scheduler) firstRun(cronExpr string, interval time.Duration, tz string, startAt *time.Time, now time.Time) (time.Time, error) {
-	if interval > 0 {
-		if startAt != nil {
-			return startAt.UTC(), nil
-		}
-		return now.Add(interval).UTC(), nil
+func triggerOf(schedule *backend.Schedule) sched.Trigger {
+	return sched.Trigger{
+		Cron:     schedule.Cron,
+		Interval: schedule.Interval,
+		TimeZone: schedule.TimeZone,
+		StartAt:  schedule.StartAt,
 	}
-
-	cron, err := s.cron(cronExpr)
-	if err != nil {
-		return time.Time{}, err
-	}
-
-	loc, err := s.location(tz)
-	if err != nil {
-		return time.Time{}, err
-	}
-
-	base := now
-	if startAt != nil && startAt.After(now) {
-		// Step back one second so an explicit StartAt that lands exactly on a
-		// matching boundary is included.
-		base = startAt.Add(-time.Second)
-	}
-
-	next := cron.next(base.In(loc))
-	if next.IsZero() {
-		return time.Time{}, fmt.Errorf("cron expression %q has no occurrence within %d years", cronExpr, maxSearchYears)
-	}
-	return next.UTC(), nil
-}
-
-// nextRun computes the next fire time after fireTime, honouring the catch-up
-// policy relative to now.
-func (s *Scheduler) nextRun(schedule *backend.Schedule, fireTime, now time.Time) (time.Time, error) {
-	if schedule.Interval > 0 {
-		next := fireTime.Add(schedule.Interval)
-		if schedule.Catchup == backend.ScheduleCatchupNone && !next.After(now) {
-			next = fastForward(next, now, schedule.Interval)
-		}
-		return next.UTC(), nil
-	}
-
-	cron, err := s.cron(schedule.Cron)
-	if err != nil {
-		return time.Time{}, err
-	}
-
-	loc, err := s.location(schedule.TimeZone)
-	if err != nil {
-		return time.Time{}, err
-	}
-
-	// With no catch-up the schedule resumes at the first occurrence after now, so
-	// step from now instead of walking every missed occurrence (a seconds-granular
-	// cron from the distant past would otherwise iterate ~10^9 times).
-	base := fireTime
-	if schedule.Catchup == backend.ScheduleCatchupNone && !fireTime.After(now) {
-		base = now
-	}
-
-	next := cron.next(base.In(loc))
-	if next.IsZero() {
-		return time.Time{}, fmt.Errorf("cron expression %q has no occurrence within %d years", schedule.Cron, maxSearchYears)
-	}
-
-	return next.UTC(), nil
-}
-
-// fastForward advances next by whole intervals until it is strictly after now.
-// It computes the number of skipped occurrences arithmetically, so a fire time
-// far in the past with a tiny interval cannot spin the tick goroutine.
-func fastForward(next, now time.Time, interval time.Duration) time.Time {
-	if interval <= 0 {
-		return now
-	}
-
-	// now.Sub saturates at the duration range, so the quotient is bounded.
-	skip := now.Sub(next)/interval + 1
-	if skip > 0 && skip <= time.Duration(math.MaxInt64)/interval {
-		if advanced := next.Add(skip * interval); advanced.After(now) {
-			return advanced
-		}
-	}
-
-	// The gap saturated (or the multiplication would overflow): resume from now.
-	return now.Add(interval)
-}
-
-// maxCronCacheEntries bounds the parsed-cron and timezone caches. Schedule specs
-// are user input, so without a bound a long-lived scheduler could accumulate one
-// entry per distinct expression/timezone forever. Entries are cheap to rebuild,
-// so the whole map is dropped when it fills.
-const maxCronCacheEntries = 256
-
-func (s *Scheduler) cron(expr string) (*cronSchedule, error) {
-	s.cronMu.Lock()
-	defer s.cronMu.Unlock()
-
-	if c, ok := s.crons[expr]; ok {
-		return c, nil
-	}
-
-	c, err := parseCron(expr)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(s.crons) >= maxCronCacheEntries {
-		clear(s.crons)
-	}
-	s.crons[expr] = c
-	return c, nil
-}
-
-func (s *Scheduler) location(tz string) (*time.Location, error) {
-	s.cronMu.Lock()
-	defer s.cronMu.Unlock()
-
-	if loc, ok := s.locs[tz]; ok {
-		return loc, nil
-	}
-
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(s.locs) >= maxCronCacheEntries {
-		clear(s.locs)
-	}
-	s.locs[tz] = loc
-
-	return loc, nil
 }
 
 // scheduledInstanceID derives a deterministic, addressable instance ID for a

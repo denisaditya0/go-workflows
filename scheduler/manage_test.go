@@ -9,6 +9,7 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
+	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 	"github.com/stretchr/testify/require"
 )
 
@@ -86,12 +87,11 @@ func newManageScheduler(store *fakeScheduleStore) *Scheduler {
 	b.On("Options").Return(backend.ApplyOptions())
 
 	return &Scheduler{
-		backend: b,
-		store:   store,
-		clock:   clock.New(),
-		logger:  slog.Default(),
-		crons:   make(map[string]*cronSchedule),
-		locs:    make(map[string]*time.Location),
+		backend:  b,
+		store:    store,
+		clock:    clock.New(),
+		logger:   slog.Default(),
+		resolver: sched.NewResolver(),
 	}
 }
 

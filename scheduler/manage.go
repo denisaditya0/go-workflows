@@ -12,6 +12,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
+	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -111,7 +112,7 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 		return nil, fmt.Errorf("interval %s is below the minimum of %s", spec.Interval, MinScheduleInterval)
 	}
 	if spec.Cron != "" {
-		if err := validateCron(spec.Cron); err != nil {
+		if err := s.resolver.ValidateCron(spec.Cron); err != nil {
 			return nil, fmt.Errorf("invalid cron expression: %w", err)
 		}
 	}
@@ -120,7 +121,7 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 	if tz == "" {
 		tz = "UTC"
 	}
-	if _, err := s.location(tz); err != nil {
+	if err := s.resolver.ValidateTimeZone(tz); err != nil {
 		return nil, fmt.Errorf("invalid timezone %q: %w", tz, err)
 	}
 
@@ -130,7 +131,12 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 	}
 
 	now := s.clock.Now()
-	first, err := s.firstRun(spec.Cron, spec.Interval, tz, spec.StartAt, now)
+	first, err := s.resolver.FirstRun(sched.Trigger{
+		Cron:     spec.Cron,
+		Interval: spec.Interval,
+		TimeZone: tz,
+		StartAt:  spec.StartAt,
+	}, now)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +402,8 @@ func (s *Scheduler) Resume(ctx context.Context, id string) error {
 		return err
 	}
 
-	next, err := s.nextRun(schedule, s.clock.Now(), s.clock.Now())
+	now := s.clock.Now()
+	next, err := s.resolver.NextRun(triggerOf(schedule), now, now, schedule.Catchup)
 	if err != nil {
 		return err
 	}

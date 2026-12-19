@@ -1,13 +1,13 @@
 //go:build ignore
 
-// gen_cron_golden generates scheduler/testdata/cron_next_golden.json from two
+// gen_cron_golden generates internal/schedule/testdata/cron_next_golden.json from two
 // reference implementations: robfig/cron (DST cases) and adhocore/gronx (non-DST
 // cases). It is excluded from the build (//go:build ignore) so the parser's tests
 // do not depend on either module. Regeneration requires those modules to be
 // resolvable; they are not runtime deps:
 //
 //	go get github.com/robfig/cron/v3 github.com/adhocore/gronx
-//	go run scheduler/gen_cron_golden.go
+//	go run internal/schedule/gen_cron_golden.go
 //	go mod tidy   # removes them again
 package main
 
@@ -180,7 +180,7 @@ func main() {
 	}
 	add("0 0 31 2 *", time.Date(2024, 1, 1, 0, 0, 0, 0, utc), impossible.Next, 3)
 
-	if err := os.MkdirAll("scheduler/testdata", 0o755); err != nil {
+	if err := os.MkdirAll("internal/schedule/testdata", 0o755); err != nil {
 		panic(err)
 	}
 	data, err := json.MarshalIndent(out, "", "  ")
@@ -188,7 +188,7 @@ func main() {
 		panic(err)
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile("scheduler/testdata/cron_next_golden.json", data, 0o644); err != nil {
+	if err := os.WriteFile("internal/schedule/testdata/cron_next_golden.json", data, 0o644); err != nil {
 		panic(err)
 	}
 }
