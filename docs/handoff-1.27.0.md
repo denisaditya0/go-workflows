@@ -68,9 +68,13 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   `awaitIdle` = min(rescan budget, due deadline, token deadline) + notification
   wake. See `docs/design-wakeup.md` for the model and the comparison with
   Temporal/Cadence, River, Oban and Asynq.
-- Still open from P0: pending-signal caps and the per-claim `LIMIT` (#2), the
-  `GetStats` duplicate-count fix (#20), and poll-failure backoff plus
-  wake-on-listener-reconnect (#16).
+- **P0 #16 poll failures and reconnects — DONE.** A failed poll now grows the
+  rescan budget like an idle poll (a database outage backs off instead of
+  retrying every poller at the base interval), and the LISTEN loop wakes every
+  poller after a reconnect so notifications missed while disconnected are not
+  waited out.
+- Still open from P0: pending-signal caps and the per-claim `LIMIT` (#2) and the
+  `GetStats` duplicate-count fix (#20).
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

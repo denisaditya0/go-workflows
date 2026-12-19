@@ -94,6 +94,11 @@ func (pb *postgresBackend) listenOnce(ctx context.Context) error {
 
 	pb.options.Metrics.Gauge(metrickeys.NotifyListenerConnected, metrics.Tags{}, 1)
 
+	// A reconnect may have missed notifications while the connection was down.
+	// Wake every poller once so missed work is discovered immediately instead of
+	// waiting out its rescan budget.
+	pb.notifyReady()
+
 	return conn.Raw(func(driverConn any) error {
 		pgConn, ok := driverConn.(*pgxstdlib.Conn)
 		if !ok {

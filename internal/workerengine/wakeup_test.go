@@ -2,6 +2,7 @@ package workerengine
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync/atomic"
 	"testing"
@@ -170,6 +171,55 @@ func (w *duePollWorker) Execute(context.Context, *testTask) (*testResult, error)
 }
 
 func (w *duePollWorker) Complete(context.Context, *testResult, *testTask) error { return nil }
+
+// failingTaskWorker fails every claim and counts attempts.
+type failingTaskWorker struct {
+	claims atomic.Int32
+}
+
+func (w *failingTaskWorker) Start(context.Context, []core.Queue) error { return nil }
+
+func (w *failingTaskWorker) Get(context.Context, []core.Queue) (*testTask, error) {
+	w.claims.Add(1)
+	return nil, errors.New("database is down")
+}
+
+func (w *failingTaskWorker) GetBatch(context.Context, []core.Queue, int) ([]*testTask, error) {
+	return nil, nil
+}
+
+func (w *failingTaskWorker) Extend(context.Context, *testTask) error { return nil }
+
+func (w *failingTaskWorker) Execute(context.Context, *testTask) (*testResult, error) {
+	return nil, nil
+}
+
+func (w *failingTaskWorker) Complete(context.Context, *testResult, *testTask) error { return nil }
+
+// TestWorker_PollErrorsBackOff verifies a sustained poll failure grows the
+// rescan budget like an idle poll. Without it a database outage retries every
+// poller at the base interval.
+func TestWorker_PollErrorsBackOff(t *testing.T) {
+	tw := &failingTaskWorker{}
+
+	w := NewWorker[testTask, testResult](createMockBackend(), tw, &WorkerOptions{
+		Pollers:            1,
+		PollingInterval:    5 * time.Millisecond,
+		MaxPollingInterval: 40 * time.Millisecond,
+		Queues:             []core.Queue{core.QueueDefault},
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	require.NoError(t, w.Start(ctx))
+
+	// 5ms base with 2x growth capped at 40ms gives ~10 attempts in 300ms;
+	// without backoff it would be ~60.
+	time.Sleep(300 * time.Millisecond)
+
+	require.Less(t, tw.claims.Load(), int32(20), "errors must grow the rescan budget instead of hammering")
+}
 
 // TestWorker_PollerWakesAtDueTime verifies the wiring end to end: with a one
 // second poll interval the first empty poll backs off to two seconds, but the

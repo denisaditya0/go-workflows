@@ -324,11 +324,13 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 		} else {
 			// Did not use the reserved slots, release them.
 			w.taskQueue.releaseN(reserved)
+		}
 
-			// Grow the idle rescan interval after an empty poll.
-			if w.options.MaxPollingInterval > 0 {
-				currentInterval = w.nextRescanBudget(currentInterval)
-			}
+		// Grow the idle rescan interval on an empty poll or a failed one: a
+		// database outage must back off like idleness instead of retrying at the
+		// base interval. A found task resets it above.
+		if w.options.MaxPollingInterval > 0 {
+			currentInterval = w.nextRescanBudget(currentInterval)
 		}
 
 		// Wait until the poller should probe again. awaitIdle owns the whole

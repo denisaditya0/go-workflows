@@ -106,8 +106,8 @@ wake  = notify signal || sleep elapsed
 - **Budget** is the adaptive rescan interval (`PollingInterval` ..
   `MaxPollingInterval`). It is the *maximum* staleness we are willing to accept
   when no deadline is known, and it grows only on empty polls.
-- A failed poll never shortens the wait: a database outage must not turn into a
-  hot loop.
+- A failed poll never shortens the wait and grows the budget like an empty poll:
+  a database outage must not turn into a hot loop.
 - The poller no longer implements any of this; it asks `awaitIdle` and either
   polls again (signal/timer) or resets its budget.
 
@@ -162,6 +162,6 @@ cheap.
 1. A missed notification delays work by at most `MaxPollingInterval`.
 2. A known due time is never delayed by more than the 10ms floor.
 3. Empty polls grow the budget; a found task or a signal resets it.
-4. A failed poll keeps the full budget.
+4. A failed poll grows the budget like an empty poll and never shortens the wait.
 5. All hint/token queries are advisory: a wrong hint costs one extra poll, never
    correctness.
