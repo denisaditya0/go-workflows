@@ -122,6 +122,10 @@ func (itb *instanceTreeBuilder) BuildWorkflowInstanceTree(ctx context.Context, i
 }
 
 func (itb *instanceTreeBuilder) getRoot(ctx context.Context, instanceRef *WorkflowInstanceRef) (*WorkflowInstanceRef, error) {
+	if instanceRef == nil || instanceRef.Instance == nil {
+		return nil, fmt.Errorf("instance reference is missing")
+	}
+
 	parentInstance := instanceRef.Instance.Parent
 	for parentInstance != nil {
 		var err error
@@ -147,9 +151,19 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 
 	var children []*WorkflowInstanceRef
 	for _, event := range h {
+		if event == nil {
+			continue
+		}
+
 		switch event.Type {
 		case history.EventType_SubWorkflowScheduled:
-			childInstance, err := itb.getInstance(ctx, event.Attributes.(*history.SubWorkflowScheduledAttributes).SubWorkflowInstance)
+			// Legacy or out-of-band rows may not decode into this attribute type.
+			attrs, ok := event.Attributes.(*history.SubWorkflowScheduledAttributes)
+			if !ok || attrs.SubWorkflowInstance == nil {
+				continue
+			}
+
+			childInstance, err := itb.getInstance(ctx, attrs.SubWorkflowInstance)
 			if err != nil {
 				return "", false, nil, false, fmt.Errorf("getting child instance: %w", err)
 			}
@@ -157,7 +171,9 @@ func (itb *instanceTreeBuilder) getNameAndChildren(ctx context.Context, instance
 			children = append(children, childInstance)
 
 		case history.EventType_WorkflowExecutionStarted:
-			workflowName = event.Attributes.(*history.ExecutionStartedAttributes).Name
+			if attrs, ok := event.Attributes.(*history.ExecutionStartedAttributes); ok {
+				workflowName = attrs.Name
+			}
 
 		case history.EventType_WorkflowExecutionFinished:
 			// Check if the workflow finished with an error
@@ -217,6 +233,9 @@ func (itb *instanceTreeBuilder) getInstance(ctx context.Context, instance *core.
 	instanceRef, err := itb.b.GetWorkflowInstance(ctx, instance)
 	if err != nil {
 		return nil, err
+	}
+	if instanceRef == nil {
+		return nil, fmt.Errorf("instance %s not found", instanceKey)
 	}
 
 	itb.instanceByID[instanceKey] = instanceRef

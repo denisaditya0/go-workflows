@@ -10,6 +10,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeTreeBackend struct {
@@ -146,4 +147,47 @@ func TestInstanceTreeBuilder_MaxNodes(t *testing.T) {
 	if tree.WorkflowName != "wf0" {
 		t.Fatalf("root workflow_name = %q", tree.WorkflowName)
 	}
+}
+
+// TestInstanceTreeBuilder_MissingInstanceReference verifies a backend returning
+// no reference yields an error instead of a nil dereference.
+func TestInstanceTreeBuilder_MissingInstanceReference(t *testing.T) {
+	b := &fakeTreeBackend{
+		MockBackend: &backend.MockBackend{},
+		instances:   map[string]*WorkflowInstanceRef{},
+		histories:   map[string][]*history.Event{},
+	}
+
+	root := core.NewWorkflowInstance("missing", "execution")
+
+	_, err := NewInstanceTreeBuilder(b).BuildWorkflowInstanceTree(context.Background(), root)
+	require.Error(t, err)
+
+	_, err = NewInstanceTreeBuilder(b).getRoot(context.Background(), nil)
+	require.ErrorContains(t, err, "instance reference is missing")
+}
+
+// TestInstanceTreeBuilder_MalformedHistoryEntries verifies nil events and events
+// whose attributes did not decode are skipped instead of panicking.
+func TestInstanceTreeBuilder_MalformedHistoryEntries(t *testing.T) {
+	root := core.NewWorkflowInstance("i-malformed", "e-malformed")
+
+	b := &fakeTreeBackend{
+		MockBackend: &backend.MockBackend{},
+		instances: map[string]*WorkflowInstanceRef{
+			treeKey(root): {Instance: root, WorkflowName: "root"},
+		},
+		histories: map[string][]*history.Event{
+			treeKey(root): {
+				nil,
+				{ID: "e1", Type: history.EventType_WorkflowExecutionStarted},
+				{ID: "e2", Type: history.EventType_SubWorkflowScheduled},
+				{ID: "e3", Type: history.EventType_WorkflowExecutionFinished},
+			},
+		},
+	}
+
+	tree, err := NewInstanceTreeBuilder(b).BuildWorkflowInstanceTree(context.Background(), root)
+	require.NoError(t, err)
+	require.Equal(t, 1, countTreeNodes(tree), "malformed events must not add children")
 }
