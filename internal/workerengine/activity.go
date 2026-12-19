@@ -97,6 +97,7 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	err := atw.middlewares.ExecuteActivity(ctx, params, func(ctx context.Context) error {
 		result, execErr := atw.activityTaskExecutor.ExecuteActivity(ctx, task)
 		params.Result = result
+		params.Err = execErr
 		if ctx.Err() != nil {
 			// The task context was canceled (drain, task timeout, or lost lease).
 			// Abort without reporting a spurious ActivityFailed event.
@@ -111,7 +112,7 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	}
 
 	if event == nil {
-		return nil, errors.New("activity middleware returned without a result")
+		return nil, fmt.Errorf("%w: activity middleware returned without a result", middleware.ErrShortCircuit)
 	}
 
 	return event, nil

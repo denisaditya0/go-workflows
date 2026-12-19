@@ -5,8 +5,10 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/middleware"
@@ -46,6 +48,27 @@ func (m *recordingMiddleware) SignalWorkflow(ctx context.Context, _ *middleware.
 	*m.events = append(*m.events, "signal:before")
 	err := next(ctx)
 	*m.events = append(*m.events, "signal:after")
+	return err
+}
+
+func (m *recordingMiddleware) TerminateWorkflowInstance(ctx context.Context, _ *middleware.TerminateWorkflowInstanceParams, next func(context.Context) error) error {
+	*m.events = append(*m.events, "terminate:before")
+	err := next(ctx)
+	*m.events = append(*m.events, "terminate:after")
+	return err
+}
+
+func (m *recordingMiddleware) RemoveWorkflowInstance(ctx context.Context, _ *middleware.RemoveWorkflowInstanceParams, next func(context.Context) error) error {
+	*m.events = append(*m.events, "remove:before")
+	err := next(ctx)
+	*m.events = append(*m.events, "remove:after")
+	return err
+}
+
+func (m *recordingMiddleware) RemoveWorkflowInstances(ctx context.Context, _ *middleware.RemoveWorkflowInstancesParams, next func(context.Context) error) error {
+	*m.events = append(*m.events, "remove-all:before")
+	err := next(ctx)
+	*m.events = append(*m.events, "remove-all:after")
 	return err
 }
 
@@ -130,4 +153,52 @@ func TestClient_MiddlewareShortCircuit(t *testing.T) {
 	require.ErrorIs(t, err, errBlocked)
 
 	b.AssertNotCalled(t, "CreateWorkflowInstance", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// terminatingBackend adds the optional termination capability to the mock.
+type terminatingBackend struct {
+	*backend.MockBackend
+}
+
+func (b *terminatingBackend) TerminateWorkflowInstance(context.Context, *core.WorkflowInstance, *history.Event) error {
+	return nil
+}
+
+func TestClient_MiddlewareWrapsTerminate(t *testing.T) {
+	b := &terminatingBackend{MockBackend: newTestBackend()}
+
+	var events []string
+	c := client.New(b, client.WithMiddleware(&recordingMiddleware{events: &events}))
+
+	instance := core.NewWorkflowInstance("instance", "execution")
+	require.NoError(t, c.TerminateWorkflowInstance(context.Background(), instance, "maintenance"))
+
+	require.Equal(t, []string{"terminate:before", "terminate:after"}, events)
+}
+
+func TestClient_MiddlewareWrapsRemove(t *testing.T) {
+	b := newTestBackend()
+	b.On("RemoveWorkflowInstance", mock.Anything, mock.Anything).Return(nil)
+
+	var events []string
+	c := client.New(b, client.WithMiddleware(&recordingMiddleware{events: &events}))
+
+	instance := core.NewWorkflowInstance("instance", "execution")
+	require.NoError(t, c.RemoveWorkflowInstance(context.Background(), instance))
+
+	require.Equal(t, []string{"remove:before", "remove:after"}, events)
+	b.AssertCalled(t, "RemoveWorkflowInstance", mock.Anything, mock.Anything)
+}
+
+func TestClient_MiddlewareWrapsRemoveAll(t *testing.T) {
+	b := newTestBackend()
+	b.On("RemoveWorkflowInstances", mock.Anything, mock.Anything).Return(nil)
+
+	var events []string
+	c := client.New(b, client.WithMiddleware(&recordingMiddleware{events: &events}))
+
+	require.NoError(t, c.RemoveWorkflowInstances(context.Background(), backend.RemoveFinishedBefore(time.Now())))
+
+	require.Equal(t, []string{"remove-all:before", "remove-all:after"}, events)
+	b.AssertCalled(t, "RemoveWorkflowInstances", mock.Anything, mock.Anything)
 }

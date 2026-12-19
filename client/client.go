@@ -351,10 +351,18 @@ func resultFromEvent[T any](b backend.Backend, event *history.Event) (T, error, 
 //
 // Instance needs to be in a completed state.
 func (c *Client) RemoveWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) error {
-	return c.backend.RemoveWorkflowInstance(ctx, instance)
+	params := &middleware.RemoveWorkflowInstanceParams{Instance: instance}
+
+	return c.middlewares.RemoveWorkflowInstance(ctx, params, func(ctx context.Context) error {
+		return c.backend.RemoveWorkflowInstance(ctx, instance)
+	})
 }
 
 // RemoveWorkflowInstances removes completed workflow instances from the backend.
 func (c *Client) RemoveWorkflowInstances(ctx context.Context, options ...backend.RemovalOption) error {
-	return c.backend.RemoveWorkflowInstances(ctx, options...)
+	params := &middleware.RemoveWorkflowInstancesParams{Options: options}
+
+	return c.middlewares.RemoveWorkflowInstances(ctx, params, func(ctx context.Context) error {
+		return c.backend.RemoveWorkflowInstances(ctx, options...)
+	})
 }

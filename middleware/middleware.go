@@ -14,6 +14,17 @@
 // Both extension points are optional. An empty (or nil) Middlewares and an empty
 // (or nil) Hooks slice are valid and add no overhead beyond a function call.
 //
+// # Outcomes and short-circuits
+//
+// Task middleware can observe the outcome after next returns: WorkflowTaskParams
+// and ActivityTaskParams carry Err (the execution error) and Result. An activity
+// failure is converted to an ActivityFailed event by the worker, so Err is the
+// only way to see it.
+//
+// Middleware must call next. Returning without it aborts the attempt with
+// ErrShortCircuit; the task is left for its lease to retry and is not counted as
+// a workflow failure. Do not use the chain to veto or skip work.
+//
 // # Determinism
 //
 // Middleware and hooks are deliberately kept out of the deterministic workflow
@@ -50,6 +61,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metadata"
@@ -57,6 +69,12 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
 )
+
+// ErrShortCircuit is returned by task execution when a middleware returns without
+// calling next. The attempt is abandoned without counting as a workflow failure;
+// the task is retried after its lease expires. Middleware must call next — do not
+// use the chain to veto work.
+var ErrShortCircuit = errors.New("middleware short-circuited task execution")
 
 // Middleware wraps operations at the edges of the engine: control-plane calls
 // made through the client, and task execution performed by a worker.
@@ -75,6 +93,17 @@ type Middleware interface {
 
 	// CancelWorkflowInstance wraps client.Client.CancelWorkflowInstance.
 	CancelWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, next func(context.Context) error) error
+
+	// TerminateWorkflowInstance wraps client.Client.TerminateWorkflowInstance.
+	// Unlike cancel, it does not require the workflow to cooperate; an auth or
+	// tenancy policy that gates it belongs here.
+	TerminateWorkflowInstance(ctx context.Context, params *TerminateWorkflowInstanceParams, next func(context.Context) error) error
+
+	// RemoveWorkflowInstance wraps client.Client.RemoveWorkflowInstance.
+	RemoveWorkflowInstance(ctx context.Context, params *RemoveWorkflowInstanceParams, next func(context.Context) error) error
+
+	// RemoveWorkflowInstances wraps client.Client.RemoveWorkflowInstances.
+	RemoveWorkflowInstances(ctx context.Context, params *RemoveWorkflowInstancesParams, next func(context.Context) error) error
 
 	// SignalWorkflow wraps client.Client.SignalWorkflow.
 	SignalWorkflow(ctx context.Context, params *SignalWorkflowParams, next func(context.Context) error) error
@@ -128,6 +157,11 @@ type WorkflowTaskParams struct {
 	// Task is the workflow task being executed.
 	Task *backend.WorkflowTask
 
+	// Err is the execution error reported by next. It is nil while the
+	// middleware runs before next and is set after next returns. A non-nil Err
+	// means the attempt failed (and may be retried or quarantined by the worker).
+	Err error
+
 	// Result is populated by next. It is nil while the middleware runs before
 	// next and is set after next returns successfully.
 	Result *executor.ExecutionResult
@@ -138,9 +172,35 @@ type ActivityTaskParams struct {
 	// Task is the activity task being executed.
 	Task *backend.ActivityTask
 
-	// Result is populated by next. It is nil while the middleware runs before
+	// Err is the execution error reported by next, set together with Result.
+	// A nil Err with a nil Result means next has not run (or the activity
+	// returned no payload).
+	Err error
+
+	// Result is populated by next. It is zero while the middleware runs before
 	// next and is set after next returns successfully.
 	Result payload.Payload
+}
+
+// TerminateWorkflowInstanceParams carries the inputs of a terminate call.
+type TerminateWorkflowInstanceParams struct {
+	// Instance is the instance being terminated.
+	Instance *core.WorkflowInstance
+
+	// Reason is recorded on the terminated history event.
+	Reason string
+}
+
+// RemoveWorkflowInstanceParams carries the inputs of a single remove call.
+type RemoveWorkflowInstanceParams struct {
+	// Instance is the instance being removed. It must be terminal.
+	Instance *core.WorkflowInstance
+}
+
+// RemoveWorkflowInstancesParams carries the inputs of a bulk remove call.
+type RemoveWorkflowInstancesParams struct {
+	// Options selects which finished instances are removed.
+	Options []backend.RemovalOption
 }
 
 // MiddlewareBase is an embeddable no-op Middleware. Embed it in your own struct
@@ -160,6 +220,21 @@ func (MiddlewareBase) CreateWorkflowInstance(ctx context.Context, _ *CreateWorkf
 
 // CancelWorkflowInstance implements Middleware.
 func (MiddlewareBase) CancelWorkflowInstance(ctx context.Context, _ *core.WorkflowInstance, next func(context.Context) error) error {
+	return next(ctx)
+}
+
+// TerminateWorkflowInstance implements Middleware.
+func (MiddlewareBase) TerminateWorkflowInstance(ctx context.Context, _ *TerminateWorkflowInstanceParams, next func(context.Context) error) error {
+	return next(ctx)
+}
+
+// RemoveWorkflowInstance implements Middleware.
+func (MiddlewareBase) RemoveWorkflowInstance(ctx context.Context, _ *RemoveWorkflowInstanceParams, next func(context.Context) error) error {
+	return next(ctx)
+}
+
+// RemoveWorkflowInstances implements Middleware.
+func (MiddlewareBase) RemoveWorkflowInstances(ctx context.Context, _ *RemoveWorkflowInstancesParams, next func(context.Context) error) error {
 	return next(ctx)
 }
 
@@ -207,6 +282,42 @@ func (mws Middlewares) CancelWorkflowInstance(ctx context.Context, instance *cor
 
 	return mw.CancelWorkflowInstance(ctx, instance, func(ctx context.Context) error {
 		return rest.CancelWorkflowInstance(ctx, instance, next)
+	})
+}
+
+// TerminateWorkflowInstance implements Middleware.
+func (mws Middlewares) TerminateWorkflowInstance(ctx context.Context, params *TerminateWorkflowInstanceParams, next func(context.Context) error) error {
+	mw, rest := nextNonNil(mws)
+	if mw == nil {
+		return next(ctx)
+	}
+
+	return mw.TerminateWorkflowInstance(ctx, params, func(ctx context.Context) error {
+		return rest.TerminateWorkflowInstance(ctx, params, next)
+	})
+}
+
+// RemoveWorkflowInstance implements Middleware.
+func (mws Middlewares) RemoveWorkflowInstance(ctx context.Context, params *RemoveWorkflowInstanceParams, next func(context.Context) error) error {
+	mw, rest := nextNonNil(mws)
+	if mw == nil {
+		return next(ctx)
+	}
+
+	return mw.RemoveWorkflowInstance(ctx, params, func(ctx context.Context) error {
+		return rest.RemoveWorkflowInstance(ctx, params, next)
+	})
+}
+
+// RemoveWorkflowInstances implements Middleware.
+func (mws Middlewares) RemoveWorkflowInstances(ctx context.Context, params *RemoveWorkflowInstancesParams, next func(context.Context) error) error {
+	mw, rest := nextNonNil(mws)
+	if mw == nil {
+		return next(ctx)
+	}
+
+	return mw.RemoveWorkflowInstances(ctx, params, func(ctx context.Context) error {
+		return rest.RemoveWorkflowInstances(ctx, params, next)
 	})
 }
 

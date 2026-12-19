@@ -246,6 +246,7 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 
 		result, err := exec.ExecuteTask(ctx, t)
 		if err != nil {
+			params.Err = err
 			return fmt.Errorf("executing task: %w", err)
 		}
 
@@ -258,6 +259,13 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	timer.Stop()
 
 	if err != nil {
+		// A middleware that returned without calling next is a programming error,
+		// not a workflow failure: leave the task for its lease to retry instead of
+		// counting it toward quarantine.
+		if errors.Is(err, middleware.ErrShortCircuit) {
+			return nil, err
+		}
+
 		// Any error may have left the cached executor partially advanced; drop it so the
 		// next attempt replays from committed history.
 		wtw.evictCachedExecutor(ctx, t.WorkflowInstance, wtw.logger)
@@ -294,7 +302,7 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	}
 
 	if params.Result == nil {
-		return nil, errors.New("workflow task middleware returned without a result")
+		return nil, fmt.Errorf("%w: workflow middleware returned without a result", middleware.ErrShortCircuit)
 	}
 
 	return params.Result, nil

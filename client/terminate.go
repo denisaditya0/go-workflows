@@ -5,6 +5,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -16,16 +17,23 @@ import (
 // instance that is already terminal is a no-op. Returns backend.ErrNotSupported when
 // the backend does not implement backend.WorkflowTerminator.
 func (c *Client) TerminateWorkflowInstance(ctx context.Context, instance *workflow.Instance, reason string) error {
-	terminator, ok := c.backend.(backend.WorkflowTerminator)
-	if !ok {
-		return backend.ErrNotSupported{Message: "terminating workflow instances"}
+	params := &middleware.TerminateWorkflowInstanceParams{
+		Instance: instance,
+		Reason:   reason,
 	}
 
-	event := history.NewPendingEvent(
-		c.clock.Now(),
-		history.EventType_WorkflowExecutionTerminated,
-		&history.WorkflowExecutionTerminatedAttributes{Reason: reason},
-	)
+	return c.middlewares.TerminateWorkflowInstance(ctx, params, func(ctx context.Context) error {
+		terminator, ok := c.backend.(backend.WorkflowTerminator)
+		if !ok {
+			return backend.ErrNotSupported{Message: "terminating workflow instances"}
+		}
 
-	return terminator.TerminateWorkflowInstance(ctx, instance, event)
+		event := history.NewPendingEvent(
+			c.clock.Now(),
+			history.EventType_WorkflowExecutionTerminated,
+			&history.WorkflowExecutionTerminatedAttributes{Reason: reason},
+		)
+
+		return terminator.TerminateWorkflowInstance(ctx, instance, event)
+	})
 }

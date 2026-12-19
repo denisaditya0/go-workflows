@@ -1049,7 +1049,9 @@ go-workflows has two optional extension points in the `middleware` package:
   Use it for event streams, metrics, and audit logs.
 
 Configure client middleware with `client.WithMiddleware`, and worker middleware
-and hooks through `worker.Options`. The first middleware is outermost.
+and hooks through `worker.Options`. The first middleware is outermost. Client
+middleware wraps create, cancel, signal, terminate, and remove; worker middleware
+wraps workflow and activity task execution.
 
 ```go
 type loggingMiddleware struct {
@@ -1059,7 +1061,8 @@ type loggingMiddleware struct {
 func (m *loggingMiddleware) ExecuteActivity(ctx context.Context, params *middleware.ActivityTaskParams, next func(context.Context) error) error {
 	start := time.Now()
 	err := next(ctx)
-	// record start, err, params.Result, ...
+	// params.Err is the activity's error; params.Result is set only on success.
+	// Record start, duration, params.Err, params.Result, ...
 	return err
 }
 
