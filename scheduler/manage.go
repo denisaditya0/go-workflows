@@ -35,6 +35,7 @@ type ScheduleSpec struct {
 	Cron string
 
 	// Interval is a fixed delay between fires. Mutually exclusive with Cron.
+	// Must be at least MinScheduleInterval.
 	Interval time.Duration
 
 	// TimeZone is the IANA timezone used for Cron. Defaults to UTC.
@@ -52,6 +53,12 @@ type ScheduleSpec struct {
 	Overlap backend.ScheduleOverlapPolicy
 	Catchup backend.ScheduleCatchupPolicy
 }
+
+// MinScheduleInterval is the smallest interval a schedule may use. Sub-millisecond
+// intervals cannot be honoured by the poll loop and only risk instance floods;
+// catch-up itself is O(1), so this is a policy floor rather than a correctness
+// guard.
+const MinScheduleInterval = time.Millisecond
 
 // Store exposes the underlying schedule store for advanced management.
 func (s *Scheduler) Store() backend.ScheduleStore {
@@ -99,6 +106,9 @@ func (s *Scheduler) buildSchedule(ctx context.Context, spec ScheduleSpec) (*back
 
 	if (spec.Cron == "") == (spec.Interval <= 0) {
 		return nil, errors.New("exactly one of Cron or a positive Interval must be set")
+	}
+	if spec.Interval > 0 && spec.Interval < MinScheduleInterval {
+		return nil, fmt.Errorf("interval %s is below the minimum of %s", spec.Interval, MinScheduleInterval)
 	}
 	if spec.Cron != "" {
 		if err := validateCron(spec.Cron); err != nil {

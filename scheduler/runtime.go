@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -268,10 +269,8 @@ func (s *Scheduler) firstRun(cronExpr string, interval time.Duration, tz string,
 func (s *Scheduler) nextRun(schedule *backend.Schedule, fireTime, now time.Time) (time.Time, error) {
 	if schedule.Interval > 0 {
 		next := fireTime.Add(schedule.Interval)
-		if schedule.Catchup == backend.ScheduleCatchupNone {
-			for !next.After(now) {
-				next = next.Add(schedule.Interval)
-			}
+		if schedule.Catchup == backend.ScheduleCatchupNone && !next.After(now) {
+			next = fastForward(next, now, schedule.Interval)
 		}
 		return next.UTC(), nil
 	}
@@ -286,21 +285,40 @@ func (s *Scheduler) nextRun(schedule *backend.Schedule, fireTime, now time.Time)
 		return time.Time{}, err
 	}
 
-	next := cron.next(fireTime.In(loc))
+	// With no catch-up the schedule resumes at the first occurrence after now, so
+	// step from now instead of walking every missed occurrence (a seconds-granular
+	// cron from the distant past would otherwise iterate ~10^9 times).
+	base := fireTime
+	if schedule.Catchup == backend.ScheduleCatchupNone && !fireTime.After(now) {
+		base = now
+	}
+
+	next := cron.next(base.In(loc))
 	if next.IsZero() {
 		return time.Time{}, fmt.Errorf("cron expression %q has no occurrence within %d years", schedule.Cron, maxSearchYears)
 	}
 
-	if schedule.Catchup == backend.ScheduleCatchupNone {
-		for !next.After(now) {
-			next = cron.next(next)
-			if next.IsZero() {
-				return time.Time{}, fmt.Errorf("cron expression %q has no occurrence within %d years", schedule.Cron, maxSearchYears)
-			}
+	return next.UTC(), nil
+}
+
+// fastForward advances next by whole intervals until it is strictly after now.
+// It computes the number of skipped occurrences arithmetically, so a fire time
+// far in the past with a tiny interval cannot spin the tick goroutine.
+func fastForward(next, now time.Time, interval time.Duration) time.Time {
+	if interval <= 0 {
+		return now
+	}
+
+	// now.Sub saturates at the duration range, so the quotient is bounded.
+	skip := now.Sub(next)/interval + 1
+	if skip > 0 && skip <= time.Duration(math.MaxInt64)/interval {
+		if advanced := next.Add(skip * interval); advanced.After(now) {
+			return advanced
 		}
 	}
 
-	return next.UTC(), nil
+	// The gap saturated (or the multiplication would overflow): resume from now.
+	return now.Add(interval)
 }
 
 func (s *Scheduler) cron(expr string) (*cronSchedule, error) {

@@ -66,7 +66,8 @@ type Schedule struct {
 	// Cron is a cron expression (5 or 6 fields, or an @macro). Empty if Interval is used.
 	Cron string
 
-	// Interval is a fixed delay between fires. Zero if Cron is used.
+	// Interval is a fixed delay between fires. Zero if Cron is used. Must be at
+	// least 1ms (scheduler.MinScheduleInterval).
 	Interval time.Duration
 
 	// TimeZone is the IANA timezone used to evaluate Cron. Defaults to UTC.

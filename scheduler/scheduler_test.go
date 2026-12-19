@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/stretchr/testify/require"
 )
 
 func newTestScheduler() *Scheduler {
@@ -79,6 +80,58 @@ func TestNextRunInterval(t *testing.T) {
 	}
 	if want := time.Date(2024, 1, 1, 0, 1, 0, 0, time.UTC); !got.Equal(want) {
 		t.Fatalf("all: next = %v, want %v", got, want)
+	}
+}
+
+func TestNextRunFastForwardsFarPastInterval(t *testing.T) {
+	s := newTestScheduler()
+	fire := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	// A one-nanosecond interval means ~1.7e18 missed occurrences. Catch-up must
+	// skip them arithmetically instead of stepping through each one.
+	schedule := &backend.Schedule{Interval: time.Nanosecond, Catchup: backend.ScheduleCatchupNone}
+
+	done := make(chan time.Time, 1)
+	go func() {
+		got, err := s.nextRun(schedule, fire, now)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- got
+	}()
+
+	select {
+	case got := <-done:
+		require.True(t, got.After(now), "next run must be after now")
+		require.Equal(t, now.Add(time.Nanosecond).UTC(), got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("nextRun did not fast-forward an interval schedule in O(1)")
+	}
+}
+
+func TestNextRunFastForwardsFarPastCron(t *testing.T) {
+	s := newTestScheduler()
+	fire := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2024, 1, 1, 0, 0, 30, 0, time.UTC)
+
+	// A seconds-granular cron from 1970 has ~1.7e9 missed occurrences.
+	schedule := &backend.Schedule{Cron: "* * * * * *", TimeZone: "UTC", Catchup: backend.ScheduleCatchupNone}
+
+	done := make(chan time.Time, 1)
+	go func() {
+		got, err := s.nextRun(schedule, fire, now)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- got
+	}()
+
+	select {
+	case got := <-done:
+		require.Equal(t, now.Add(time.Second).UTC(), got, "next run is the first occurrence after now")
+	case <-time.After(5 * time.Second):
+		t.Fatal("nextRun did not fast-forward a cron schedule to the next occurrence after now")
 	}
 }
 

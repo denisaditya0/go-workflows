@@ -130,6 +130,27 @@ func TestSchedulerUpdatePreservesState(t *testing.T) {
 	require.True(t, updated.CreatedAt.Equal(created))
 }
 
+func TestSchedulerCreateRejectsSubMillisecondInterval(t *testing.T) {
+	s := newManageScheduler(&fakeScheduleStore{schedules: map[string]*backend.Schedule{}})
+	ctx := context.Background()
+
+	_, err := s.Create(ctx, ScheduleSpec{
+		ID:       "too-fast",
+		Workflow: "WF",
+		Interval: time.Nanosecond,
+	})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "below the minimum")
+
+	created, err := s.Create(ctx, ScheduleSpec{
+		ID:       "at-floor",
+		Workflow: "WF",
+		Interval: MinScheduleInterval,
+	})
+	require.NoError(t, err)
+	require.Equal(t, MinScheduleInterval, created.Interval)
+}
+
 func TestSchedulerUpdateRecomputesChangedTrigger(t *testing.T) {
 	existing := &backend.Schedule{
 		ID:           "s1",
