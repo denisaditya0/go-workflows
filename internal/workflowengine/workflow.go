@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"runtime/debug"
 
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/internal/args"
@@ -43,12 +42,13 @@ func (w *workflow) Execute(ctx sync.Context, inputs []payload.Payload) error {
 
 		args[0] = reflect.ValueOf(ctx)
 
-		// Handle panics in workflows
+		// Handle panics in workflows. The stack stays in the process log (the
+		// executor logs it when the workflow fails); the persisted error carries
+		// only the panic value so history and API responses do not expose paths
+		// and internals.
 		defer func() {
 			if r := recover(); r != nil {
-				stack := string(debug.Stack())
-
-				w.err = workflowerrors.NewPanicError(fmt.Sprintf("panic in workflow: %v\n%v", r, stack))
+				w.err = workflowerrors.NewPanicError(fmt.Sprintf("panic in workflow: %v", r))
 			}
 		}()
 

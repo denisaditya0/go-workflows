@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/activityengine"
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
+	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -64,4 +66,19 @@ func TestActivityTaskWorker_ExecuteCanceledContextReturnsCanceled(t *testing.T) 
 	event, err := atw.Execute(ctx, task)
 	require.Nil(t, event, "a canceled task must not produce an ActivityFailed event")
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// TestActivityTaskWorker_PanicErrorPersistsWithoutStack verifies an activity
+// panic keeps its stack in the log but not in the durable failure event.
+func TestActivityTaskWorker_PanicErrorPersistsWithoutStack(t *testing.T) {
+	atw := &ActivityTaskWorker{clock: clock.New(), logger: slog.Default()}
+
+	event := atw.resultToEvent(7, nil, workflowerrors.NewPanicError("panic: boom"))
+
+	a, ok := event.Attributes.(*history.ActivityFailedAttributes)
+	require.True(t, ok)
+	require.NotNil(t, a.Error)
+	require.Empty(t, a.Error.Stacktrace, "stack traces must not be persisted")
+	require.NotContains(t, a.Error.Message, "goroutine")
+	require.Equal(t, int64(7), event.ScheduleEventID)
 }

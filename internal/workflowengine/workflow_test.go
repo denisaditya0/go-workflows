@@ -37,4 +37,7 @@ func Test_Workflow_WrapsPanic(t *testing.T) {
 	require.Error(t, wfErr)
 	var panicErr *workflowerrors.PanicError
 	require.ErrorAs(t, wfErr, &panicErr)
+	require.NotContains(t, panicErr.Error(), "goroutine",
+		"the persisted message must not embed a stack trace")
+	require.NotEmpty(t, panicErr.Stack(), "the stack is still available in-process for logging")
 }

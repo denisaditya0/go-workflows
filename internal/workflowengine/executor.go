@@ -776,7 +776,25 @@ func (e *executor) handleTraceStarted(event *history.Event, a *history.TraceStar
 func (e *executor) workflowCompleted(result payload.Payload, wfErr error) {
 	eventId := e.workflowState.GetNextScheduleEventID()
 
-	cmd := command.NewCompleteWorkflowCommand(eventId, e.workflowState.Instance(), result, workflowerrors.FromError(wfErr))
+	persisted := workflowerrors.FromError(wfErr)
+
+	// Stack traces stay in the process log and are never written to durable
+	// history or exposed through the API: they reveal filesystem paths and
+	// internals. PanicError.Stack() still carries them here, at the failure
+	// boundary, which is the only place an operator needs them.
+	var panicErr *workflowerrors.PanicError
+	if errors.As(wfErr, &panicErr) {
+		e.logger.Error("workflow panicked",
+			"error", panicErr.Error(),
+			"stack", panicErr.Stack(),
+		)
+	}
+
+	if persisted != nil {
+		persisted.Stacktrace = ""
+	}
+
+	cmd := command.NewCompleteWorkflowCommand(eventId, e.workflowState.Instance(), result, persisted)
 	e.workflowState.AddCommand(cmd)
 }
 

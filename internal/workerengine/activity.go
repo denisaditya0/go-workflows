@@ -257,11 +257,26 @@ func (atw *ActivityTaskWorker) claimBatch(ctx context.Context, queues []core.Que
 
 func (atw *ActivityTaskWorker) resultToEvent(scheduleEventID int64, result payload.Payload, err error) *history.Event {
 	if err != nil {
+		persisted := workflowerrors.FromError(err)
+
+		// Stack traces stay in the process log: they reveal paths and internals,
+		// and this error is written to durable history.
+		var panicErr *workflowerrors.PanicError
+		if errors.As(err, &panicErr) {
+			atw.logger.Error("activity panicked",
+				"error", panicErr.Error(),
+				"stack", panicErr.Stack(),
+			)
+		}
+		if persisted != nil {
+			persisted.Stacktrace = ""
+		}
+
 		return history.NewPendingEvent(
 			atw.clock.Now(),
 			history.EventType_ActivityFailed,
 			&history.ActivityFailedAttributes{
-				Error: workflowerrors.FromError(err),
+				Error: persisted,
 			},
 			history.ScheduleEventID(scheduleEventID),
 		)

@@ -484,6 +484,13 @@ func Test_Executor(t *testing.T) {
 				require.Len(t, e.workflowState.Commands(), 1)
 				require.Empty(t, pendingCommands(e.workflowState.Commands()))
 				require.Equal(t, core.WorkflowInstanceStateFinished, r1.State)
+
+				complete, ok := e.workflowState.Commands()[0].(*command.CompleteWorkflowCommand)
+				require.True(t, ok)
+				require.NotNil(t, complete.Error)
+				require.Empty(t, complete.Error.Stacktrace, "stack traces must not be persisted")
+				require.NotContains(t, complete.Error.Message, "goroutine",
+					"the persisted message must not embed a stack trace")
 			},
 		},
 		{
