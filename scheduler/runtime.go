@@ -321,6 +321,12 @@ func fastForward(next, now time.Time, interval time.Duration) time.Time {
 	return now.Add(interval)
 }
 
+// maxCronCacheEntries bounds the parsed-cron and timezone caches. Schedule specs
+// are user input, so without a bound a long-lived scheduler could accumulate one
+// entry per distinct expression/timezone forever. Entries are cheap to rebuild,
+// so the whole map is dropped when it fills.
+const maxCronCacheEntries = 256
+
 func (s *Scheduler) cron(expr string) (*cronSchedule, error) {
 	s.cronMu.Lock()
 	defer s.cronMu.Unlock()
@@ -332,6 +338,10 @@ func (s *Scheduler) cron(expr string) (*cronSchedule, error) {
 	c, err := parseCron(expr)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(s.crons) >= maxCronCacheEntries {
+		clear(s.crons)
 	}
 	s.crons[expr] = c
 	return c, nil
@@ -349,7 +359,12 @@ func (s *Scheduler) location(tz string) (*time.Location, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	if len(s.locs) >= maxCronCacheEntries {
+		clear(s.locs)
+	}
 	s.locs[tz] = loc
+
 	return loc, nil
 }
 

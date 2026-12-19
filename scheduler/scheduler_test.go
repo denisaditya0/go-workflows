@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -133,6 +134,32 @@ func TestNextRunFastForwardsFarPastCron(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("nextRun did not fast-forward a cron schedule to the next occurrence after now")
 	}
+}
+
+func TestSchedulerCronCacheIsBounded(t *testing.T) {
+	s := newTestScheduler()
+
+	for i := 0; i < maxCronCacheEntries+50; i++ {
+		expr := fmt.Sprintf("%d %d * * *", i%60, i/60)
+		_, err := s.cron(expr)
+		require.NoError(t, err, "expression %q", expr)
+	}
+
+	require.LessOrEqual(t, len(s.crons), maxCronCacheEntries,
+		"parsed cron cache must stay bounded")
+}
+
+func TestSchedulerLocationCacheIsBounded(t *testing.T) {
+	s := newTestScheduler()
+
+	for i := 0; i < maxCronCacheEntries; i++ {
+		s.locs[fmt.Sprintf("tz-%d", i)] = time.UTC
+	}
+
+	_, err := s.location("UTC")
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(s.locs), maxCronCacheEntries,
+		"timezone cache must stay bounded")
 }
 
 func TestScheduledInstanceID(t *testing.T) {

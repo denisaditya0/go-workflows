@@ -124,11 +124,17 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   it to 400. Worker constructors pick the polling default from
   `backend.TaskNotificationStatus` instead of calling `TaskReady()`, which
   registered two throwaway notification subscriptions per worker.
+- **#22 remaining small items — DONE.** A failed `Worker.Start` now cancels the
+  shared run context so already-started workers (pollers, cache-eviction
+  goroutine) stop, and the workflow worker starts cache eviction only after queue
+  preparation succeeds. The diag tree skips nil events and undecodable
+  attributes and errors instead of nil-dereferencing (missing instance
+  references). The scheduler bounds its parsed-cron and timezone caches (256
+  entries, rebuilt on miss).
 - Still open: #14 replay cost, #15 head-of-line blocking, #19 N+1
-  heartbeats/transactions, #21 unbounded growth (command pruning is unsafe
-  without a tombstone design), and the remaining #22 items (partial `Start`
-  leak, diag tree nil guards, keyset pagination edges, pool-option ordering,
-  retention index order, chain hand-offs).
+  heartbeats/transactions, #21 command pruning (needs a tombstone design) and
+  the remaining #22 items that need a database (keyset pagination edges,
+  pool-option ordering, retention index order).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
