@@ -9,10 +9,11 @@ of being found in the next audit.
 ```
 row 6  apps / samples                    samples/*
 row 5  extensions & presentation         chain        diag     dashboard
-row 4  planes                            client       worker   scheduler
+row 4  planes                            client       worker
 row 3  seam                              middleware  (Middleware, Hooks)
 row 2  execution engines                 internal/workerengine, internal/activityengine,
-                                         internal/workflowengine, workflow/executor
+                                         internal/workflowengine, internal/schedulerengine,
+                                         workflow/executor
 row 1  infrastructure                    backend (+ postgres, history, payload, metadata,
                                          converter, metrics)
 row 0  nouns and DSL                     core          workflow
@@ -22,8 +23,10 @@ row 0  nouns and DSL                     core          workflow
 - `backend` — the persistence and task-queue contract, plus optional capability
   interfaces (claim, paging, terminate, schedules, maintenance, visibility).
 - `workflow` — what users write: activities, futures, timers, signals, subworkflows.
-- `internal/*` — deterministic replay and the claim/execute loops.
-- `client` — control plane writes; `worker` — pulls work and runs it.
+- `internal/*` — deterministic replay, the claim/execute loops, and the schedule
+  firing loop.
+- `client` — control plane writes and schedule definitions; `worker` — pulls work
+  and runs it.
 - `diag` / `dashboard` — presentation only.
 
 ## The rules
@@ -32,8 +35,7 @@ row 0  nouns and DSL                     core          workflow
 2. **Extensions may use the control plane.** `chain` may import `client`; the
    planes may not import extensions.
 3. **The seam sits between rows 3 and 1.** `middleware` may import `backend` and
-   `workflow/executor`; it may not import `client`, `worker`, `scheduler`, or
-   presentation.
+   `workflow/executor`; it may not import `client`, `worker`, or presentation.
 4. **Hooks are an inversion, not an edge.** `middleware` defines the interface,
    `internal/workerengine` invokes it, `chain`/user code implements it. There is no
    compile-time edge from the seam to the implementation.
@@ -65,7 +67,6 @@ that disappears fails until its entry is deleted.
 - `backend -> workflow` — `backend.Options.ContextPropagators` carries the
   authoring API's `ContextPropagator`; move propagation config to the
   client/worker options.
-- `scheduler -> client` — the scheduler builds its own client instead of a `Starter`.
 
 ## Checking
 

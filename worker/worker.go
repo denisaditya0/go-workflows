@@ -19,12 +19,12 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
+	"github.com/denisaditya0/go-workflows/internal/schedulerengine"
 	"github.com/denisaditya0/go-workflows/internal/signals"
 	"github.com/denisaditya0/go-workflows/internal/systemworkflows"
 	internal "github.com/denisaditya0/go-workflows/internal/workerengine"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -36,8 +36,6 @@ type Worker struct {
 	workers []worker
 
 	hooks middleware.Hooks
-
-	scheduler *scheduler.Scheduler
 
 	// queueGate is shared with the engine workers so pause/resume applies to
 	// both workflow and activity polling.
@@ -82,24 +80,19 @@ func New(backend backend.Backend, options *Options) *Worker {
 
 	workers := []worker{workflowWorker, activityWorker}
 
-	var sched *scheduler.Scheduler
 	if options.Scheduler != nil {
-		schedOpts := *options.Scheduler
-		if len(options.Middlewares) > 0 {
-			// Let the embedded scheduler's internal client observe scheduled
-			// instance creation through the same middleware as the worker.
-			schedOpts.ClientOptions = append(
-				append([]client.Option(nil), schedOpts.ClientOptions...),
-				client.WithMiddleware(options.Middlewares...),
-			)
-		}
-
-		var err error
-		sched, err = scheduler.New(backend, &schedOpts)
+		// Scheduled launches go through the worker's own client so they inherit
+		// the same middleware and configuration as other creates.
+		scheduleClient := client.New(backend, client.WithMiddleware(options.Middlewares...))
+		engine, err := schedulerengine.New(backend, scheduledInstanceStarter(scheduleClient), &schedulerengine.Options{
+			PollInterval:  options.Scheduler.PollInterval,
+			LeaseDuration: options.Scheduler.LeaseDuration,
+			BatchSize:     options.Scheduler.BatchSize,
+		})
 		if err != nil {
 			panic(fmt.Errorf("starting built-in scheduler: %w", err))
 		}
-		workers = append(workers, sched)
+		workers = append(workers, engine)
 	}
 
 	if backend.Options().RetentionPeriod > 0 {
@@ -114,7 +107,6 @@ func New(backend backend.Backend, options *Options) *Worker {
 		w.activityRateLimiters = append(w.activityRateLimiters, c)
 	}
 	w.hooks = options.Hooks
-	w.scheduler = sched
 	return w
 }
 
@@ -201,6 +193,22 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 	})
 
 	return activityWorker
+}
+
+// scheduledInstanceStarter creates the workflow instance for one due schedule
+// through the worker's client.
+func scheduledInstanceStarter(c *client.Client) schedulerengine.Starter {
+	return func(ctx context.Context, req schedulerengine.StartRequest) (string, string, error) {
+		wfi, err := c.CreateWorkflowInstanceWithInputs(ctx, client.WorkflowInstanceOptions{
+			InstanceID: req.InstanceID,
+			Queue:      req.Queue,
+		}, req.WorkflowName, req.Inputs)
+		if err != nil {
+			return "", "", err
+		}
+
+		return wfi.InstanceID, wfi.ExecutionID, nil
+	}
 }
 
 // adaptStuckHandler converts the public stuck-task callback into the engine form.
@@ -384,12 +392,6 @@ func (w *Worker) RegisterWorkflow(wf workflow.Workflow, opts ...registry.Registe
 // RegisterActivity registers an activity with the worker's registry.
 func (w *Worker) RegisterActivity(a workflow.Activity, opts ...registry.RegisterOption) error {
 	return w.registry.RegisterActivity(a, opts...)
-}
-
-// Scheduler returns the embedded scheduler, or nil if the worker was created
-// without one. It can be used to manage schedules from the same process.
-func (w *Worker) Scheduler() *scheduler.Scheduler {
-	return w.scheduler
 }
 
 // Registry returns the worker's registry, so optional in-process tooling (such as

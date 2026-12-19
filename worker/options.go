@@ -6,7 +6,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
 )
@@ -95,10 +94,10 @@ type Options struct {
 	// during replay.
 	Hooks middleware.Hooks
 
-	// Scheduler, when set, runs a scheduler polling loop alongside the worker. The
+	// Scheduler, when set, runs a schedule firing loop alongside the worker. The
 	// loop creates workflow instances for due schedules persisted in the backend.
 	// Backends that do not implement backend.ScheduleStore cannot run a scheduler.
-	Scheduler *scheduler.Options
+	Scheduler *ScheduleOptions
 
 	// DrainTimeout bounds how long WaitForCompletion waits for in-flight tasks to
 	// finish before canceling them during shutdown. Canceled tasks then get a
@@ -131,6 +130,23 @@ type Options struct {
 	// more slots are freed and the worker logs that a restart is recommended, so
 	// a supervisor can cycle the process.
 	MaxStuckReplacements int
+}
+
+// ScheduleOptions configures the schedule firing loop the worker runs when
+// Options.Scheduler is set. The loop lives in internal/schedulerengine; schedule
+// definitions are managed through client.Schedules().
+type ScheduleOptions struct {
+	// PollInterval is how often the loop looks for due schedules. Defaults to 1s.
+	PollInterval time.Duration
+
+	// LeaseDuration is how long a claimed schedule is reserved before another
+	// process may retry it. It should comfortably exceed the time needed to create
+	// one workflow instance. Defaults to 30s.
+	LeaseDuration time.Duration
+
+	// BatchSize is the maximum number of due schedules claimed per poll.
+	// Defaults to 50.
+	BatchSize int
 }
 
 type ActivityWorkerOptions struct {
@@ -333,7 +349,7 @@ var DefaultOptions = Options{
 // WithScheduler returns a copy of DefaultOptions with a built-in scheduler enabled.
 // Use it with worker.New to run the scheduler alongside the workflow and activity
 // workers without losing the defaults for the other worker options.
-func WithScheduler(options *scheduler.Options) *Options {
+func WithScheduler(options *ScheduleOptions) *Options {
 	opts := DefaultOptions
 	opts.Scheduler = options
 	return &opts

@@ -43,7 +43,6 @@ var rules = map[string][]string{
 		modulePath + "/workflow",
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
@@ -51,33 +50,23 @@ var rules = map[string][]string{
 		modulePath + "/workflow",
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
 	modulePath + "/client": {
 		modulePath + "/diag",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/dashboard",
-	},
-	modulePath + "/scheduler": {
-		modulePath + "/client",
-		modulePath + "/worker",
-		modulePath + "/dashboard",
-		modulePath + "/diag",
 	},
 	modulePath + "/middleware": {
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
 	modulePath + "/diag": {
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/dashboard",
 	},
 	modulePath + "/worker": {
@@ -88,14 +77,12 @@ var rules = map[string][]string{
 		modulePath + "/backend",
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
 	modulePath + "/internal/": {
 		modulePath + "/client",
 		modulePath + "/worker",
-		modulePath + "/scheduler",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
@@ -115,8 +102,6 @@ var knownViolations = map[string]string{
 	// TODO(layers): backend options still carry the authoring API's
 	// ContextPropagator; move propagation config to the client/worker options.
 	"backend->workflow": "options.go holds []workflow.ContextPropagator; move the propagators out of backend.Options",
-	// TODO(layers): scheduler owns its own client instead of a Starter interface.
-	"scheduler->client": "scheduler builds a client.Client; inject a Starter instead",
 }
 
 func TestImportBoundaries(t *testing.T) {

@@ -26,7 +26,6 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/samples"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
@@ -63,7 +62,7 @@ func main() {
 	hook := chain.NewHook(b, rules)
 	defer hook.Close()
 
-	opts := worker.WithScheduler(&scheduler.Options{
+	opts := worker.WithScheduler(&worker.ScheduleOptions{
 		PollInterval:  250 * time.Millisecond,
 		LeaseDuration: 10 * time.Second,
 		BatchSize:     50,

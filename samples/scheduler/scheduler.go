@@ -7,7 +7,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/samples"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
 )
 
@@ -43,8 +42,8 @@ func main() {
 	}
 
 	// Run the scheduler embedded in the worker. To run it standalone instead, call
-	// scheduler.New(b, opts) and Start it in its own process.
-	w := worker.New(b, worker.WithScheduler(&scheduler.Options{
+	// worker.WithScheduler, or build internal/schedulerengine directly.
+	w := worker.New(b, worker.WithScheduler(&worker.ScheduleOptions{
 		PollInterval:  500 * time.Millisecond,
 		LeaseDuration: 10 * time.Second,
 		BatchSize:     20,

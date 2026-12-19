@@ -1,4 +1,4 @@
-package scheduler
+package schedulerengine
 
 import (
 	"context"
@@ -76,11 +76,22 @@ func TestSchedulerPostgres(t *testing.T) {
 	defer cancel()
 
 	mw := &recordingMiddleware{}
-	s, err := New(b, &Options{
+	c := client.New(b, client.WithMiddleware(mw))
+	starter := func(ctx context.Context, req StartRequest) (string, string, error) {
+		wfi, err := c.CreateWorkflowInstanceWithInputs(ctx, client.WorkflowInstanceOptions{
+			InstanceID: req.InstanceID,
+			Queue:      req.Queue,
+		}, req.WorkflowName, req.Inputs)
+		if err != nil {
+			return "", "", err
+		}
+		return wfi.InstanceID, wfi.ExecutionID, nil
+	}
+
+	s, err := New(b, starter, &Options{
 		PollInterval:  50 * time.Millisecond,
 		LeaseDuration: 5 * time.Second,
 		BatchSize:     10,
-		ClientOptions: []client.Option{client.WithMiddleware(mw)},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -1,23 +1,18 @@
-package scheduler
+package schedulerengine
 
 import (
 	"errors"
 	"time"
-
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
 )
-
-// MaxScheduleIDLength matches the schedules.id column width.
-const MaxScheduleIDLength = core.MaxScheduleIDLength
 
 // ErrSchedulesNotSupported is returned when the backend does not implement
 // backend.ScheduleStore.
 var ErrSchedulesNotSupported = errors.New("backend does not support schedules")
 
-// Options configures the scheduler runtime.
+// Options configures the schedule firing loop.
 type Options struct {
-	// PollInterval is how often the scheduler looks for due schedules.
+	// PollInterval is how often the loop looks for due schedules. The loop still
+	// runs on a fixed ticker until the due-time hint lands.
 	// Defaults to 1s.
 	PollInterval time.Duration
 
@@ -29,14 +24,9 @@ type Options struct {
 	// BatchSize is the maximum number of due schedules claimed per poll.
 	// Defaults to 50.
 	BatchSize int
-
-	// ClientOptions are applied to the scheduler's internal client. Use
-	// client.WithMiddleware to make scheduled instance creation visible to the
-	// same instrumentation used for other launches.
-	ClientOptions []client.Option
 }
 
-// DefaultOptions are the default scheduler runtime options.
+// DefaultOptions are the default loop options.
 var DefaultOptions = Options{
 	PollInterval:  time.Second,
 	LeaseDuration: 30 * time.Second,

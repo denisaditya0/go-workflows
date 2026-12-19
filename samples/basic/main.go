@@ -14,7 +14,6 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/dashboard"
 	"github.com/denisaditya0/go-workflows/samples"
-	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"uuid"
@@ -40,7 +39,7 @@ func main() {
 	b := samples.GetBackend("basic", true)
 
 	// 2) Worker: registers code and runs the durable scheduler loop.
-	w := worker.New(b, worker.WithScheduler(&scheduler.Options{
+	w := worker.New(b, worker.WithScheduler(&worker.ScheduleOptions{
 		PollInterval: 250 * time.Millisecond,
 	}))
 	if err := w.RegisterWorkflow(BasicWorkflow); err != nil {

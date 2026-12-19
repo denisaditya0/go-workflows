@@ -1,8 +1,10 @@
-package scheduler
+package schedulerengine
 
 import (
 	"testing"
 	"time"
+
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 func TestScheduledInstanceID(t *testing.T) {
@@ -19,7 +21,7 @@ func TestScheduledInstanceID(t *testing.T) {
 		t.Fatalf("instance ID should differ across fire times: %q", a)
 	}
 
-	longID := make([]byte, MaxScheduleIDLength)
+	longID := make([]byte, core.MaxScheduleIDLength)
 	for i := range longID {
 		longID[i] = 'a'
 	}

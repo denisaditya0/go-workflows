@@ -1,9 +1,14 @@
-// Package scheduler adds durable, cron- and interval-driven triggers to the
-// engine. A schedule lives in the backend and, when due, creates a workflow
-// instance. The runtime can run embedded in the worker or as a standalone
-// process pointed at the same PostgreSQL database, so scheduling can be scaled
-// or operated independently of execution.
-package scheduler
+// Package schedulerengine is the schedule firing loop: it claims due schedules
+// through backend.ScheduleStore, starts the workflow instance for each fire and
+// advances the schedule with a compare-and-set. It is a sibling of
+// internal/workerengine, not a control-plane client: definitions are managed
+// through client.Schedules().
+//
+// The engine does not create instances itself. A Starter, supplied by the worker
+// (or by a test), owns that call, so the loop has no dependency on the client and
+// scheduled launches inherit whatever middleware and configuration the caller
+// wired.
+package schedulerengine
 
 import (
 	"context"
@@ -17,17 +22,30 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
-	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 )
 
-// Scheduler owns schedule management and the polling loop.
-type Scheduler struct {
+// StartRequest is one scheduled launch: create this instance on this queue.
+type StartRequest struct {
+	InstanceID   string
+	Queue        core.Queue
+	WorkflowName string
+	Inputs       []payload.Payload
+}
+
+// Starter starts the workflow instance for one fire and returns its IDs. A
+// backend.ErrInstanceAlreadyExists error is treated as a completed fire (the
+// deterministic instance ID makes a retry idempotent).
+type Starter func(ctx context.Context, req StartRequest) (instanceID, executionID string, err error)
+
+// Engine owns the schedule firing loop.
+type Engine struct {
 	backend backend.Backend
 	store   backend.ScheduleStore
-	client  *client.Client
+	starter Starter
 
 	options  Options
 	logger   *slog.Logger
@@ -38,12 +56,15 @@ type Scheduler struct {
 	cancel context.CancelFunc
 }
 
-// New creates a scheduler for backend. It returns ErrSchedulesNotSupported if the
-// backend does not implement backend.ScheduleStore.
-func New(b backend.Backend, options *Options) (*Scheduler, error) {
+// New creates a firing loop for backend. It returns ErrSchedulesNotSupported if
+// the backend does not implement backend.ScheduleStore, and requires a Starter.
+func New(b backend.Backend, starter Starter, options *Options) (*Engine, error) {
 	store, ok := b.(backend.ScheduleStore)
 	if !ok {
 		return nil, ErrSchedulesNotSupported
+	}
+	if starter == nil {
+		return nil, errors.New("schedulerengine: nil starter")
 	}
 
 	opts := DefaultOptions
@@ -52,19 +73,24 @@ func New(b backend.Backend, options *Options) (*Scheduler, error) {
 	}
 	opts.applyDefaults()
 
-	return &Scheduler{
+	logger := b.Options().Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return &Engine{
 		backend:  b,
 		store:    store,
-		client:   client.New(b, opts.ClientOptions...),
+		starter:  starter,
 		options:  opts,
-		logger:   b.Options().Logger,
+		logger:   logger,
 		clock:    clock.New(),
 		resolver: sched.NewResolver(),
 	}, nil
 }
 
 // Start begins the polling loop. Cancel ctx (or call Stop) to shut it down.
-func (s *Scheduler) Start(ctx context.Context) error {
+func (s *Engine) Start(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
 
@@ -75,19 +101,19 @@ func (s *Scheduler) Start(ctx context.Context) error {
 }
 
 // Stop cancels the polling loop. It is safe to call multiple times.
-func (s *Scheduler) Stop() {
+func (s *Engine) Stop() {
 	if s.cancel != nil {
 		s.cancel()
 	}
 }
 
 // WaitForCompletion waits for the polling loop to exit.
-func (s *Scheduler) WaitForCompletion() error {
+func (s *Engine) WaitForCompletion() error {
 	s.wg.Wait()
 	return nil
 }
 
-func (s *Scheduler) loop(ctx context.Context) {
+func (s *Engine) loop(ctx context.Context) {
 	defer s.wg.Done()
 
 	ticker := time.NewTicker(s.options.PollInterval)
@@ -106,7 +132,7 @@ func (s *Scheduler) loop(ctx context.Context) {
 	}
 }
 
-func (s *Scheduler) tick(ctx context.Context) error {
+func (s *Engine) tick(ctx context.Context) error {
 	now := s.clock.Now()
 	claimStart := time.Now()
 	claimed, err := s.store.ClaimDueSchedules(ctx, now, now.Add(s.options.LeaseDuration), s.options.BatchSize)
@@ -126,7 +152,7 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	return nil
 }
 
-func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now time.Time) {
+func (s *Engine) fire(ctx context.Context, schedule *backend.Schedule, now time.Time) {
 	fireTime := schedule.NextRunAt
 
 	// If the schedule is past its end, disable it instead of firing.
@@ -136,7 +162,7 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 		if err := s.store.UpdateSchedule(ctx, schedule); err != nil {
 			s.logger.ErrorContext(ctx, "disabling ended schedule", "error", err, "schedule_id", schedule.ID)
 		}
-		_ = s.store.ReleaseSchedule(ctx, schedule.ID)
+		s.release(ctx, schedule, "ended schedule")
 		return
 	}
 
@@ -150,10 +176,12 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 	}
 
 	instanceID := scheduledInstanceID(schedule.ID, fireTime)
-	wfi, err := s.client.CreateWorkflowInstanceWithInputs(ctx, client.WorkflowInstanceOptions{
-		Queue:      schedule.Queue,
-		InstanceID: instanceID,
-	}, schedule.WorkflowName, schedule.Inputs)
+	startedID, executionID, err := s.starter(ctx, StartRequest{
+		InstanceID:   instanceID,
+		Queue:        schedule.Queue,
+		WorkflowName: schedule.WorkflowName,
+		Inputs:       schedule.Inputs,
+	})
 	if err != nil {
 		if errors.Is(err, backend.ErrInstanceAlreadyExists) {
 			// A previous attempt for this exact fire time already created the
@@ -167,24 +195,33 @@ func (s *Scheduler) fire(ctx context.Context, schedule *backend.Schedule, now ti
 
 		s.backend.Metrics().Counter(metrickeys.SchedulerErrors, metrics.Tags{}, 1)
 		s.logger.ErrorContext(ctx, "creating scheduled workflow instance", "error", err, "schedule_id", schedule.ID)
-		if relErr := s.store.ReleaseSchedule(ctx, schedule.ID); relErr != nil {
-			s.logger.ErrorContext(ctx, "releasing schedule", "error", relErr, "schedule_id", schedule.ID)
-		}
+		s.release(ctx, schedule, "failed fire")
 		return
+	}
+
+	if startedID == "" {
+		startedID = instanceID
 	}
 
 	s.logger.DebugContext(ctx, "started scheduled workflow instance",
 		"schedule_id", schedule.ID,
 		"workflow", schedule.WorkflowName,
-		"instance_id", wfi.InstanceID,
-		"execution_id", wfi.ExecutionID,
+		"instance_id", startedID,
+		"execution_id", executionID,
 	)
 	s.backend.Metrics().Counter(metrickeys.SchedulerFired, metrics.Tags{}, 1)
 
-	s.advance(ctx, schedule, fireTime, now, wfi.InstanceID, wfi.ExecutionID)
+	s.advance(ctx, schedule, fireTime, now, startedID, executionID)
 }
 
-func (s *Scheduler) advance(ctx context.Context, schedule *backend.Schedule, fireTime, now time.Time, instanceID, executionID string) {
+// release clears a claim without advancing, logging a failure to do so.
+func (s *Engine) release(ctx context.Context, schedule *backend.Schedule, reason string) {
+	if err := s.store.ReleaseSchedule(ctx, schedule.ID); err != nil {
+		s.logger.ErrorContext(ctx, "releasing schedule", "error", err, "schedule_id", schedule.ID, "reason", reason)
+	}
+}
+
+func (s *Engine) advance(ctx context.Context, schedule *backend.Schedule, fireTime, now time.Time, instanceID, executionID string) {
 	next, err := s.resolver.NextRun(triggerOf(schedule), fireTime, now, schedule.Catchup)
 	if err != nil {
 		// A schedule that cannot produce a next run would otherwise spin; disable it.
@@ -195,7 +232,7 @@ func (s *Scheduler) advance(ctx context.Context, schedule *backend.Schedule, fir
 		if uerr := s.store.UpdateSchedule(ctx, schedule); uerr != nil {
 			s.logger.ErrorContext(ctx, "disabling schedule", "error", uerr, "schedule_id", schedule.ID)
 		}
-		_ = s.store.ReleaseSchedule(ctx, schedule.ID)
+		s.release(ctx, schedule, "no next run")
 		return
 	}
 
@@ -210,7 +247,7 @@ func (s *Scheduler) advance(ctx context.Context, schedule *backend.Schedule, fir
 
 // previousActive reports whether the instance created by the last fire is still
 // running.
-func (s *Scheduler) previousActive(ctx context.Context, schedule *backend.Schedule) bool {
+func (s *Engine) previousActive(ctx context.Context, schedule *backend.Schedule) bool {
 	state, err := s.backend.GetWorkflowInstanceState(ctx, &core.WorkflowInstance{
 		InstanceID:  schedule.LastInstanceID,
 		ExecutionID: schedule.LastExecutionID,
