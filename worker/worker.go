@@ -51,6 +51,10 @@ type Worker struct {
 	// engine's defaults). Runtime queue control rejects anything else so a
 	// typo or an arbitrary name cannot grow the pause/rate-limit maps.
 	queues []workflow.Queue
+
+	// runCancel cancels the context handed to the engine workers. It is used to
+	// stop already-started workers when a later worker fails to start.
+	runCancel context.CancelFunc
 }
 
 type worker interface {
@@ -282,8 +286,14 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 func (w *Worker) Start(ctx context.Context) error {
 	w.warnIfOverPoolBudget()
 
+	runCtx, cancel := context.WithCancel(ctx)
+	w.runCancel = cancel
+
 	for _, worker := range w.workers {
-		if err := worker.Start(ctx); err != nil {
+		if err := worker.Start(runCtx); err != nil {
+			// Stop whatever already started: a partial Start must not leave
+			// pollers or background goroutines running behind a returned error.
+			cancel()
 			return fmt.Errorf("starting worker: %w", err)
 		}
 	}
