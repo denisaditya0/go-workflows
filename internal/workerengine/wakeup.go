@@ -24,10 +24,11 @@ import (
 // shortens it. See docs/design-wakeup.md for the design and the comparison with
 // Temporal/Cadence, River, Oban and Asynq.
 
-// taskDueReporter is implemented by task workers whose backend can report when
-// the next task may become claimable.
-type taskDueReporter interface {
-	nextDue(ctx context.Context, queues []core.Queue) (time.Time, error)
+// taskClaimer is implemented by task workers whose backend can return the next
+// due time with the claim (backend.TaskClaim). It is optional: workers without
+// it fall back to the plain claim and the rescan budget.
+type taskClaimer[Task any] interface {
+	claim(ctx context.Context, queues []core.Queue, limit int) (tasks []*Task, nextDue time.Time, err error)
 }
 
 // rateLimitWaiter is implemented by task workers that gate claims with a local
@@ -58,10 +59,10 @@ func (w *Worker[Task, TaskResult]) nextRescanBudget(current time.Duration) time.
 }
 
 // idleDeadline shortens budget to the earliest moment work can become
-// claimable: the backend's next due time (future timers, retry sleeps, expired
-// leases) or a rate-limit token refill. It never lengthens the budget, so the
-// rescan interval still decides how often an idle worker polls.
-func (w *Worker[Task, TaskResult]) idleDeadline(ctx context.Context, budget time.Duration) time.Duration {
+// claimable: the claim's next due time (the backend's next task) or a rate-limit
+// token refill. It never lengthens the budget, so the rescan interval still
+// decides how often an idle worker polls.
+func (w *Worker[Task, TaskResult]) idleDeadline(budget time.Duration, nextDue time.Time) time.Duration {
 	if budget <= 0 {
 		return budget
 	}
@@ -74,18 +75,11 @@ func (w *Worker[Task, TaskResult]) idleDeadline(ctx context.Context, budget time
 	now := time.Now()
 	wait := budget
 
-	// Only consult the backend when a rescan interval could actually delay the
-	// work; a fixed poll interval already bounds the delay, so the extra query
-	// would buy nothing.
-	if w.options.MaxPollingInterval > 0 {
-		if due, ok := w.tw.(taskDueReporter); ok {
-			if next, err := due.nextDue(ctx, queues); err == nil && !next.IsZero() {
-				if d := next.Sub(now); d < wait {
-					wait = d
-				}
-			} else if err != nil {
-				w.logger.DebugContext(ctx, "could not determine next task due time", "error", err)
-			}
+	// A due time only helps when a rescan interval could actually delay it; a
+	// fixed poll interval already bounds the delay.
+	if w.options.MaxPollingInterval > 0 && !nextDue.IsZero() {
+		if d := nextDue.Sub(now); d < wait {
+			wait = d
 		}
 	}
 
@@ -105,19 +99,21 @@ func (w *Worker[Task, TaskResult]) idleDeadline(ctx context.Context, budget time
 // awaitIdle blocks until the poller should probe again, a task notification
 // arrives, or ctx is done. It is the only place the poller waits.
 //
-// tighten asks for known deadlines to be considered; it is false after a failed
-// poll, so a database outage keeps the full budget instead of turning into a hot
-// loop. It returns notified=true when a notification woke the poller early (the
-// caller resets its rescan budget) and alive=false when ctx ended.
+// nextDue is the hint returned by the last claim. tighten asks for known
+// deadlines to be considered; it is false after a failed poll, so a database
+// outage keeps the full budget instead of turning into a hot loop. It returns
+// notified=true when a notification woke the poller early (the caller resets its
+// rescan budget) and alive=false when ctx ended.
 func (w *Worker[Task, TaskResult]) awaitIdle(
 	ctx context.Context,
 	timer *time.Timer,
 	budget time.Duration,
 	tighten bool,
+	nextDue time.Time,
 ) (notified, alive bool) {
 	wait := budget
 	if tighten {
-		wait = w.idleDeadline(ctx, wait)
+		wait = w.idleDeadline(wait, nextDue)
 	}
 
 	if wait <= 0 {

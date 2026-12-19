@@ -1,6 +1,7 @@
 # Wake-up design: one idle decision
 
-Status: phase 1 implemented (`internal/workerengine/wakeup.go`); phase 2 proposed.
+Status: phases 1 and 2 implemented (`internal/workerengine/wakeup.go`,
+`backend/claim.go`); phase 3 is optional and not planned.
 
 ## 1. The question we keep answering four times
 
@@ -114,27 +115,30 @@ Phase 1 (implemented) puts that in `internal/workerengine/wakeup.go`:
 `nextRescanBudget`, `idleDeadline`, `awaitIdle`. `worker.go` keeps only the
 claim/dispatch loop.
 
-### Phase 2 (proposed): let the claim carry the hint
+### Phase 2 (implemented): the claim carries the hint
 
-The hint is currently its own query (`due.go`), issued after an empty claim.
-The claim already knows it found nothing; it can return the next due time from
-the same round-trip:
+The hint used to be its own query (`due.go`), issued after an empty claim. Now
+the claim returns both:
 
 ```go
-type ClaimResult[T any] struct {
+type TaskClaim[T any] struct {
     Tasks   []*T
     NextDue time.Time // zero: nothing scheduled
 }
 ```
 
-Then `backend.WorkflowTaskDueReporter` / `ActivityTaskDueReporter` disappear:
-the worker remembers `NextDue` from the last claim and feeds it to `awaitIdle`.
-One fewer query, one fewer interface, and the hint can never disagree with the
-claim predicate because it is computed by the same SQL.
+`postgres.ClaimWorkflowTasks` / `ClaimActivityTasks` claim and, only when the
+claim came back empty, compute `NextDue` with the query that already shares the
+claim's predicate. `backend.WorkflowTaskDueReporter` /
+`ActivityTaskDueReporter` are gone; `internal/workerengine` remembers the
+`NextDue` from the last claim and feeds it to `awaitIdle`. A backend without the
+optional claim path still works: it returns no hint and the rescan budget takes
+over.
 
-Cost: every future timer would make `MIN(visible_at)` part of the empty claim
-(it needs the index on `(instance_id, execution_id, visible_at)`, which already
-exists). Worth doing when the Postgres e2e suite can validate it.
+The remaining cost is one extra query on the empty path when something is
+scheduled in the future. That is the price of not deriving the hint twice, and
+it is index-backed by `idx_pending_events_inid_exid_visible_at_schedule_event_id`
+/ `idx_activities_locked_until_queue`.
 
 ### Phase 3 (only if scale demands): a dispatcher
 

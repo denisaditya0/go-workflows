@@ -276,16 +276,30 @@ func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *backend.WorkflowTa
 	return wtw.backend.ExtendWorkflowTask(ctx, t)
 }
 
-// nextDue implements taskDueReporter. It reports when a workflow task may next
-// become claimable (future timer visibility, retry sleeps, or an expiring lease)
-// when the backend can tell us.
-func (wtw *WorkflowTaskWorker) nextDue(ctx context.Context, queues []core.Queue) (time.Time, error) {
-	r, ok := wtw.backend.(backend.WorkflowTaskDueReporter)
-	if !ok {
-		return time.Time{}, nil
+// claim implements taskClaimer. When the backend can claim and hint in one call,
+// the next due time comes back with the tasks; otherwise the plain claim is used
+// and the rescan budget covers the delay.
+func (wtw *WorkflowTaskWorker) claim(
+	ctx context.Context,
+	queues []core.Queue,
+	limit int,
+) ([]*backend.WorkflowTask, time.Time, error) {
+	if c, ok := wtw.backend.(backend.WorkflowTaskClaimer); ok {
+		claim, err := c.ClaimWorkflowTasks(ctx, queues, limit)
+		return claim.Tasks, claim.NextDue, err
 	}
 
-	return r.NextWorkflowTaskDue(ctx, queues)
+	if limit > 1 {
+		tasks, err := wtw.GetBatch(ctx, queues, limit)
+		return tasks, time.Time{}, err
+	}
+
+	task, err := wtw.Get(ctx, queues)
+	if task == nil {
+		return nil, time.Time{}, err
+	}
+
+	return []*backend.WorkflowTask{task}, time.Time{}, err
 }
 
 func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.WorkflowTask, error) {

@@ -110,15 +110,29 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	return event, nil
 }
 
-// nextDue implements taskDueReporter. Activity claims ignore visible_at, so the
-// only future claim window is an expiring lease.
-func (atw *ActivityTaskWorker) nextDue(ctx context.Context, queues []core.Queue) (time.Time, error) {
-	r, ok := atw.backend.(backend.ActivityTaskDueReporter)
-	if !ok {
-		return time.Time{}, nil
+// claim implements taskClaimer. Activity claims are bounded by leases; the
+// backend returns the next one to expire with the claim when it can.
+func (atw *ActivityTaskWorker) claim(
+	ctx context.Context,
+	queues []core.Queue,
+	limit int,
+) ([]*backend.ActivityTask, time.Time, error) {
+	if c, ok := atw.backend.(backend.ActivityTaskClaimer); ok {
+		claim, err := c.ClaimActivityTasks(ctx, queues, limit)
+		return claim.Tasks, claim.NextDue, err
 	}
 
-	return r.NextActivityTaskDue(ctx, queues)
+	if limit > 1 {
+		tasks, err := atw.GetBatch(ctx, queues, limit)
+		return tasks, time.Time{}, err
+	}
+
+	task, err := atw.Get(ctx, queues)
+	if task == nil {
+		return nil, time.Time{}, err
+	}
+
+	return []*backend.ActivityTask{task}, time.Time{}, err
 }
 
 // nextTokenWait implements rateLimitWaiter so an idle poller waits for the next

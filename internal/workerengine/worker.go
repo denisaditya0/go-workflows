@@ -276,17 +276,9 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			reserved = 1
 		}
 
-		var tasks []*Task
-		var err error
-		if batch > 1 {
-			tasks, err = w.pollBatch(ctx, reserved)
-		} else {
-			var task *Task
-			task, err = w.poll(ctx, w.options.PollTimeout)
-			if task != nil {
-				tasks = []*Task{task}
-			}
-		}
+		// One claim returns the work and, when there is none, the earliest
+		// moment work may appear (backend.TaskClaim).
+		tasks, nextDue, err := w.claim(ctx, reserved)
 
 		if err != nil {
 			w.taskQueue.releaseN(reserved)
@@ -342,7 +334,7 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 		// Wait until the poller should probe again. awaitIdle owns the whole
 		// decision (notifications, next due time, rate-limit tokens and the
 		// rescan budget); see wakeup.go.
-		notified, alive := w.awaitIdle(ctx, timer, currentInterval, err == nil)
+		notified, alive := w.awaitIdle(ctx, timer, currentInterval, err == nil, nextDue)
 		if !alive {
 			return
 		}
@@ -354,12 +346,26 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 	}
 }
 
-func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]*Task, error) {
-	if limit <= 0 {
-		return nil, nil
+// claim performs one claim attempt: up to limit tasks plus the earliest moment
+// work may become claimable when none are.
+func (w *Worker[Task, TaskResult]) claim(ctx context.Context, limit int) ([]*Task, time.Time, error) {
+	timeout := w.options.PollTimeout
+	if timeout == 0 {
+		timeout = 30 * time.Second
 	}
 
-	timeout := w.options.PollTimeout
+	return w.claimWithTimeout(ctx, limit, timeout)
+}
+
+func (w *Worker[Task, TaskResult]) claimWithTimeout(
+	ctx context.Context,
+	limit int,
+	timeout time.Duration,
+) ([]*Task, time.Time, error) {
+	if limit <= 0 {
+		return nil, time.Time{}, nil
+	}
+
 	if timeout == 0 {
 		timeout = 30 * time.Second
 	}
@@ -372,18 +378,61 @@ func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]
 
 	queues := w.activeQueues()
 	if len(queues) == 0 {
-		return nil, nil
+		return nil, time.Time{}, nil
 	}
 
-	tasks, err := w.tw.GetBatch(ctx, queues, limit)
+	// Task workers with a backend claim path return the next due time with the
+	// work; others fall back to the plain claim and the rescan budget.
+	if c, ok := w.tw.(taskClaimer[Task]); ok {
+		tasks, nextDue, err := c.claim(ctx, queues, limit)
+		if err != nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil, time.Time{}, nil
+		}
+
+		return tasks, nextDue, err
+	}
+
+	var (
+		tasks []*Task
+		err   error
+	)
+	if limit > 1 {
+		tasks, err = w.tw.GetBatch(ctx, queues, limit)
+	} else {
+		var task *Task
+		task, err = w.tw.Get(ctx, queues)
+		if task != nil {
+			tasks = []*Task{task}
+		}
+	}
+
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, nil
+			return nil, time.Time{}, nil
 		}
+
+		return nil, time.Time{}, err
+	}
+
+	return tasks, time.Time{}, nil
+}
+
+// poll claims a single task. It is kept for tests and simple callers; the poller
+// uses claim.
+func (w *Worker[Task, TaskResult]) poll(ctx context.Context, timeout time.Duration) (*Task, error) {
+	tasks, _, err := w.claimWithTimeout(ctx, 1, timeout)
+	if err != nil || len(tasks) == 0 {
 		return nil, err
 	}
 
-	return tasks, nil
+	return tasks[0], nil
+}
+
+// pollBatch claims up to limit tasks. It is kept for tests and simple callers;
+// the poller uses claim.
+func (w *Worker[Task, TaskResult]) pollBatch(ctx context.Context, limit int) ([]*Task, error) {
+	tasks, _, err := w.claimWithTimeout(ctx, limit, 0)
+	return tasks, err
 }
 
 func (w *Worker[Task, TaskResult]) recordClaimDuration(start time.Time) {
@@ -583,34 +632,6 @@ func (w *Worker[Task, TaskResult]) heartbeatTask(ctx context.Context, task *Task
 			}
 		}
 	}
-}
-
-func (w *Worker[Task, TaskResult]) poll(ctx context.Context, timeout time.Duration) (*Task, error) {
-	if timeout == 0 {
-		timeout = 30 * time.Second
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	start := time.Now()
-	defer w.recordClaimDuration(start)
-
-	queues := w.activeQueues()
-	if len(queues) == 0 {
-		return nil, nil
-	}
-
-	task, err := w.tw.Get(ctx, queues)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, nil
-		}
-
-		return nil, err
-	}
-
-	return task, nil
 }
 
 // activeQueues returns the configured queues that are not currently paused.

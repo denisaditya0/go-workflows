@@ -13,21 +13,43 @@ import (
 )
 
 var (
-	_ backend.WorkflowTaskDueReporter = (*postgresBackend)(nil)
-	_ backend.ActivityTaskDueReporter = (*postgresBackend)(nil)
+	_ backend.WorkflowTaskClaimer = (*postgresBackend)(nil)
+	_ backend.ActivityTaskClaimer = (*postgresBackend)(nil)
 )
 
-// NextWorkflowTaskDue implements backend.WorkflowTaskDueReporter. It returns the
-// earliest future moment at which a claim on queues might succeed:
+// ClaimWorkflowTasks implements backend.WorkflowTaskClaimer. It claims up to
+// limit tasks and, when none are claimable, returns the earliest future moment
+// at which a claim might succeed:
 //
 //   - a pending event becoming visible (timer scheduled, retry sleep),
 //   - this worker's lease or sticky window on an instance ending, or
 //   - another worker's lease ending, which makes the instance claimable again.
 //
-// Instances that are claimable right now are ignored: the caller has just polled,
-// so an empty poll plus "due now" would only re-poll. A zero time means nothing
-// is scheduled to become claimable.
-func (pb *postgresBackend) NextWorkflowTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
+// The claim and the hint share this one entry point so they cannot disagree. The
+// hint query only runs on the empty path, which is the only path that needs it.
+func (pb *postgresBackend) ClaimWorkflowTasks(
+	ctx context.Context,
+	queues []workflow.Queue,
+	limit int,
+) (backend.TaskClaim[backend.WorkflowTask], error) {
+	tasks, err := pb.GetWorkflowTasks(ctx, queues, limit)
+	if err != nil || len(tasks) > 0 {
+		return backend.TaskClaim[backend.WorkflowTask]{Tasks: tasks}, err
+	}
+
+	due, err := pb.nextWorkflowTaskDue(ctx, queues)
+	if err != nil {
+		return backend.TaskClaim[backend.WorkflowTask]{}, err
+	}
+
+	return backend.TaskClaim[backend.WorkflowTask]{NextDue: due}, nil
+}
+
+// nextWorkflowTaskDue returns the earliest future moment at which a claim on
+// queues might succeed. Instances that are claimable right now are ignored: the
+// caller has just claimed, so an empty claim plus "due now" would only re-poll.
+// A zero time means nothing is scheduled to become claimable.
+func (pb *postgresBackend) nextWorkflowTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
 	if len(queues) == 0 {
 		return time.Time{}, nil
 	}
@@ -85,11 +107,29 @@ func (pb *postgresBackend) NextWorkflowTaskDue(ctx context.Context, queues []wor
 	return due.Time, nil
 }
 
-// NextActivityTaskDue implements backend.ActivityTaskDueReporter. Activity claims
+// ClaimActivityTasks implements backend.ActivityTaskClaimer. Activity claims
 // ignore visible_at (retry backoff is a workflow-side timer), so the only future
 // moment a claim can succeed is when a lease expires - either this worker's own
 // (a stuck activity) or a dead worker's.
-func (pb *postgresBackend) NextActivityTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
+func (pb *postgresBackend) ClaimActivityTasks(
+	ctx context.Context,
+	queues []workflow.Queue,
+	limit int,
+) (backend.TaskClaim[backend.ActivityTask], error) {
+	tasks, err := pb.GetActivityTasks(ctx, queues, limit)
+	if err != nil || len(tasks) > 0 {
+		return backend.TaskClaim[backend.ActivityTask]{Tasks: tasks}, err
+	}
+
+	due, err := pb.nextActivityTaskDue(ctx, queues)
+	if err != nil {
+		return backend.TaskClaim[backend.ActivityTask]{}, err
+	}
+
+	return backend.TaskClaim[backend.ActivityTask]{NextDue: due}, nil
+}
+
+func (pb *postgresBackend) nextActivityTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
 	if len(queues) == 0 {
 		return time.Time{}, nil
 	}
