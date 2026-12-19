@@ -154,3 +154,12 @@ type SchedulePager interface {
 	// afterID (exclusive). A non-positive limit returns all schedules.
 	ListSchedulesPage(ctx context.Context, limit int, afterID string) ([]*Schedule, error)
 }
+
+// ScheduleDueReporter is implemented by schedule stores that can report the
+// earliest future moment the firing loop may have work: the next run of an
+// unlocked schedule, or the expiry of a lease it should retry. A zero time means
+// no future work is visible. It lets an idle loop sleep until then instead of
+// polling on a fixed ticker.
+type ScheduleDueReporter interface {
+	NextScheduleDue(ctx context.Context, now time.Time) (time.Time, error)
+}

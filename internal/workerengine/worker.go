@@ -15,6 +15,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
+	"github.com/denisaditya0/go-workflows/internal/pollwait"
 	"github.com/denisaditya0/go-workflows/middleware"
 )
 
@@ -52,6 +53,9 @@ type Worker[Task, TaskResult any] struct {
 	// ready, when non-nil, receives a signal when new work may be available so the
 	// poller can wake immediately instead of waiting for the poll interval.
 	ready <-chan struct{}
+
+	// waiter owns the idle decision; see wakeup.go and internal/pollwait.
+	waiter *pollwait.Waiter
 
 	pollersWg sync.WaitGroup
 
@@ -175,7 +179,7 @@ func NewWorker[Task, TaskResult any](
 		gate = NewQueueGate()
 	}
 
-	return &Worker[Task, TaskResult]{
+	w := &Worker[Task, TaskResult]{
 		tw:             tw,
 		options:        options,
 		taskQueue:      newWorkQueue[Task](options.MaxParallelTasks),
@@ -186,6 +190,9 @@ func NewWorker[Task, TaskResult any](
 		ready:          ready,
 		dispatcherDone: make(chan struct{}, 1),
 	}
+	w.waiter = w.idleWaiter()
+
+	return w
 }
 
 func (w *Worker[Task, TaskResult]) Start(ctx context.Context) error {

@@ -25,6 +25,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
+	"github.com/denisaditya0/go-workflows/internal/pollwait"
 	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 )
 
@@ -51,6 +52,7 @@ type Engine struct {
 	logger   *slog.Logger
 	clock    clock.Clock
 	resolver *sched.Resolver
+	waiter   *pollwait.Waiter
 
 	wg     sync.WaitGroup
 	cancel context.CancelFunc
@@ -86,8 +88,18 @@ func New(b backend.Backend, starter Starter, options *Options) (*Engine, error) 
 		logger:   logger,
 		clock:    clock.New(),
 		resolver: sched.NewResolver(),
+		waiter: &pollwait.Waiter{
+			Min:          pollwait.MinWait,
+			Max:          maxIdleWait,
+			DueCanExtend: true,
+			Ready:        workReady(b),
+		},
 	}, nil
 }
+
+// maxIdleWait bounds how long an idle schedule loop sleeps even with a due hint,
+// as a safety net for a missed notification or a schedule written without one.
+const maxIdleWait = time.Hour
 
 // Start begins the polling loop. Cancel ctx (or call Stop) to shut it down.
 func (s *Engine) Start(ctx context.Context) error {
@@ -116,37 +128,67 @@ func (s *Engine) WaitForCompletion() error {
 func (s *Engine) loop(ctx context.Context) {
 	defer s.wg.Done()
 
-	ticker := time.NewTicker(s.options.PollInterval)
-	defer ticker.Stop()
+	budget := s.options.PollInterval
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
 
 	for {
-		if err := s.tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		nextDue, err := s.tick(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			s.logger.ErrorContext(ctx, "scheduler tick failed", "error", err)
 		}
 
-		select {
-		case <-ctx.Done():
+		// Failed ticks keep the full budget. The store reports when the next
+		// schedule is due (or a lease expires), so an idle loop sleeps until then;
+		// a schedule write or a fresh fire notifies the ready channel.
+		if _, alive := s.waiter.Await(ctx, timer, budget, err == nil, nextDue); !alive {
 			return
-		case <-ticker.C:
 		}
 	}
 }
 
-func (s *Engine) tick(ctx context.Context) error {
+func (s *Engine) tick(ctx context.Context) (time.Time, error) {
 	now := s.clock.Now()
 	claimStart := time.Now()
 	claimed, err := s.store.ClaimDueSchedules(ctx, now, now.Add(s.options.LeaseDuration), s.options.BatchSize)
 	s.backend.Metrics().Timing(metrickeys.SchedulerClaimDuration, metrics.Tags{}, time.Since(claimStart))
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	s.backend.Metrics().Counter(metrickeys.SchedulerTickClaimed, metrics.Tags{}, int64(len(claimed)))
 
 	for _, schedule := range claimed {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return time.Time{}, ctx.Err()
 		}
 		s.fire(ctx, schedule, now)
+	}
+
+	return s.nextDue(ctx, now), nil
+}
+
+// nextDue asks the store when the loop should look again. A store without the
+// hint (or an error) leaves the loop on its poll interval.
+func (s *Engine) nextDue(ctx context.Context, now time.Time) time.Time {
+	reporter, ok := s.store.(backend.ScheduleDueReporter)
+	if !ok {
+		return time.Time{}
+	}
+
+	due, err := reporter.NextScheduleDue(ctx, now)
+	if err != nil {
+		s.logger.DebugContext(ctx, "could not determine next schedule due", "error", err)
+		return time.Time{}
+	}
+
+	return due
+}
+
+// workReady returns the backend's work notification channel, or nil when it
+// cannot notify. Schedule writes signal the same channel.
+func workReady(b backend.Backend) <-chan struct{} {
+	if n, ok := b.(backend.TaskNotifier); ok {
+		return n.TaskReady()
 	}
 
 	return nil

@@ -17,6 +17,7 @@ import (
 // Compile-time check that the Postgres backend hosts schedules.
 var _ backend.ScheduleStore = (*postgresBackend)(nil)
 var _ backend.SchedulePager = (*postgresBackend)(nil)
+var _ backend.ScheduleDueReporter = (*postgresBackend)(nil)
 
 // scheduleColumns is the canonical, ordered list of schedule columns. It is the
 // single source of truth for SELECT statements, prefixed queries, and the scan
@@ -69,6 +70,8 @@ func (pb *postgresBackend) CreateSchedule(ctx context.Context, schedule *backend
 		return fmt.Errorf("creating schedule: %w", err)
 	}
 
+	pb.notifyReady()
+
 	return nil
 }
 
@@ -108,7 +111,13 @@ func (pb *postgresBackend) UpdateSchedule(ctx context.Context, schedule *backend
 		return fmt.Errorf("updating schedule: %w", err)
 	}
 
-	return expectScheduleRow(res, schedule.ID)
+	if err := expectScheduleRow(res, schedule.ID); err != nil {
+		return err
+	}
+
+	pb.notifyReady()
+
+	return nil
 }
 
 func (pb *postgresBackend) DeleteSchedule(ctx context.Context, id string) error {
@@ -118,7 +127,41 @@ func (pb *postgresBackend) DeleteSchedule(ctx context.Context, id string) error 
 	if err != nil {
 		return fmt.Errorf("deleting schedule: %w", err)
 	}
-	return expectScheduleRow(res, id)
+
+	if err := expectScheduleRow(res, id); err != nil {
+		return err
+	}
+
+	pb.notifyReady()
+
+	return nil
+}
+
+// NextScheduleDue implements backend.ScheduleDueReporter. It returns the earliest
+// of: the next run of a schedule that is not currently leased, and the expiry of
+// the earliest lease (so the loop retries a crashed fire promptly). Disabled
+// schedules are ignored.
+func (pb *postgresBackend) NextScheduleDue(ctx context.Context, now time.Time) (time.Time, error) {
+	ctx, cancel := pb.qctx(ctx)
+	defer cancel()
+
+	var due sql.NullTime
+	err := pb.db.QueryRowContext(ctx, `
+		SELECT MIN(due) FROM (
+			SELECT next_run_at AS due FROM schedules
+			WHERE enabled AND (locked_until IS NULL OR locked_until <= $1)
+			UNION ALL
+			SELECT locked_until AS due FROM schedules
+			WHERE enabled AND locked_until IS NOT NULL AND locked_until > $1
+		) due_times`, now).Scan(&due)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("querying next schedule due: %w", err)
+	}
+	if !due.Valid {
+		return time.Time{}, nil
+	}
+
+	return due.Time.UTC(), nil
 }
 
 func (pb *postgresBackend) GetSchedule(ctx context.Context, id string) (*backend.Schedule, error) {

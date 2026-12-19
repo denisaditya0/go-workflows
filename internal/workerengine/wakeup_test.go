@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/internal/pollwait"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,7 +67,7 @@ func TestIdleDeadlineFloor(t *testing.T) {
 	w := newIdleTestWorker(&tokenTaskWorker{}, 30*time.Second)
 
 	got := w.idleDeadline(time.Second, time.Now().Add(-time.Second))
-	require.Equal(t, minIdleWait, got)
+	require.Equal(t, pollwait.MinWait, got)
 }
 
 // TestIdleDeadlineNeverLengthens verifies the hint is a lower bound only: a due
