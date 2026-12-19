@@ -16,6 +16,11 @@ import (
 )
 
 var ErrInstanceNotFound = errors.New("workflow instance not found")
+
+// ErrTooManyPendingSignals is returned when an execution already has the
+// configured maximum number (or bytes) of unprocessed signals. See
+// Options.MaxPendingSignalsPerInstance and Options.MaxPendingSignalBytes.
+var ErrTooManyPendingSignals = errors.New("too many pending signals")
 var ErrInstanceAlreadyExists = errors.New("workflow instance already exists")
 var ErrInstanceNotFinished = errors.New("workflow instance is not finished")
 

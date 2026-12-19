@@ -54,6 +54,25 @@ func Test_ValidateWorkflowName(t *testing.T) {
 	}
 }
 
+func Test_ValidateSignalName(t *testing.T) {
+	if err := ValidateSignalName(""); err == nil {
+		t.Fatal("expected error for empty signal name")
+	}
+
+	if err := ValidateSignalName("orders"); err != nil {
+		t.Fatalf("expected no error for a normal signal name, got %v", err)
+	}
+
+	if err := ValidateSignalName(strings.Repeat("a", MaxSignalNameLength)); err != nil {
+		t.Fatalf("expected no error at max length %d, got %v", MaxSignalNameLength, err)
+	}
+
+	err := ValidateSignalName(strings.Repeat("a", MaxSignalNameLength+1))
+	if !errors.Is(err, ErrSignalNameTooLong) {
+		t.Fatalf("expected ErrSignalNameTooLong, got %v", err)
+	}
+}
+
 func Test_StorageLengthLimitsMatchSchema(t *testing.T) {
 	// These constants mirror the Postgres column widths. Changing them must be
 	// paired with a migration.

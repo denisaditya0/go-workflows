@@ -198,6 +198,10 @@ func (c *Client) CancelWorkflowInstance(ctx context.Context, instance *workflow.
 // gate this call (and Cancel/Terminate) behind a per-tenant policy, e.g. with
 // client middleware.
 func (c *Client) SignalWorkflow(ctx context.Context, instanceID string, name string, arg any) error {
+	if err := core.ValidateSignalName(name); err != nil {
+		return err
+	}
+
 	input, err := c.backend.Options().Converter.To(arg)
 	if err != nil {
 		return fmt.Errorf("converting arguments: %w", err)

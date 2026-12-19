@@ -73,8 +73,15 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   retrying every poller at the base interval), and the LISTEN loop wakes every
   poller after a reconnect so notifications missed while disconnected are not
   waited out.
-- Still open from P0: pending-signal caps and the per-claim `LIMIT` (#2) and the
-  `GetStats` duplicate-count fix (#20).
+- **P0 #2 pending signals — DONE.** `backend.Options.MaxPendingSignalsPerInstance`
+  (10k) and `MaxPendingSignalBytes` (32 MiB) reject further signals with
+  `backend.ErrTooManyPendingSignals`; the check runs under the instance row lock
+  `SignalWorkflow` already takes, so concurrent senders serialize. Claims cap a
+  task at `MaxPendingEventsPerTask` (1k) events per instance with a window
+  function; the remainder stays pending for the next task. Signal names are
+  validated (`core.ValidateSignalName`, 128 chars). DB tests:
+  `backend/postgres/pending_signals_test.go`.
+- Still open from P0: the `GetStats` duplicate-count fix (#20).
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

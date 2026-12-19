@@ -27,6 +27,24 @@ var ErrInstanceIDTooLong = errors.New("instance ID too long")
 // ErrWorkflowNameTooLong is returned when a workflow name exceeds MaxWorkflowNameLength.
 var ErrWorkflowNameTooLong = errors.New("workflow name too long")
 
+// MaxSignalNameLength bounds signal names. A name is stored with every signal
+// event, so an unbounded one is a cheap memory/row-size amplifier.
+const MaxSignalNameLength = 128
+
+// ErrSignalNameTooLong is returned when a signal name exceeds MaxSignalNameLength.
+var ErrSignalNameTooLong = errors.New("signal name too long")
+
+// ValidateSignalName checks that a signal name is non-empty and bounded.
+func ValidateSignalName(name string) error {
+	if name == "" {
+		return errors.New("signal name must not be empty")
+	}
+	if len(name) > MaxSignalNameLength {
+		return fmt.Errorf("%w: %d > %d", ErrSignalNameTooLong, len(name), MaxSignalNameLength)
+	}
+	return nil
+}
+
 // ValidateWorkflowName checks that a workflow name is non-empty and within the
 // storage length bound.
 func ValidateWorkflowName(name string) error {

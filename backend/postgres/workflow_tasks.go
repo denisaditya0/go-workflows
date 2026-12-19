@@ -172,15 +172,31 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 		return strings.Join(placeholders, ", "), pairArgs
 	}
 
-	// Fetch all visible pending events for the claimed instances in one query.
-	pairPH, pairArgs := pairPlaceholders(2)
+	// Fetch visible pending events for the claimed instances in one query,
+	// capped per instance so a burst of signals cannot build one unbounded task.
+	// Anything over the cap stays pending and is claimed by the next task.
+	pairStart := 2
+	eventArgs := []any{now}
+	limitClause := ""
+	if limit := pb.options.MaxPendingEventsPerTask; limit > 0 {
+		eventArgs = append(eventArgs, limit)
+		pairStart = 3
+		limitClause = "WHERE pe.rn <= $2"
+	}
+
+	pairPH, pairArgs := pairPlaceholders(pairStart)
+	eventArgs = append(eventArgs, pairArgs...)
+
 	eventsQuery := fmt.Sprintf(`SELECT pe.instance_id, pe.execution_id, pe.event_id, pe.sequence_id, pe.event_type, pe.timestamp, pe.schedule_event_id, a.data, pe.visible_at
-			FROM pending_events pe
+			FROM (
+				SELECT pe.*, ROW_NUMBER() OVER (PARTITION BY pe.instance_id, pe.execution_id ORDER BY pe.id) AS rn
+				FROM pending_events pe
+				WHERE (pe.instance_id, pe.execution_id) IN (%s)
+				  AND (pe.visible_at IS NULL OR pe.visible_at <= $1)
+			) pe
 			LEFT JOIN attributes a ON pe.instance_id = a.instance_id AND pe.execution_id = a.execution_id AND pe.event_id = a.event_id
-			WHERE (pe.instance_id, pe.execution_id) IN (%s)
-			  AND (pe.visible_at IS NULL OR pe.visible_at <= $1)
-			ORDER BY pe.id`, pairPH)
-	eventArgs := append([]any{now}, pairArgs...)
+			%s
+			ORDER BY pe.id`, pairPH, limitClause)
 
 	evRows, err := tx.QueryContext(ctx, eventsQuery, eventArgs...)
 	if err != nil {
@@ -439,14 +455,15 @@ func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []w
 		t.Quarantined = true
 	}
 
-	// Get new events
-	events, err := tx.QueryContext(
-		ctx,
-		"SELECT pe.event_id, pe.sequence_id, pe.event_type, pe.timestamp, pe.schedule_event_id, a.data, pe.visible_at FROM pending_events pe LEFT JOIN attributes a ON pe.instance_id = a.instance_id AND pe.execution_id = a.execution_id AND pe.event_id = a.event_id WHERE pe.instance_id = $1 AND pe.execution_id = $2 AND (pe.visible_at IS NULL OR pe.visible_at <= $3) ORDER BY pe.id",
-		instanceID,
-		executionID,
-		now,
-	)
+	// Get new events, capped so a signal burst cannot make one unbounded task.
+	eventsQuery := "SELECT pe.event_id, pe.sequence_id, pe.event_type, pe.timestamp, pe.schedule_event_id, a.data, pe.visible_at FROM pending_events pe LEFT JOIN attributes a ON pe.instance_id = a.instance_id AND pe.execution_id = a.execution_id AND pe.event_id = a.event_id WHERE pe.instance_id = $1 AND pe.execution_id = $2 AND (pe.visible_at IS NULL OR pe.visible_at <= $3) ORDER BY pe.id"
+	eventsArgs := []any{instanceID, executionID, now}
+	if limit := pb.options.MaxPendingEventsPerTask; limit > 0 {
+		eventsQuery += " LIMIT $4"
+		eventsArgs = append(eventsArgs, limit)
+	}
+
+	events, err := tx.QueryContext(ctx, eventsQuery, eventsArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("getting new events: %w", err)
 	}

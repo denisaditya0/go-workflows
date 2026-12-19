@@ -234,10 +234,10 @@ func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance 
 	return tx.Commit()
 }
 
-// insertEventForInstance resolves the target execution for instanceID and inserts
-// event into pending_events. When executionID is empty, the instance's active
-// execution is used; otherwise the given execution must exist.
-func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executionID string, event *history.Event) (*core.WorkflowInstance, error) {
+// resolveActiveExecution resolves the target execution for instanceID and locks
+// the instance row for update. When executionID is empty, the instance's active
+// execution is used; otherwise the given execution must exist and be active.
+func resolveActiveExecution(ctx context.Context, tx *sql.Tx, instanceID, executionID string) (*core.WorkflowInstance, error) {
 	var (
 		query string
 		args  []any
@@ -258,7 +258,18 @@ func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executi
 		return nil, fmt.Errorf("looking up workflow instance: %w", err)
 	}
 
-	instance := core.NewWorkflowInstance(instanceID, resolvedExecutionID)
+	return core.NewWorkflowInstance(instanceID, resolvedExecutionID), nil
+}
+
+// insertEventForInstance resolves the target execution for instanceID and inserts
+// event into pending_events. When executionID is empty, the instance's active
+// execution is used; otherwise the given execution must exist.
+func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executionID string, event *history.Event) (*core.WorkflowInstance, error) {
+	instance, err := resolveActiveExecution(ctx, tx, instanceID, executionID)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := insertPendingEvents(ctx, tx, instance, []*history.Event{event}); err != nil {
 		return nil, err
 	}
@@ -697,12 +708,60 @@ func (pb *postgresBackend) SignalWorkflow(ctx context.Context, instanceID string
 	}
 	defer tx.Rollback()
 
-	if _, err := insertEventForInstance(ctx, tx, instanceID, "", event); err != nil {
+	// Locking the instance row here serializes concurrent signals, so the pending
+	// cap below cannot be raced past.
+	instance, err := resolveActiveExecution(ctx, tx, instanceID, "")
+	if err != nil {
 		if errors.Is(err, backend.ErrInstanceNotFound) {
 			return backend.ErrInstanceNotFound
 		}
+		return fmt.Errorf("resolving signal target: %w", err)
+	}
+
+	if err := pb.enforcePendingSignalCap(ctx, tx, instance); err != nil {
+		return err
+	}
+
+	if err := insertPendingEvents(ctx, tx, instance, []*history.Event{event}); err != nil {
 		return fmt.Errorf("inserting signal event: %w", err)
 	}
 
 	return tx.Commit()
+}
+
+// enforcePendingSignalCap rejects a new signal when the execution's unprocessed
+// signals already reach Options.MaxPendingSignalsPerInstance or
+// MaxPendingSignalBytes. The caller holds the instance row lock.
+func (pb *postgresBackend) enforcePendingSignalCap(ctx context.Context, tx *sql.Tx, instance *core.WorkflowInstance) error {
+	maxCount := pb.options.MaxPendingSignalsPerInstance
+	maxBytes := pb.options.MaxPendingSignalBytes
+	if maxCount <= 0 && maxBytes <= 0 {
+		return nil
+	}
+
+	var count, bytes int64
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(a.data)), 0)
+		FROM pending_events pe
+		LEFT JOIN attributes a
+		  ON a.instance_id = pe.instance_id
+		 AND a.execution_id = pe.execution_id
+		 AND a.event_id = pe.event_id
+		WHERE pe.instance_id = $1 AND pe.execution_id = $2 AND pe.event_type = $3`,
+		instance.InstanceID, instance.ExecutionID, history.EventType_SignalReceived,
+	).Scan(&count, &bytes); err != nil {
+		return fmt.Errorf("counting pending signals: %w", err)
+	}
+
+	if maxCount > 0 && count >= maxCount {
+		return fmt.Errorf("%w: instance %q has %d pending signals (limit %d)",
+			backend.ErrTooManyPendingSignals, instance.InstanceID, count, maxCount)
+	}
+
+	if maxBytes > 0 && bytes >= maxBytes {
+		return fmt.Errorf("%w: instance %q has %d pending signal bytes (limit %d)",
+			backend.ErrTooManyPendingSignals, instance.InstanceID, bytes, maxBytes)
+	}
+
+	return nil
 }

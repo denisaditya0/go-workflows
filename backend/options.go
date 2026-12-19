@@ -66,6 +66,23 @@ type Options struct {
 	// them will fail.
 	MaxPayloadSize int64
 
+	// MaxPendingSignalsPerInstance bounds how many signal events may be pending
+	// (not yet processed by a workflow task) for one execution. Further signals
+	// fail with backend.ErrTooManyPendingSignals instead of growing memory and
+	// task size without limit. Defaults to 10_000; <= 0 disables the check.
+	MaxPendingSignalsPerInstance int64
+
+	// MaxPendingSignalBytes bounds the total serialized attribute size of the
+	// pending signals for one execution. Further signals fail with
+	// backend.ErrTooManyPendingSignals. Defaults to 32 MiB; <= 0 disables it.
+	MaxPendingSignalBytes int64
+
+	// MaxPendingEventsPerTask bounds how many pending events one workflow task
+	// carries per instance. Visible events over the limit stay pending and are
+	// delivered by the next task, so a burst of signals cannot produce a single
+	// unbounded task. Defaults to 1_000; <= 0 disables the limit.
+	MaxPendingEventsPerTask int64
+
 	// converterWrapped guards against wrapping the converter more than once when
 	// Finalize is called by multiple constructors.
 	converterWrapped bool
@@ -116,6 +133,12 @@ var DefaultOptions Options = Options{
 	// Bound single payloads so a runaway producer cannot exhaust storage or
 	// memory. 0 (opt-out via WithMaxPayloadSize(0)) disables the check.
 	MaxPayloadSize: 1 << 20, // 1 MiB
+
+	// Bound what one execution's unprocessed signals can accumulate, and how
+	// much of it a single task may carry.
+	MaxPendingSignalsPerInstance: 10_000,
+	MaxPendingSignalBytes:        32 << 20, // 32 MiB
+	MaxPendingEventsPerTask:      1_000,
 
 	MaxWorkflowTaskAttempts: 10,
 }
@@ -267,6 +290,30 @@ func WithMaxPayloadSize(size int64) BackendOption {
 	return func(o *Options) {
 		o.MaxPayloadSize = size
 		o.converterWrapped = false
+	}
+}
+
+// WithMaxPendingSignalsPerInstance bounds the pending signals one execution may
+// accumulate. <= 0 disables the check.
+func WithMaxPendingSignalsPerInstance(limit int64) BackendOption {
+	return func(o *Options) {
+		o.MaxPendingSignalsPerInstance = limit
+	}
+}
+
+// WithMaxPendingSignalBytes bounds the total size of one execution's pending
+// signal attributes. <= 0 disables the check.
+func WithMaxPendingSignalBytes(limit int64) BackendOption {
+	return func(o *Options) {
+		o.MaxPendingSignalBytes = limit
+	}
+}
+
+// WithMaxPendingEventsPerTask bounds how many pending events a single workflow
+// task carries per instance. <= 0 disables the limit.
+func WithMaxPendingEventsPerTask(limit int64) BackendOption {
+	return func(o *Options) {
+		o.MaxPendingEventsPerTask = limit
 	}
 }
 

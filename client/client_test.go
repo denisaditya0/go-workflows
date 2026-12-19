@@ -179,6 +179,22 @@ func Test_Client_SignalWorkflow(t *testing.T) {
 	b.AssertExpectations(t)
 }
 
+func Test_Client_SignalWorkflow_RejectsOverlongName(t *testing.T) {
+	ctx := context.Background()
+
+	b := &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+
+	c := &Client{
+		backend: b,
+		clock:   clock.New(),
+	}
+
+	err := c.SignalWorkflow(ctx, "instance", strings.Repeat("a", core.MaxSignalNameLength+1), nil)
+	require.ErrorIs(t, err, core.ErrSignalNameTooLong)
+	b.AssertNotCalled(t, "SignalWorkflow", mock.Anything, mock.Anything, mock.Anything)
+}
+
 func Test_Client_SignalWorkflow_WithArgs(t *testing.T) {
 	instanceID := uuid.New().String()
 
