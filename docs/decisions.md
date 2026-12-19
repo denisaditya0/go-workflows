@@ -529,10 +529,12 @@ default and fallback, and idle poll backoff turns on automatically when notifica
 active. The trigger fires only when the inserted row is claimable immediately
 (`visible_at` null or past); a timer or retry scheduled for later would otherwise wake a
 poller that finds nothing, and nothing would signal when it becomes due. Workers close
-that gap by asking the backend for the next due time
-(`backend.WorkflowTaskDueReporter` / `backend.ActivityTaskDueReporter`) and sleeping
+that gap by returning the next due time with the claim
+(`backend.TaskClaim.NextDue`, computed on the empty claim path) and sleeping
 exactly until then, so the idle backoff no longer delays timers, retry sleeps or
 reclaimed leases; a rate-limited queue waits for its next token instead of the backoff.
+The wake-up decision itself lives in one place (`internal/workerengine/wakeup.go`,
+see `docs/design-wakeup.md`).
 The listener exposes `notify.listener.connected` (gauge) and
 `notify.listener.reconnects` (counter) so missed-wakeup windows are visible. Flipping
 notifications on by default is deferred to a major release, once that telemetry shows the
