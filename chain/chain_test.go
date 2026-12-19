@@ -144,6 +144,57 @@ func TestHook_IgnoresNonMatching(t *testing.T) {
 	require.Zero(t, creator.len())
 }
 
+func TestHook_QueueFullAppliesBackpressure(t *testing.T) {
+	rules := NewRules(nil)
+	require.NoError(t, rules.Register(ChainSpec{ID: "orders", Source: "source", Target: "target"}))
+
+	release := make(chan struct{})
+	creator := &fakeCreator{fn: func(client.WorkflowInstanceOptions, string) (*workflow.Instance, error) {
+		<-release
+		return core.NewWorkflowInstance("target", "exec"), nil
+	}}
+
+	h := newHook(rules)
+	h.create = creator
+	h.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	h.workers = 1
+	h.queueSize = 1
+	h.jobs = make(chan job, 1)
+	h.start()
+
+	t.Cleanup(func() { h.Close() })
+	t.Cleanup(func() { close(release) })
+
+	// The single worker picks this up and blocks inside create.
+	h.WorkflowEvent(context.Background(), completedEvent("source", "s1", nil))
+	waitFor(t, time.Second, func() bool { return creator.len() == 1 })
+
+	// Fills the one-slot queue.
+	h.WorkflowEvent(context.Background(), completedEvent("source", "s2", nil))
+
+	// A full queue must block (backpressure), not drop the hand-off.
+	ctx, cancel := context.WithCancel(context.Background())
+	returned := make(chan struct{})
+	go func() {
+		h.WorkflowEvent(ctx, completedEvent("source", "s3", nil))
+		close(returned)
+	}()
+
+	select {
+	case <-returned:
+		t.Fatal("a full chain queue must apply backpressure instead of dropping the hand-off")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// The event context ending releases the blocked dispatch.
+	cancel()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("a canceled event context must release the blocked hand-off")
+	}
+}
+
 func TestHook_FailedTrigger(t *testing.T) {
 	rules := NewRules(nil)
 	require.NoError(t, rules.Register(ChainSpec{ID: "compensate", Source: "source", Target: "target", Trigger: TriggerFailed}))

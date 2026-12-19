@@ -66,8 +66,9 @@ func WithWorkers(n int) Option {
 }
 
 // WithQueueSize bounds the number of hand-offs waiting to be processed. When the
-// queue is full, new hand-offs are dropped and a warning is logged. Defaults to
-// 1024.
+// queue is full the hook applies backpressure (waits for a worker to free space)
+// rather than dropping the hand-off; it stops waiting when the event's context
+// ends. Defaults to 1024.
 func WithQueueSize(n int) Option {
 	return func(h *Hook) {
 		if n > 0 {
@@ -157,8 +158,10 @@ func (h *Hook) start() {
 }
 
 // WorkflowEvent implements middleware.Hook. It returns quickly: matching rules
-// are queued and processed asynchronously.
-func (h *Hook) WorkflowEvent(_ context.Context, ev *middleware.Event) {
+// are queued and processed asynchronously. A full queue applies backpressure
+// (the task's hook dispatch waits for a worker to free space) instead of
+// silently dropping the hand-off; it gives up only when the event context ends.
+func (h *Hook) WorkflowEvent(ctx context.Context, ev *middleware.Event) {
 	if h.closed.Load() || ev == nil || ev.History == nil || ev.Instance == nil {
 		return
 	}
@@ -178,9 +181,11 @@ func (h *Hook) WorkflowEvent(_ context.Context, ev *middleware.Event) {
 		case h.jobs <- job{rule: rl, sourceID: ev.Instance.InstanceID}:
 		case <-h.done:
 			return
-		default:
-			h.logger.Warn("chain: hand-off queue is full; dropping trigger",
-				"chain", rl.id, "source", ev.WorkflowName, "source_instance", ev.Instance.InstanceID)
+		case <-ctx.Done():
+			h.logger.Warn("chain: hand-off queue stayed full; giving up",
+				"chain", rl.id, "source", ev.WorkflowName,
+				"source_instance", ev.Instance.InstanceID, "error", ctx.Err())
+			return
 		}
 	}
 }
