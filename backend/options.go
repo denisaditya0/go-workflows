@@ -103,6 +103,12 @@ type Options struct {
 	// one-hour default when RetentionPeriod is set.
 	RetentionCleanInterval time.Duration
 
+	// MigrationTimeout bounds schema preparation and startup migrations.
+	// Defaults to DefaultMigrationTimeout. <= 0 also uses the default; there is no
+	// "unbounded" mode, because a migration that hangs would block startup
+	// forever.
+	MigrationTimeout time.Duration
+
 	// TaskNotifications, when true, lets the backend signal workers when new work may
 	// be available (Postgres: LISTEN/NOTIFY) so they can poll immediately instead of
 	// waiting for the next poll interval. Polling remains the fallback. Off by default.
@@ -115,6 +121,9 @@ type Options struct {
 // DefaultQueryTimeout bounds database operations that arrive without a caller
 // deadline. It prevents a DB stall from holding pooled connections forever.
 const DefaultQueryTimeout = 30 * time.Second
+
+// DefaultMigrationTimeout bounds schema preparation and startup migrations.
+const DefaultMigrationTimeout = 5 * time.Minute
 
 var DefaultOptions Options = Options{
 	StickyTimeout:       30 * time.Second,
@@ -133,6 +142,8 @@ var DefaultOptions Options = Options{
 	// Bound single payloads so a runaway producer cannot exhaust storage or
 	// memory. 0 (opt-out via WithMaxPayloadSize(0)) disables the check.
 	MaxPayloadSize: 1 << 20, // 1 MiB
+
+	MigrationTimeout: DefaultMigrationTimeout,
 
 	// Bound what one execution's unprocessed signals can accumulate, and how
 	// much of it a single task may carry.
@@ -314,6 +325,14 @@ func WithMaxPendingSignalBytes(limit int64) BackendOption {
 func WithMaxPendingEventsPerTask(limit int64) BackendOption {
 	return func(o *Options) {
 		o.MaxPendingEventsPerTask = limit
+	}
+}
+
+// WithMigrationTimeout bounds schema preparation and startup migrations.
+// Values <= 0 restore the default (DefaultMigrationTimeout).
+func WithMigrationTimeout(timeout time.Duration) BackendOption {
+	return func(o *Options) {
+		o.MigrationTimeout = timeout
 	}
 }
 

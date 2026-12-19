@@ -205,7 +205,18 @@ func (pb *postgresBackend) Close() error {
 }
 
 // Migrate applies any pending database migrations.
+//
+// Schema preparation and migrations are bounded by Options.MigrationTimeout.
+// Temporary database handles are always closed, including on error paths.
 func (pb *postgresBackend) Migrate() error {
+	timeout := pb.options.MigrationTimeout
+	if timeout <= 0 {
+		timeout = backend.DefaultMigrationTimeout
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
 	var db *sql.DB
 	var needsClose bool
 
@@ -221,15 +232,18 @@ func (pb *postgresBackend) Migrate() error {
 		needsClose = false
 	}
 
+	if needsClose {
+		// On a timeout the driver keeps migrating on this handle, so closing it is
+		// also what aborts the run.
+		defer db.Close()
+	}
+
 	// When a non-default schema is configured, ensure it exists and target it for
 	// migrations (including the schema_migrations bookkeeping table). The schema
 	// name is validated to be a safe identifier in the constructor.
 	migrateConfig := &postgres.Config{}
 	if pb.options.Schema != "" {
-		if _, err := db.ExecContext(context.Background(), fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS "%s"`, pb.options.Schema)); err != nil {
-			if needsClose {
-				_ = db.Close()
-			}
+		if _, err := db.ExecContext(ctx, fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS "%s"`, pb.options.Schema)); err != nil {
 			return fmt.Errorf("creating schema %q: %w", pb.options.Schema, err)
 		}
 		migrateConfig.SchemaName = pb.options.Schema
@@ -250,16 +264,20 @@ func (pb *postgresBackend) Migrate() error {
 		return fmt.Errorf("creating migration: %w", err)
 	}
 
-	if err := m.Up(); err != nil {
-		if !errors.Is(err, migrate.ErrNoChange) {
+	// golang-migrate's Up has no context. Run it in the background and stop
+	// waiting at the deadline instead of blocking startup forever. For the
+	// dsn-owned handle the deferred Close aborts the run; with a caller-owned
+	// handle (NewPostgresBackendWithDB) the run is abandoned to its handle.
+	done := make(chan error, 1)
+	go func() { done <- m.Up() }()
+
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			return fmt.Errorf("running migrations: %w", err)
 		}
-	}
-
-	if needsClose {
-		if err := db.Close(); err != nil {
-			return fmt.Errorf("closing schema database: %w", err)
-		}
+	case <-ctx.Done():
+		return fmt.Errorf("running migrations: timed out after %s: %w", timeout, ctx.Err())
 	}
 
 	return nil

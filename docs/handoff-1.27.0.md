@@ -100,11 +100,21 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
 - **P1 #13 read-side decode bound — DONE.** `history.CheckAttributeSize` rejects
   attribute/promoted blobs over 8 MiB before `json.Unmarshal`, applied in
   `DeserializeAttributes` and the postgres promoted-input/error decode paths.
-- Still open: P1 supply chain (#12) and migration path cleanup (#11);
-  #6 (sslmode) and #10 (MaxHistoryBytes default) are deliberately skipped.
-  Perf/reliability: #5 abandoned-attempt accounting, #14 replay cost, #15
-  head-of-line blocking, #19 N+1 heartbeats, #21 unbounded growth, #22 smaller
-  items.
+- **P1 #11 migrations — DONE.** `backend.Options.MigrationTimeout` (default 5m,
+  `WithMigrationTimeout`) bounds schema creation and the migration run; the
+  temporary `sql.DB` is deferred-closed on every path, and `CREATE SCHEMA` uses
+  the bounded context instead of `context.Background()`. golang-migrate's `Up`
+  has no context, so it runs in the background and startup stops waiting at the
+  deadline (the dsn-owned handle is closed, which aborts the run).
+- **#5 abandoned activity attempts — DONE (observability only).** When a
+  deadline or cancellation returns while the activity goroutine is still running,
+  the executor logs a warning and increments
+  `workflows.activity.task.abandoned` (tags: activity name). No quarantine:
+  retries remain the mechanism.
+- Still open: P1 supply chain (#12). Perf/reliability: #14 replay cost, #15
+  head-of-line blocking, #19 N+1 heartbeats/transactions, #21 unbounded growth,
+  #22 smaller items. #6 (sslmode) and #10 (MaxHistoryBytes default) are
+  deliberately skipped.
 
 ### What shipped 1.21–1.27 (do NOT redo)
 
