@@ -7,20 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeQueueControl struct {
 	paused map[workflow.Queue]bool
-	limits map[workflow.Queue]worker.QueueRateLimit
+	limits map[workflow.Queue]client.QueueRateLimit
 }
 
 func newFakeQueueControl() *fakeQueueControl {
 	return &fakeQueueControl{
 		paused: map[workflow.Queue]bool{},
-		limits: map[workflow.Queue]worker.QueueRateLimit{},
+		limits: map[workflow.Queue]client.QueueRateLimit{},
 	}
 }
 
@@ -38,7 +38,7 @@ func (f *fakeQueueControl) IsQueuePaused(q workflow.Queue) bool {
 	return f.paused[q]
 }
 
-func (f *fakeQueueControl) SetActivityRateLimit(q workflow.Queue, limit worker.QueueRateLimit) error {
+func (f *fakeQueueControl) SetActivityRateLimit(q workflow.Queue, limit client.QueueRateLimit) error {
 	f.limits[q] = limit
 	return nil
 }
@@ -48,7 +48,7 @@ func (f *fakeQueueControl) ClearActivityRateLimit(q workflow.Queue) error {
 	return nil
 }
 
-func (f *fakeQueueControl) ActivityRateLimit(q workflow.Queue) (worker.QueueRateLimit, bool) {
+func (f *fakeQueueControl) ActivityRateLimit(q workflow.Queue) (client.QueueRateLimit, bool) {
 	rl, ok := f.limits[q]
 	return rl, ok
 }

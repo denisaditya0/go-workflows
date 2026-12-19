@@ -16,7 +16,6 @@ import (
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/scheduler"
-	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -46,9 +45,9 @@ type QueueControl interface {
 	PauseQueue(queue workflow.Queue) error
 	ResumeQueue(queue workflow.Queue) error
 	IsQueuePaused(queue workflow.Queue) bool
-	SetActivityRateLimit(queue workflow.Queue, limit worker.QueueRateLimit) error
+	SetActivityRateLimit(queue workflow.Queue, limit client.QueueRateLimit) error
 	ClearActivityRateLimit(queue workflow.Queue) error
-	ActivityRateLimit(queue workflow.Queue) (worker.QueueRateLimit, bool)
+	ActivityRateLimit(queue workflow.Queue) (client.QueueRateLimit, bool)
 }
 
 // ScheduleManager is satisfied by *scheduler.Scheduler.

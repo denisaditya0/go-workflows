@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
@@ -141,7 +141,7 @@ func (d *dashboard) handleSetQueueRateLimit(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if err := d.opts.QueueControl.SetActivityRateLimit(q, worker.QueueRateLimit{
+	if err := d.opts.QueueControl.SetActivityRateLimit(q, client.QueueRateLimit{
 		PerSecond: req.PerSecond,
 		Burst:     req.Burst,
 	}); err != nil {

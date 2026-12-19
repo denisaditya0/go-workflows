@@ -66,8 +66,8 @@ that disappears fails until its entry is deleted.
   authoring API's `ContextPropagator`; move propagation config to the
   client/worker options.
 - `scheduler -> client` — the scheduler builds its own client instead of a `Starter`.
-- `dashboard -> worker`, `dashboard -> scheduler` — runtime controls take concrete
-  types instead of narrow interfaces.
+- `dashboard -> scheduler` — runtime schedule controls take the concrete
+  scheduler type instead of a narrow interface.
 
 ## Checking
 

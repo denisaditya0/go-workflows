@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -200,18 +201,10 @@ type ActivityWorkerOptions struct {
 	ActivityRateLimits map[workflow.Queue]QueueRateLimit
 }
 
-// QueueRateLimit caps how many activity tasks one worker starts per second for a
-// queue. It is a token bucket: Burst tasks may start back-to-back after an idle
-// period, then the rate is held to PerSecond.
-type QueueRateLimit struct {
-	// PerSecond is the sustained rate. Fractional values are allowed (0.5 starts
-	// one task every two seconds). Values <= 0 disable the limit for this queue.
-	PerSecond float64
-
-	// Burst is the maximum number of tasks that may start back-to-back. Values
-	// below 1 are treated as 1.
-	Burst int
-}
+// QueueRateLimit is the per-queue activity rate limit. It is an alias of
+// client.QueueRateLimit so the dashboard and control-plane callers do not have
+// to import the worker package for the type.
+type QueueRateLimit = client.QueueRateLimit
 
 // StuckReason describes why a task was marked stuck.
 type StuckReason string
