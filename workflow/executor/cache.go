@@ -12,3 +12,20 @@ type Cache interface {
 	Get(ctx context.Context, instance *core.WorkflowInstance) (WorkflowExecutor, bool, error)
 	StartEviction(ctx context.Context)
 }
+
+// AcquiringCache is an optional extension to Cache. A cache that implements it
+// lets the workflow worker pin an executor while a task is executing, so that
+// TTL or capacity eviction cannot Close the executor mid-task.
+//
+// Acquire returns a cached executor for instance (pinned against eviction), or
+// calls create to build one, stores it, and returns it pinned. The caller must
+// call the returned release function when it is done with the executor; eviction
+// that races with the task is deferred until release is called. The release
+// function is never nil and is safe to call more than once.
+type AcquiringCache interface {
+	Acquire(
+		ctx context.Context,
+		instance *core.WorkflowInstance,
+		create func() (WorkflowExecutor, error),
+	) (WorkflowExecutor, func(), error)
+}

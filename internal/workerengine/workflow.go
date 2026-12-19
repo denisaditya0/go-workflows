@@ -180,12 +180,13 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	params := &middleware.WorkflowTaskParams{Task: t}
 
 	err := wtw.middlewares.ExecuteWorkflowTask(ctx, params, func(ctx context.Context) error {
-		executor, err := wtw.getExecutor(ctx, t)
+		exec, release, err := wtw.getExecutor(ctx, t)
 		if err != nil {
 			return fmt.Errorf("getting executor: %w", err)
 		}
+		defer release()
 
-		result, err := executor.ExecuteTask(ctx, t)
+		result, err := exec.ExecuteTask(ctx, t)
 		if err != nil {
 			return fmt.Errorf("executing task: %w", err)
 		}
@@ -313,15 +314,9 @@ func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue
 	return tasks, nil
 }
 
-func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.WorkflowTask) (executor.WorkflowExecutor, error) {
-	// Try to get a cached executor
-	e, ok, err := wtw.cache.Get(ctx, t.WorkflowInstance)
-	if err != nil {
-		wtw.logger.ErrorContext(ctx, "could not get cached workflow task executor", "error", err)
-	}
-
-	if !ok {
-		e, err = workflowengine.NewExecutor(
+func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.WorkflowTask) (executor.WorkflowExecutor, func(), error) {
+	create := func() (executor.WorkflowExecutor, error) {
+		return workflowengine.NewExecutor(
 			wtw.logger.With(
 				slog.String(log.InstanceIDKey, t.WorkflowInstance.InstanceID),
 				slog.String(log.ExecutionIDKey, t.WorkflowInstance.ExecutionID),
@@ -336,8 +331,29 @@ func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.Workf
 			wtw.backend.Options().MaxHistorySize,
 			wtw.backend.Options().MaxHistoryBytes,
 		)
+	}
+
+	// Caches that implement AcquiringCache pin the executor against eviction for
+	// as long as the task holds it, so TTL/capacity eviction cannot close it
+	// mid-ExecuteTask.
+	if ac, ok := wtw.cache.(executor.AcquiringCache); ok {
+		e, release, err := ac.Acquire(ctx, t.WorkflowInstance, create)
 		if err != nil {
-			return nil, fmt.Errorf("creating workflow task executor: %w", err)
+			return nil, nil, fmt.Errorf("creating workflow task executor: %w", err)
+		}
+		return e, release, nil
+	}
+
+	// Try to get a cached executor
+	e, ok, err := wtw.cache.Get(ctx, t.WorkflowInstance)
+	if err != nil {
+		wtw.logger.ErrorContext(ctx, "could not get cached workflow task executor", "error", err)
+	}
+
+	if !ok {
+		e, err = create()
+		if err != nil {
+			return nil, nil, fmt.Errorf("creating workflow task executor: %w", err)
 		}
 	}
 
@@ -346,5 +362,5 @@ func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.Workf
 		wtw.logger.ErrorContext(ctx, "error while caching workflow task executor:", "error", err)
 	}
 
-	return e, nil
+	return e, func() {}, nil
 }
