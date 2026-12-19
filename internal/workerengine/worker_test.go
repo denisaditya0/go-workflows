@@ -1049,13 +1049,13 @@ func TestWorker_AdaptivePolling(t *testing.T) {
 		worker := NewWorker(mockBackend, mockTaskWorker, options)
 
 		// Test backoff calculation
-		require.Equal(t, 200*time.Millisecond, worker.backoff(100*time.Millisecond))
-		require.Equal(t, 400*time.Millisecond, worker.backoff(200*time.Millisecond))
-		require.Equal(t, 800*time.Millisecond, worker.backoff(400*time.Millisecond))
-		require.Equal(t, 1600*time.Millisecond, worker.backoff(800*time.Millisecond))
+		require.Equal(t, 200*time.Millisecond, worker.nextRescanBudget(100*time.Millisecond))
+		require.Equal(t, 400*time.Millisecond, worker.nextRescanBudget(200*time.Millisecond))
+		require.Equal(t, 800*time.Millisecond, worker.nextRescanBudget(400*time.Millisecond))
+		require.Equal(t, 1600*time.Millisecond, worker.nextRescanBudget(800*time.Millisecond))
 		// Should cap at MaxPollingInterval
-		require.Equal(t, 2*time.Second, worker.backoff(1600*time.Millisecond))
-		require.Equal(t, 2*time.Second, worker.backoff(2*time.Second))
+		require.Equal(t, 2*time.Second, worker.nextRescanBudget(1600*time.Millisecond))
+		require.Equal(t, 2*time.Second, worker.nextRescanBudget(2*time.Second))
 	})
 
 	t.Run("backoff defaults multiplier to 2.0", func(t *testing.T) {
@@ -1072,7 +1072,7 @@ func TestWorker_AdaptivePolling(t *testing.T) {
 
 		worker := NewWorker(mockBackend, mockTaskWorker, options)
 
-		require.Equal(t, 200*time.Millisecond, worker.backoff(100*time.Millisecond))
+		require.Equal(t, 200*time.Millisecond, worker.nextRescanBudget(100*time.Millisecond))
 	})
 
 	t.Run("custom backoff multiplier", func(t *testing.T) {
@@ -1089,8 +1089,8 @@ func TestWorker_AdaptivePolling(t *testing.T) {
 
 		worker := NewWorker(mockBackend, mockTaskWorker, options)
 
-		require.Equal(t, 150*time.Millisecond, worker.backoff(100*time.Millisecond))
-		require.Equal(t, 225*time.Millisecond, worker.backoff(150*time.Millisecond))
+		require.Equal(t, 150*time.Millisecond, worker.nextRescanBudget(100*time.Millisecond))
+		require.Equal(t, 225*time.Millisecond, worker.nextRescanBudget(150*time.Millisecond))
 	})
 
 	t.Run("resets interval on task found", func(t *testing.T) {

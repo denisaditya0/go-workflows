@@ -62,8 +62,13 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   rate-limited queue wakes at its next token (`rateLimiter.nextTokenWait`).
   Migration `000017` makes the notify trigger fire only when the inserted row is
   claimable immediately, so future timers no longer cause useless wake-ups.
-  Tests: `internal/workerengine/idle_wake_test.go`,
+  Tests: `internal/workerengine/wakeup_test.go`,
   `TestRateLimiter_NextTokenWait`.
+- The idle decision now has one owner (`internal/workerengine/wakeup.go`):
+  `awaitIdle` = min(rescan budget, due deadline, token deadline) + notification
+  wake. See `docs/design-wakeup.md` for the model, the comparison with
+  Temporal/Cadence, River, Oban and Asynq, and the phase-2 proposal (the claim
+  returns the next due time, removing the separate hint query).
 - Still open from P0: pending-signal caps and the per-claim `LIMIT` (#2), the
   `GetStats` duplicate-count fix (#20), and poll-failure backoff plus
   wake-on-listener-reconnect (#16).
