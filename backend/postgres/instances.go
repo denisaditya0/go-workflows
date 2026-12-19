@@ -477,6 +477,9 @@ func loadPromotedInput(ctx context.Context, tx *sql.Tx, instanceID, executionID 
 	if len(raw) == 0 {
 		return nil, false, nil
 	}
+	if err := history.CheckAttributeSize(raw); err != nil {
+		return nil, false, fmt.Errorf("promoted input: %w", err)
+	}
 	var inputs []payload.Payload
 	if err := json.Unmarshal(raw, &inputs); err != nil {
 		return nil, false, fmt.Errorf("unmarshaling promoted input: %w", err)
@@ -582,6 +585,9 @@ func loadPromotedColumns(ctx context.Context, tx *sql.Tx, keys [][2]string) (map
 			return nil, fmt.Errorf("scanning promoted columns: %w", err)
 		}
 		if len(rawInput) > 0 {
+			if err := history.CheckAttributeSize(rawInput); err != nil {
+				return nil, fmt.Errorf("promoted input: %w", err)
+			}
 			if err := json.Unmarshal(rawInput, &pc.input); err != nil {
 				return nil, fmt.Errorf("unmarshaling promoted input: %w", err)
 			}
@@ -643,6 +649,9 @@ func applyPromotedResult(event *history.Event, result, errorJSON []byte) error {
 		a.Result = result
 	}
 	if len(errorJSON) > 0 {
+		if err := history.CheckAttributeSize(errorJSON); err != nil {
+			return fmt.Errorf("promoted error: %w", err)
+		}
 		var werr workflowerrors.Error
 		if err := json.Unmarshal(errorJSON, &werr); err != nil {
 			return fmt.Errorf("unmarshaling promoted error: %w", err)

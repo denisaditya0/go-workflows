@@ -42,3 +42,15 @@ func Test_DeserializeAttributes_WorkflowExecutionTerminated(t *testing.T) {
 	require.True(t, ok, "unexpected attribute type %T", attr)
 	require.Equal(t, "forced", terminated.Reason)
 }
+
+// Test_CheckAttributeSize verifies the read-side bound rejects oversized blobs
+// before json.Unmarshal can allocate for them.
+func Test_CheckAttributeSize(t *testing.T) {
+	require.NoError(t, CheckAttributeSize(make([]byte, MaxAttributeBytes)))
+
+	err := CheckAttributeSize(make([]byte, MaxAttributeBytes+1))
+	require.ErrorIs(t, err, ErrAttributeTooLarge)
+
+	_, err = DeserializeAttributes(EventType_SignalReceived, make([]byte, MaxAttributeBytes+1))
+	require.ErrorIs(t, err, ErrAttributeTooLarge, "deserialization must apply the same bound")
+}

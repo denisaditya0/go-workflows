@@ -92,9 +92,19 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   the dispatcher boundary, logged with its stack, counted as
   `workflows.worker.task.panic`, and the task is left for the lease/retry path;
   the worker keeps running. Tests: `internal/workerengine/robustness_test.go`.
-- Still open: P1 security (#6, #9-#13), history replay/O(history²) (#14),
-  head-of-line blocking (#15), N+1/transactions (#19), abandoned-activity
-  accounting (#5), unbounded in-memory growth (#21) and the smaller items (#22).
+- **P1 #9 stack traces — DONE (new failures).** Panic messages no longer embed
+  `debug.Stack()`; workflow and activity failures log the trace at the failure
+  boundary and clear `Stacktrace` before persisting, so new history, promoted
+  columns and API responses carry no paths. Rows written by older versions may
+  still contain traces (legacy data is not rewritten).
+- **P1 #13 read-side decode bound — DONE.** `history.CheckAttributeSize` rejects
+  attribute/promoted blobs over 8 MiB before `json.Unmarshal`, applied in
+  `DeserializeAttributes` and the postgres promoted-input/error decode paths.
+- Still open: P1 supply chain (#12) and migration path cleanup (#11);
+  #6 (sslmode) and #10 (MaxHistoryBytes default) are deliberately skipped.
+  Perf/reliability: #5 abandoned-attempt accounting, #14 replay cost, #15
+  head-of-line blocking, #19 N+1 heartbeats, #21 unbounded growth, #22 smaller
+  items.
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

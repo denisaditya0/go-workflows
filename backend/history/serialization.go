@@ -3,7 +3,27 @@ package history
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 )
+
+// MaxAttributeBytes bounds one serialized attribute or promoted blob read from
+// storage. Writes are bounded by backend.Options.MaxPayloadSize; this is defense
+// in depth for legacy or out-of-band rows, so a huge blob is rejected before
+// json.Unmarshal allocates for it.
+const MaxAttributeBytes = 8 << 20 // 8 MiB
+
+// ErrAttributeTooLarge is returned when a stored blob exceeds MaxAttributeBytes.
+var ErrAttributeTooLarge = errors.New("serialized attributes too large")
+
+// CheckAttributeSize reports ErrAttributeTooLarge when data exceeds
+// MaxAttributeBytes.
+func CheckAttributeSize(data []byte) error {
+	if len(data) > MaxAttributeBytes {
+		return fmt.Errorf("%w: %d > %d", ErrAttributeTooLarge, len(data), MaxAttributeBytes)
+	}
+
+	return nil
+}
 
 func (e *Event) UnmarshalJSON(data []byte) error {
 	type Aevent Event
@@ -33,6 +53,10 @@ func SerializeAttributes(attributes interface{}) ([]byte, error) {
 }
 
 func DeserializeAttributes(eventType EventType, attributes []byte) (attr interface{}, err error) {
+	if err := CheckAttributeSize(attributes); err != nil {
+		return nil, err
+	}
+
 	switch eventType {
 	case EventType_WorkflowExecutionStarted:
 		attr = &ExecutionStartedAttributes{}
