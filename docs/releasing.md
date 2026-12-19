@@ -19,13 +19,29 @@ both in one step.
 1. `main` is green in CI (`Build & Test`, `Workflow Analyzer Tests`, `Postgres Backend Tests`).
 2. You are on `main` and the working tree is clean.
 3. `gh auth status` succeeds (the GitHub CLI is required).
-4. Write release notes (recommended). Put them in `docs/release-notes/vX.Y.Z.md`
-   (create the directory as needed). Without a notes file the target falls back to
+4. Write release notes. Put them in `docs/release-notes/vX.Y.Z.md`, following
+   `docs/release-notes/TEMPLATE.md`. `make notes TAG=vX.Y.Z` scaffolds the file
+   from the release's commits, grouped by section, with every entry carrying its
+   commit ref. Without a notes file the target falls back to
    `gh release create --generate-notes`, which is sparse for direct pushes.
+
+## Release notes
+
+Every release follows one shape: a one- or two-sentence summary, then `Added`,
+`Changed`, `Fixed`, `Internal` and `Upgrade notes` (only when there is an action to
+take). One line per change, no hard wrapping, and every line ends with its commit
+ref as a link — ``([`abc1234`](https://github.com/denisaditya0/go-workflows/commit/abc1234))``.
+There is no separate commit list at the bottom; the refs on the entries are the
+reference. See `docs/release-notes/TEMPLATE.md` for the skeleton and the full rules.
+
+`make notes` writes the skeleton from the commit range of the tag (the previous
+tag up to the tag, or up to `HEAD` when the tag does not exist yet), so every entry
+already carries the commit it came from.
 
 ## Release
 
 ```sh
+make notes TAG=v1.13.3                      # scaffold docs/release-notes/v1.13.3.md
 make release TAG=v1.13.3 NOTES=docs/release-notes/v1.13.3.md
 ```
 

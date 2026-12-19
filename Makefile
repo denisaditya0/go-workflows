@@ -17,7 +17,7 @@ TEST_FLAGS=-race -count=1 -v
 TEST_SHORT_FLAGS=-short $(TEST_FLAGS)
 
 # Build targets
-.PHONY: all build clean test test-analyzer test-integration test-postgres test-backends lint fmt release
+.PHONY: all build clean test test-analyzer test-integration test-postgres test-backends lint fmt release notes
 
 # Default target
 all: build test lint
@@ -97,4 +97,11 @@ release:
 		gh release create $(TAG) --title "$(TAG)" --generate-notes --verify-tag --latest; \
 	fi
 	@echo "Released $(TAG): https://github.com/denisaditya0/go-workflows/releases/tag/$(TAG)"
+
+# Scaffold docs/release-notes/<tag>.md from the commits in that release, using
+# docs/release-notes/TEMPLATE.md. Run this before `make release`. Usage:
+#   make notes TAG=v1.13.3
+notes:
+	@test -n "$(TAG)" || (echo "TAG is required: make notes TAG=v1.13.3" && exit 1)
+	$(GOCMD) run ./scripts/releasenotes -tag=$(TAG)
 
