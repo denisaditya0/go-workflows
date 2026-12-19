@@ -225,6 +225,7 @@ func abandonActivityAttempt[TResult any](wfState *workflowstate.WfState, a *acti
 	}
 
 	wfState.RemoveFuture(a.scheduleEventID)
+	wfState.MarkAbandoned(a.scheduleEventID)
 	if a.cmd != nil {
 		a.cmd.Abandon()
 	}

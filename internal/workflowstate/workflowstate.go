@@ -59,6 +59,17 @@ type WfState struct {
 	pendingFutures  map[int64]*DecodingSettable
 	replaying       bool
 
+	// liveCommands counts non-nil entries in commands, so the slice can be
+	// compacted (and stay ordered) after resolved commands are removed.
+	liveCommands int
+
+	// abandoned remembers schedule event IDs whose activity attempt was abandoned
+	// by a workflow-side timeout. The command itself is removed, but a late
+	// completion/failure for that ID must still be ignored deterministically.
+	// Capped at maxAbandonedCommands (FIFO) so it cannot grow with history.
+	abandoned  map[int64]struct{}
+	abandonedQ []int64
+
 	pendingSignals map[string][]payload.Payload
 	signalChannels map[string]*signalChannel
 
@@ -89,6 +100,8 @@ func NewWorkflowState(instance *core.WorkflowInstance, logger *slog.Logger, cloc
 
 		pendingSignals: map[string][]payload.Payload{},
 		signalChannels: make(map[string]*signalChannel),
+
+		abandoned: make(map[int64]struct{}),
 
 		clock: clock,
 
@@ -147,10 +160,90 @@ func (wf *WfState) Commands() []command.Command {
 func (wf *WfState) AddCommand(cmd command.Command) {
 	wf.commands = append(wf.commands, cmd)
 	wf.commandIndex[cmd.ID()] = cmd
+	wf.liveCommands++
 }
 
 func (wf *WfState) CommandByScheduleEventID(scheduleEventID int64) command.Command {
 	return wf.commandIndex[scheduleEventID]
+}
+
+// maxAbandonedCommands caps the abandoned-attempt tombstone. Abandonments are
+// rare (a workflow-side timeout beat the activity); the cap keeps a pathological
+// workflow from turning the tombstone into another unbounded structure.
+const maxAbandonedCommands = 4096
+
+// RemoveCommand forgets a resolved command. The ordered slice keeps a nil hole so
+// the execution order of the remaining commands is unchanged, and is compacted
+// when fewer than half the entries are live.
+//
+// This is safe because schedule event IDs are unique per execution: once a
+// command's resolving event has been processed, no further event for that ID can
+// arrive - except a late activity completion after an abandoned attempt, which
+// MarkAbandoned covers.
+func (wf *WfState) RemoveCommand(scheduleEventID int64) {
+	c, ok := wf.commandIndex[scheduleEventID]
+	if !ok {
+		return
+	}
+
+	delete(wf.commandIndex, scheduleEventID)
+
+	for i, existing := range wf.commands {
+		if existing == nil {
+			continue
+		}
+		if existing.ID() == c.ID() {
+			wf.commands[i] = nil
+			wf.liveCommands--
+			break
+		}
+	}
+
+	// Compact eagerly so Commands() never exposes holes and the executor's
+	// iteration order stays dense. Live commands are in-flight work (small), so
+	// this is cheap.
+	if wf.liveCommands < len(wf.commands) {
+		wf.compactCommands()
+	}
+}
+
+func (wf *WfState) compactCommands() {
+	compacted := make([]command.Command, 0, wf.liveCommands)
+	for _, c := range wf.commands {
+		if c != nil {
+			compacted = append(compacted, c)
+		}
+	}
+	wf.commands = compacted
+}
+
+// MarkAbandoned records that an activity attempt was abandoned by a timeout and
+// removes its command: a later completion/failure for this schedule event ID is
+// ignored instead of failing the task. The set is bounded; the oldest ID is
+// dropped past maxAbandonedCommands (a late event for it then fails the task,
+// which the retry/quarantine path already handles and logs).
+func (wf *WfState) MarkAbandoned(scheduleEventID int64) {
+	if _, ok := wf.abandoned[scheduleEventID]; ok {
+		return
+	}
+
+	if len(wf.abandonedQ) >= maxAbandonedCommands {
+		oldest := wf.abandonedQ[0]
+		wf.abandonedQ = wf.abandonedQ[1:]
+		delete(wf.abandoned, oldest)
+	}
+
+	wf.abandoned[scheduleEventID] = struct{}{}
+	wf.abandonedQ = append(wf.abandonedQ, scheduleEventID)
+
+	wf.RemoveCommand(scheduleEventID)
+}
+
+// IsAbandoned reports whether the schedule event ID belongs to an abandoned
+// activity attempt whose late completion must be ignored.
+func (wf *WfState) IsAbandoned(scheduleEventID int64) bool {
+	_, ok := wf.abandoned[scheduleEventID]
+	return ok
 }
 
 func (wf *WfState) SetReplaying(replaying bool) {

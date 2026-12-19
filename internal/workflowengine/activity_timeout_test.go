@@ -79,6 +79,8 @@ func Test_ActivityScheduleToClose_TimerResolvesNeverCompletingActivity(t *testin
 	require.IsType(t, &command.ScheduleTimerCommand{}, cmds[1])
 	require.EqualValues(t, -1, cmds[1].ID())
 
+	activityID, timerID := cmds[0].ID(), cmds[1].ID()
+
 	require.NotNil(t, findEvent(res1.Executed, history.EventType_ActivityScheduled, 1))
 	require.NotNil(t, findEvent(res1.Executed, history.EventType_TimerScheduled, -1))
 	require.Len(t, res1.TimerEvents, 1)
@@ -97,8 +99,12 @@ func Test_ActivityScheduleToClose_TimerResolvesNeverCompletingActivity(t *testin
 	require.Contains(t, e.workflow.err.Error(), "schedule-to-close timeout")
 	require.Equal(t, core.WorkflowInstanceStateFinished, res2.State)
 	require.False(t, e.workflowState.HasPendingFutures())
-	require.Equal(t, command.CommandState_Done, cmds[0].State())
-	require.Equal(t, command.CommandState_Done, cmds[1].State())
+
+	// Both commands are resolved and pruned; the abandoned attempt is remembered
+	// by schedule event ID so a late completion is ignored.
+	require.Nil(t, e.workflowState.CommandByScheduleEventID(activityID))
+	require.Nil(t, e.workflowState.CommandByScheduleEventID(timerID))
+	require.True(t, e.workflowState.IsAbandoned(activityID))
 }
 
 func Test_ActivityScheduleToClose_NormalCompletionCancelsTimer(t *testing.T) {
@@ -192,7 +198,8 @@ func Test_ActivityScheduleToClose_LateCompletionIgnoredAndReplays(t *testing.T) 
 	require.Contains(t, gotErr.Error(), "schedule-to-close timeout")
 	require.False(t, e.workflow.Completed())
 	require.False(t, e.workflowState.HasPendingFutures())
-	require.Equal(t, command.CommandState_Done, e.workflowState.Commands()[0].State())
+	require.True(t, e.workflowState.IsAbandoned(1), "the abandoned attempt is tombstoned by schedule event ID")
+	require.Nil(t, e.workflowState.CommandByScheduleEventID(1), "resolved commands are pruned")
 
 	// A late activity completion must be absorbed without failing the task.
 	result, err := converter.DefaultConverter.To(42)

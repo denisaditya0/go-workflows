@@ -182,7 +182,10 @@ func Test_Executor(t *testing.T) {
 				require.NoError(t, e.workflow.err)
 				require.Equal(t, 2, workflowActivityHit)
 				require.True(t, e.workflow.Completed())
-				require.Len(t, e.workflowState.Commands(), 2)
+				// The replay resolved the activity command, so it is pruned and only
+				// the terminal CompleteWorkflow command remains.
+				require.Len(t, e.workflowState.Commands(), 1)
+				require.Nil(t, e.workflowState.CommandByScheduleEventID(1))
 			},
 		},
 		{
@@ -260,7 +263,10 @@ func Test_Executor(t *testing.T) {
 				require.NoError(t, e.workflow.err)
 				require.Equal(t, 2, workflowActivityHit)
 				require.True(t, e.workflow.Completed())
-				require.Len(t, e.workflowState.Commands(), 2)
+				// The resolved activity command is pruned; only the terminal
+				// CompleteWorkflow command remains.
+				require.Len(t, e.workflowState.Commands(), 1)
+				require.Nil(t, e.workflowState.CommandByScheduleEventID(1))
 			},
 		},
 		{
@@ -572,7 +578,9 @@ func Test_Executor(t *testing.T) {
 					subWorkflowInstance,
 					result.WorkflowEvents[0].WorkflowInstance)
 
-				require.Len(t, e.workflowState.Commands(), 2)
+				// The sleep's timer command is resolved and pruned; the sub-workflow
+				// command remains pending.
+				require.Len(t, e.workflowState.Commands(), 1)
 
 				// Complete subworkflow
 				swr, _ := converter.DefaultConverter.To(nil)

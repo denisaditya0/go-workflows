@@ -193,7 +193,7 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 	workflowEvents := make([]*history.WorkflowEvent, 0)
 
 	for _, c := range e.workflowState.Commands() {
-		if c.State() == command.CommandState_Done {
+		if c == nil || c.State() == command.CommandState_Done {
 			continue
 		}
 
@@ -494,12 +494,10 @@ func (e *executor) handleActivityScheduled(event *history.Event, a *history.Acti
 }
 
 func (e *executor) handleActivityCompleted(event *history.Event, a *history.ActivityCompletedAttributes) error {
-	if c := e.workflowState.CommandByScheduleEventID(event.ScheduleEventID); c != nil {
-		if sac, ok := c.(*command.ScheduleActivityCommand); ok && sac.State() == command.CommandState_Done {
-			// The attempt was abandoned (e.g. a schedule-to-close timeout fired
-			// first). Ignore the late completion deterministically across replay.
-			return nil
-		}
+	if e.workflowState.IsAbandoned(event.ScheduleEventID) {
+		// The attempt was abandoned (e.g. a schedule-to-close timeout fired
+		// first). Ignore the late completion deterministically across replay.
+		return nil
 	}
 
 	f, ok := e.workflowState.FutureByScheduleEventID(event.ScheduleEventID)
@@ -525,17 +523,16 @@ func (e *executor) handleActivityCompleted(event *history.Event, a *history.Acti
 	}
 
 	sac.Done()
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
 
 func (e *executor) handleActivityFailed(event *history.Event, a *history.ActivityFailedAttributes) error {
-	if c := e.workflowState.CommandByScheduleEventID(event.ScheduleEventID); c != nil {
-		if sac, ok := c.(*command.ScheduleActivityCommand); ok && sac.State() == command.CommandState_Done {
-			// The attempt was abandoned (e.g. a schedule-to-close timeout fired
-			// first). Ignore the late failure deterministically across replay.
-			return nil
-		}
+	if e.workflowState.IsAbandoned(event.ScheduleEventID) {
+		// The attempt was abandoned (e.g. a schedule-to-close timeout fired
+		// first). Ignore the late failure deterministically across replay.
+		return nil
 	}
 
 	f, ok := e.workflowState.FutureByScheduleEventID(event.ScheduleEventID)
@@ -561,6 +558,7 @@ func (e *executor) handleActivityFailed(event *history.Event, a *history.Activit
 	}
 
 	sac.Done()
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
@@ -603,6 +601,7 @@ func (e *executor) handleTimerFired(event *history.Event, a *history.TimerFiredA
 	}
 
 	c.Done()
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
@@ -632,6 +631,7 @@ func (e *executor) handleTimerCanceled(event *history.Event, a *history.TimerCan
 	}
 
 	e.workflowState.RemoveFuture(event.ScheduleEventID)
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
@@ -700,6 +700,7 @@ func (e *executor) handleSubWorkflowFailed(event *history.Event, a *history.SubW
 	}
 
 	c.Done()
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
@@ -726,6 +727,7 @@ func (e *executor) handleSubWorkflowCompleted(event *history.Event, a *history.S
 	}
 
 	c.Done()
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
@@ -762,6 +764,7 @@ func (e *executor) handleSideEffectResult(event *history.Event, a *history.SideE
 	}
 
 	e.workflowState.RemoveFuture(event.ScheduleEventID)
+	e.workflowState.RemoveCommand(event.ScheduleEventID)
 
 	return e.continueWorkflow()
 }
