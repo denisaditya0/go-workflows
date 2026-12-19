@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -16,16 +15,13 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 	defer cancel()
 	s := &backend.Stats{}
 
-	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
-		Isolation: sql.LevelReadCommitted,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to start transaction: %w", err)
-	}
-	defer tx.Rollback()
+	// No transaction: under READ COMMITTED each statement already gets its own
+	// snapshot, so wrapping the three counts changes nothing except adding
+	// BEGIN/COMMIT. The dashboard caches this result (StatsCacheTTL), which is the
+	// real consistency budget.
 
 	// Get active instances
-	row := tx.QueryRowContext(
+	row := pb.db.QueryRowContext(
 		ctx,
 		"SELECT COUNT(*) FROM instances i WHERE i.completed_at IS NULL",
 	)
@@ -44,7 +40,7 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 	// from counting as one task: an instance with several visible events (signals,
 	// timer plus signal) is still a single claimable task.
 	now := time.Now()
-	workflowRows, err := tx.QueryContext(
+	workflowRows, err := pb.db.QueryContext(
 		ctx,
 		`SELECT i.queue, COUNT(*)
 			FROM instances i
@@ -83,7 +79,7 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 	}
 
 	// Get pending activities
-	activityRows, err := tx.QueryContext(
+	activityRows, err := pb.db.QueryContext(
 		ctx,
 		"SELECT queue, COUNT(*) FROM activities GROUP BY queue")
 	if err != nil {

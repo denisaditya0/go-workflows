@@ -15,13 +15,8 @@ import (
 func (pb *postgresBackend) GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *workflow.Instance) (*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 
-	row := tx.QueryRowContext(ctx, `
+	row := pb.db.QueryRowContext(ctx, `
 		SELECT h.event_id, h.sequence_id, h.event_type, h.timestamp, h.schedule_event_id, a.data, h.visible_at
 		FROM history h
 		JOIN attributes a ON h.event_id = a.event_id AND a.instance_id = h.instance_id AND a.execution_id = h.execution_id
@@ -62,7 +57,7 @@ func (pb *postgresBackend) GetWorkflowInstanceTerminalEvent(ctx context.Context,
 
 	// The stored Finished blob has its result/error stripped; restore them from the
 	// promoted columns so this matches a full history read.
-	if err := injectPromotedResult(ctx, tx, instance.InstanceID, instance.ExecutionID, event); err != nil {
+	if err := injectPromotedResult(ctx, pb.db, instance.InstanceID, instance.ExecutionID, event); err != nil {
 		return nil, err
 	}
 

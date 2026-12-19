@@ -293,11 +293,6 @@ func (pb *postgresBackend) GetWorkflowInstanceHistoryPage(ctx context.Context, i
 func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 
 	args := []any{instance.InstanceID, instance.ExecutionID}
 	query := "SELECT h.event_id, h.sequence_id, h.event_type, h.timestamp, h.schedule_event_id, a.data, h.visible_at FROM history h JOIN attributes a ON h.event_id = a.event_id AND a.instance_id = h.instance_id AND a.execution_id = h.execution_id WHERE h.instance_id = $1 AND h.execution_id = $2"
@@ -311,7 +306,7 @@ func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, insta
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 
-	historyEvents, err := tx.QueryContext(ctx, query, args...)
+	historyEvents, err := pb.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("getting history: %w", err)
 	}
@@ -352,13 +347,12 @@ func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, insta
 	}
 
 	// Inject promoted input/result onto the start/finished events AFTER the result set
-	// is fully consumed — querying on the same tx while rows are still open corrupts the
-	// connection.
+	// is fully consumed. The helpers are single-row lookups; no transaction is needed.
 	for _, ev := range h {
-		if err := injectPromotedInput(ctx, tx, instance.InstanceID, instance.ExecutionID, ev); err != nil {
+		if err := injectPromotedInput(ctx, pb.db, instance.InstanceID, instance.ExecutionID, ev); err != nil {
 			return nil, err
 		}
-		if err := injectPromotedResult(ctx, tx, instance.InstanceID, instance.ExecutionID, ev); err != nil {
+		if err := injectPromotedResult(ctx, pb.db, instance.InstanceID, instance.ExecutionID, ev); err != nil {
 			return nil, err
 		}
 	}
@@ -458,13 +452,20 @@ func isUniqueViolation(err error) bool {
 	return false
 }
 
+// queryRower is satisfied by *sql.DB and *sql.Tx. Promoted-column reads are
+// single-row lookups that do not need a transaction, so the helpers accept
+// either.
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // loadPromotedInput reads the promoted instances.input column (JSON-encoded
 // []payload.Payload) for an instance. Phase 2 step 1: the workflow Inputs on a
 // WorkflowExecutionStarted event are sourced from this column instead of the event
 // blob, proving the column as the replay source while the blob still carries them.
-func loadPromotedInput(ctx context.Context, tx *sql.Tx, instanceID, executionID string) ([]payload.Payload, bool, error) {
+func loadPromotedInput(ctx context.Context, q queryRower, instanceID, executionID string) ([]payload.Payload, bool, error) {
 	var raw []byte
-	err := tx.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		"SELECT input FROM instances WHERE instance_id = $1 AND execution_id = $2",
 		instanceID, executionID,
 	).Scan(&raw)
@@ -489,11 +490,11 @@ func loadPromotedInput(ctx context.Context, tx *sql.Tx, instanceID, executionID 
 
 // injectPromotedInput overwrites a WorkflowExecutionStarted event's Inputs with the
 // promoted instances.input column value, if present. No-op for other event types.
-func injectPromotedInput(ctx context.Context, tx *sql.Tx, instanceID, executionID string, event *history.Event) error {
+func injectPromotedInput(ctx context.Context, q queryRower, instanceID, executionID string, event *history.Event) error {
 	if event.Type != history.EventType_WorkflowExecutionStarted {
 		return nil
 	}
-	inputs, found, err := loadPromotedInput(ctx, tx, instanceID, executionID)
+	inputs, found, err := loadPromotedInput(ctx, q, instanceID, executionID)
 	if err != nil {
 		return err
 	}
@@ -524,9 +525,9 @@ func applyPromotedInput(event *history.Event, inputs []payload.Payload) error {
 // for an instance. result is the raw final result payload bytes; errorJSON is the
 // JSON-encoded *workflowerrors.Error (or empty). Phase 2 (result): the terminal
 // WorkflowExecutionFinished event's Result/Error are sourced from these columns.
-func loadPromotedResult(ctx context.Context, tx *sql.Tx, instanceID, executionID string) (result []byte, errorJSON []byte, found bool, err error) {
+func loadPromotedResult(ctx context.Context, q queryRower, instanceID, executionID string) (result []byte, errorJSON []byte, found bool, err error) {
 	var resRaw, errRaw []byte
-	err = tx.QueryRowContext(ctx,
+	err = q.QueryRowContext(ctx,
 		"SELECT result, error FROM instances WHERE instance_id = $1 AND execution_id = $2",
 		instanceID, executionID,
 	).Scan(&resRaw, &errRaw)
@@ -618,11 +619,11 @@ func (pc *promotedColumns) inject(event *history.Event) error {
 // executor ignores this event on replay, so this only affects reader paths
 // (GetWorkflowResult, diag). SubWorkflowCompleted/Failed are intentionally NOT touched —
 // those are parent-delivery messages, not duplicates of this terminal event.
-func injectPromotedResult(ctx context.Context, tx *sql.Tx, instanceID, executionID string, event *history.Event) error {
+func injectPromotedResult(ctx context.Context, q queryRower, instanceID, executionID string, event *history.Event) error {
 	if event.Type != history.EventType_WorkflowExecutionFinished {
 		return nil
 	}
-	result, errorJSON, found, err := loadPromotedResult(ctx, tx, instanceID, executionID)
+	result, errorJSON, found, err := loadPromotedResult(ctx, q, instanceID, executionID)
 	if err != nil {
 		return err
 	}

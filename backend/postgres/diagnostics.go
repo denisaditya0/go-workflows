@@ -104,11 +104,6 @@ func (pb *postgresBackend) GetWorkflowInstancesAfter(ctx context.Context, filter
 func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, count int) ([]*diag.WorkflowInstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 
 	// Build the WHERE clause dynamically with positional parameters, assigned in
 	// append order ($1, $2, ...).
@@ -178,7 +173,7 @@ func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter dia
 		ORDER BY i.created_at DESC, i.instance_id DESC, i.execution_id DESC
 		LIMIT ` + limitParam
 
-	rows, err := tx.QueryContext(ctx, query, args...)
+	rows, err := pb.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -203,13 +198,8 @@ func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter dia
 func (pb *postgresBackend) GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 
-	res := tx.QueryRowContext(
+	res := pb.db.QueryRowContext(
 		ctx,
 		`SELECT `+diagInstanceColumns+`
 			FROM instances i

@@ -289,14 +289,11 @@ func (pb *postgresBackend) CompleteActivityTask(ctx context.Context, task *backe
 func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend.ActivityTask) error {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 
+	// One statement is atomic on its own; a transaction here only adds BEGIN/COMMIT
+	// to the per-task renewal path.
 	until := time.Now().Add(pb.options.ActivityLockTimeout)
-	res, err := tx.ExecContext(
+	res, err := pb.db.ExecContext(
 		ctx,
 		`UPDATE activities SET locked_until = $1 WHERE activity_id = $2 AND worker = $3 AND locked_until IS NOT NULL`,
 		until,
@@ -313,10 +310,6 @@ func (pb *postgresBackend) ExtendActivityTask(ctx context.Context, task *backend
 	}
 	if affected == 0 {
 		return backend.ErrActivityLeaseLost
-	}
-
-	if err := tx.Commit(); err != nil {
-		return err
 	}
 
 	return nil

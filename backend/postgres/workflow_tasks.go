@@ -785,14 +785,10 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 func (pb *postgresBackend) ExtendWorkflowTask(ctx context.Context, task *backend.WorkflowTask) error {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
-	tx, err := pb.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 
+	// One statement is atomic on its own; the transaction only added BEGIN/COMMIT.
 	until := time.Now().Add(pb.options.WorkflowLockTimeout)
-	res, err := tx.ExecContext(
+	res, err := pb.db.ExecContext(
 		ctx,
 		`UPDATE instances SET locked_until = $1 WHERE instance_id = $2 AND execution_id = $3 AND worker = $4 AND state = $5 AND locked_until IS NOT NULL`,
 		until,
@@ -811,5 +807,5 @@ func (pb *postgresBackend) ExtendWorkflowTask(ctx context.Context, task *backend
 		return errors.New("could not extend workflow task")
 	}
 
-	return tx.Commit()
+	return nil
 }
