@@ -130,11 +130,15 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   preparation succeeds. The diag tree skips nil events and undecodable
   attributes and errors instead of nil-dereferencing (missing instance
   references). The scheduler bounds its parsed-cron and timezone caches (256
-  entries, rebuilt on miss).
+  entries, rebuilt on miss). The chain hook applies backpressure instead of
+  dropping hand-offs when its queue is full (waiting until a worker frees space
+  or the event context ends). `WithPostgresOptions` now runs after the default
+  and typed pool settings, so a hook that calls `SetMaxOpenConns` is no longer
+  overwritten.
 - Still open: #14 replay cost, #15 head-of-line blocking, #19 N+1
   heartbeats/transactions, #21 command pruning (needs a tombstone design) and
   the remaining #22 items that need a database (keyset pagination edges,
-  pool-option ordering, retention index order).
+  retention index order).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
