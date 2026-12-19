@@ -135,10 +135,28 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   or the event context ends). `WithPostgresOptions` now runs after the default
   and typed pool settings, so a hook that calls `SetMaxOpenConns` is no longer
   overwritten.
-- Still open: #14 replay cost, #15 head-of-line blocking, #19 N+1
-  heartbeats/transactions (design: `docs/design-heartbeat-path.md`), #21 command
-  pruning (design: `docs/design-command-pruning.md`) and the remaining #22 items
-  that need a database (keyset pagination edges, retention index order).
+- **#15 `_system_` starvation — addressed.** All four claim paths (workflow and
+  activity, single and batch) order by `(queue = '_system_') DESC, id`, so
+  internal work is claimed ahead of a user-queue backlog; single claims in
+  particular had no `ORDER BY` at all. DB tests:
+  `backend/postgres/claim_priority_test.go`. Per-queue fairness among user
+  queues (weighted quotas) is still open and wants `EXPLAIN` on a real backlog.
+- **#22 pagination and retention — done.** The instance list pages over
+  `(created_at DESC, instance_id DESC, execution_id DESC)` (migration `000019`,
+  replacing the two-column index) for deterministic ties across
+  ContinueAsNew; `diag.InstanceCursorPager` carries `created_at` in the cursor,
+  so the dashboard (`next.created_at` / `after_created_at`) can page past a
+  deleted cursor row — DB test in `backend/postgres/instance_cursor_test.go`.
+  The retention sweep orders by `completed_at, id` and migration `000018` adds
+  the matching partial index; DB test in `migration_index_test.go`.
+- **#14 replay cost — design only.** `docs/design-replay-cost.md`: replay is
+  inherent (coroutine stacks cannot be snapshotted; Temporal uses sticky
+  execution the same way); the lever is pinning an executor until its next due
+  task, reusing the claim's due-time hint, with a bounded pin window.
+  Implementation needs benchmarks and a new cache TTL-refresh API.
+- Still open: per-queue weighted claiming (#15 remainder), #19 single-statement
+  heartbeats/reads (`docs/design-heartbeat-path.md`), #21 command pruning
+  (`docs/design-command-pruning.md`).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
