@@ -112,9 +112,9 @@ var exemptImporters = map[string]string{
 // the module path trimmed. Each entry names the change that removes it; delete
 // the entry in that change. The test fails on any edge not listed here.
 var knownViolations = map[string]string{
-	// TODO(layers): backend must speak core nouns, not the authoring DSL.
-	"backend->workflow":          "backend.go still uses workflow.Queue/Instance; replace with core aliases",
-	"backend/postgres->workflow": "postgres uses workflow.Queue/Instance; replace with core aliases",
+	// TODO(layers): backend options still carry the authoring API's
+	// ContextPropagator; move propagation config to the client/worker options.
+	"backend->workflow": "options.go holds []workflow.ContextPropagator; move the propagators out of backend.Options",
 	// TODO(layers): scheduler owns its own client instead of a Starter interface.
 	"scheduler->client": "scheduler builds a client.Client; inject a Starter instead",
 	// TODO(layers): dashboard reaches into the execution plane.

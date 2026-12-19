@@ -14,11 +14,10 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
-	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func (pb *postgresBackend) CreateWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {
+func (pb *postgresBackend) CreateWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, event *history.Event) error {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
@@ -216,7 +215,7 @@ func (pb *postgresBackend) deleteInstancePairs(ctx context.Context, pairs []inst
 	return nil
 }
 
-func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error {
+func (pb *postgresBackend) CancelWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, event *history.Event) error {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
@@ -277,20 +276,20 @@ func insertEventForInstance(ctx context.Context, tx *sql.Tx, instanceID, executi
 	return instance, nil
 }
 
-func (pb *postgresBackend) GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error) {
+func (pb *postgresBackend) GetWorkflowInstanceHistory(ctx context.Context, instance *core.WorkflowInstance, lastSequenceID *int64) ([]*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	return pb.getWorkflowInstanceHistory(ctx, instance, lastSequenceID, 0)
 }
 
 // GetWorkflowInstanceHistoryPage returns at most limit events after afterSequenceID.
-func (pb *postgresBackend) GetWorkflowInstanceHistoryPage(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
+func (pb *postgresBackend) GetWorkflowInstanceHistoryPage(ctx context.Context, instance *core.WorkflowInstance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	return pb.getWorkflowInstanceHistory(ctx, instance, afterSequenceID, limit)
 }
 
-func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
+func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, instance *core.WorkflowInstance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 
@@ -360,7 +359,7 @@ func (pb *postgresBackend) getWorkflowInstanceHistory(ctx context.Context, insta
 	return h, nil
 }
 
-func (pb *postgresBackend) GetWorkflowInstanceState(ctx context.Context, instance *workflow.Instance) (core.WorkflowInstanceState, error) {
+func (pb *postgresBackend) GetWorkflowInstanceState(ctx context.Context, instance *core.WorkflowInstance) (core.WorkflowInstanceState, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	row := pb.db.QueryRowContext(
@@ -381,7 +380,7 @@ func (pb *postgresBackend) GetWorkflowInstanceState(ctx context.Context, instanc
 	return state, nil
 }
 
-func createInstance(ctx context.Context, tx *sql.Tx, queue workflow.Queue, wfi *workflow.Instance, metadata *workflow.Metadata, name string, input []byte, previousExecutionID string) error {
+func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core.WorkflowInstance, metadata *core.WorkflowMetadata, name string, input []byte, previousExecutionID string) error {
 	// Check for existing instance
 	err := tx.QueryRowContext(
 		ctx,

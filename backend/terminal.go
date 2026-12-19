@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // WorkflowTerminalEventReader is implemented by backends that can return only the
@@ -16,5 +16,5 @@ import (
 type WorkflowTerminalEventReader interface {
 	// GetWorkflowInstanceTerminalEvent returns the most recent terminal event, or nil
 	// if the instance has none yet.
-	GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *workflow.Instance) (*history.Event, error)
+	GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *core.WorkflowInstance) (*history.Event, error)
 }

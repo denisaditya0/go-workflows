@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 // TaskClaim is the result of one claim attempt.
@@ -30,7 +29,7 @@ type TaskClaim[T any] struct {
 // It is optional so backends and mocks written against Backend keep working;
 // workers fall back to GetWorkflowTask/GetWorkflowTasks without a hint.
 type WorkflowTaskClaimer interface {
-	ClaimWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) (TaskClaim[WorkflowTask], error)
+	ClaimWorkflowTasks(ctx context.Context, queues []core.Queue, limit int) (TaskClaim[WorkflowTask], error)
 }
 
 // WorkflowTaskDueForInstance reports when a workflow task for one execution may
@@ -43,5 +42,5 @@ type WorkflowTaskDueForInstance interface {
 
 // ActivityTaskClaimer is the activity counterpart of WorkflowTaskClaimer.
 type ActivityTaskClaimer interface {
-	ClaimActivityTasks(ctx context.Context, queues []workflow.Queue, limit int) (TaskClaim[ActivityTask], error)
+	ClaimActivityTasks(ctx context.Context, queues []core.Queue, limit int) (TaskClaim[ActivityTask], error)
 }

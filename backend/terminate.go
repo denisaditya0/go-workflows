@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // WorkflowTerminator is implemented by backends that can force-stop a running
@@ -18,5 +18,5 @@ import (
 // This is an optional capability rather than a method on Backend so existing
 // backends and mocks keep compiling; callers should type-assert for it.
 type WorkflowTerminator interface {
-	TerminateWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error
+	TerminateWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, event *history.Event) error
 }

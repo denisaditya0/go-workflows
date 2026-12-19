@@ -1,21 +1,11 @@
+// Package metadata holds the workflow metadata map. The type moved to core so
+// backend and workflow can share it without an import between them; this
+// package keeps the historical name available.
 package metadata
 
-type WorkflowMetadata map[string]string
+import "github.com/denisaditya0/go-workflows/core"
 
-func (wim WorkflowMetadata) Get(key string) string {
-	return wim[key]
-}
-
-func (wim WorkflowMetadata) Set(key string, value string) {
-	wim[key] = value
-}
-
-func (wim WorkflowMetadata) Keys() []string {
-	r := make([]string, 0, len(wim))
-
-	for k := range wim {
-		r = append(r, k)
-	}
-
-	return r
-}
+// WorkflowMetadata is the per-instance key/value metadata.
+//
+// Deprecated: use core.WorkflowMetadata.
+type WorkflowMetadata = core.WorkflowMetadata

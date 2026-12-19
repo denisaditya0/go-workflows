@@ -11,15 +11,14 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
-func (pb *postgresBackend) PrepareActivityQueues(ctx context.Context, queues []workflow.Queue) error {
+func (pb *postgresBackend) PrepareActivityQueues(ctx context.Context, queues []core.Queue) error {
 	return nil
 }
 
 // GetActivityTask returns a pending activity task or nil if there are no pending activities
-func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
+func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	tasks, err := pb.GetActivityTasks(ctx, queues, 1)
@@ -33,7 +32,7 @@ func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []workflo
 }
 
 // GetActivityTasks claims up to limit pending activities in a single transaction.
-func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if limit <= 0 {
@@ -49,7 +48,7 @@ func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []workfl
 	return pb.getActivityTasksBatch(ctx, queues, limit)
 }
 
-func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.ActivityTask, error) {
+func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if len(queues) == 0 {
@@ -132,7 +131,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 		tasks = append(tasks, &backend.ActivityTask{
 			ID:               event.ID,
 			ActivityID:       event.ID,
-			Queue:            workflow.Queue(queue),
+			Queue:            core.Queue(queue),
 			WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
 			Event:            event,
 			ScheduledAt:      event.Timestamp,
@@ -151,7 +150,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 	return tasks, nil
 }
 
-func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.ActivityTask, error) {
+func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if len(queues) == 0 {
@@ -227,7 +226,7 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 	t := &backend.ActivityTask{
 		ID:               event.ID,
 		ActivityID:       event.ID,
-		Queue:            workflow.Queue(queue),
+		Queue:            core.Queue(queue),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
 		Event:            event,
 		ScheduledAt:      event.Timestamp,
@@ -349,7 +348,7 @@ func (pb *postgresBackend) RecordActivityHeartbeat(ctx context.Context, task *ba
 	return nil
 }
 
-func scheduleActivity(ctx context.Context, tx *sql.Tx, queue workflow.Queue, instance *core.WorkflowInstance, event *history.Event) error {
+func scheduleActivity(ctx context.Context, tx *sql.Tx, queue core.Queue, instance *core.WorkflowInstance, event *history.Event) error {
 	// Attributes are already persisted via the history, we do not need to add them again.
 	_, err := tx.ExecContext(
 		ctx,

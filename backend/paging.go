@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // HistoryPager is implemented by backends that can return a bounded page of a
@@ -13,5 +13,5 @@ type HistoryPager interface {
 	// GetWorkflowInstanceHistoryPage returns at most limit events with
 	// sequence_id > afterSequenceID (nil = from the beginning). limit <= 0 means
 	// no limit.
-	GetWorkflowInstanceHistoryPage(ctx context.Context, instance *workflow.Instance, afterSequenceID *int64, limit int) ([]*history.Event, error)
+	GetWorkflowInstanceHistoryPage(ctx context.Context, instance *core.WorkflowInstance, afterSequenceID *int64, limit int) ([]*history.Event, error)
 }

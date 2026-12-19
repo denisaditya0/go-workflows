@@ -7,12 +7,12 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // GetWorkflowInstanceTerminalEvent implements backend.WorkflowTerminalEventReader. It
 // reads only the most recent terminal event instead of the whole history.
-func (pb *postgresBackend) GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *workflow.Instance) (*history.Event, error) {
+func (pb *postgresBackend) GetWorkflowInstanceTerminalEvent(ctx context.Context, instance *core.WorkflowInstance) (*history.Event, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 

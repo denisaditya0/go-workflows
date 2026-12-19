@@ -14,15 +14,14 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
-func (pb *postgresBackend) PrepareWorkflowQueues(ctx context.Context, queues []workflow.Queue) error {
+func (pb *postgresBackend) PrepareWorkflowQueues(ctx context.Context, queues []core.Queue) error {
 	return nil
 }
 
 // GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
-func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
+func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []core.Queue) (*backend.WorkflowTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	tasks, err := pb.GetWorkflowTasks(ctx, queues, 1)
@@ -36,7 +35,7 @@ func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []workflo
 }
 
 // GetWorkflowTasks claims up to limit ready workflow tasks in a single transaction.
-func (pb *postgresBackend) GetWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+func (pb *postgresBackend) GetWorkflowTasks(ctx context.Context, queues []core.Queue, limit int) ([]*backend.WorkflowTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if limit <= 0 {
@@ -57,7 +56,7 @@ func instanceKey(instanceID, executionID string) string {
 	return instanceID + "\x00" + executionID
 }
 
-func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []workflow.Queue, limit int) ([]*backend.WorkflowTask, error) {
+func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.WorkflowTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if len(queues) == 0 {
@@ -296,7 +295,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 			continue
 		}
 
-		var wfi *workflow.Instance
+		var wfi *core.WorkflowInstance
 		if c.parentInstanceID.Valid && c.parentExecutionID.Valid && c.parentEventID.Valid {
 			wfi = core.NewSubWorkflowInstance(c.instanceID, c.executionID, core.NewWorkflowInstance(c.parentInstanceID.String, c.parentExecutionID.String), c.parentEventID.Int64)
 		} else {
@@ -316,7 +315,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 			WorkflowInstanceState: core.WorkflowInstanceStateActive,
 			Metadata:              md,
 			NewEvents:             events,
-			Queue:                 workflow.Queue(c.queue),
+			Queue:                 core.Queue(c.queue),
 		}
 
 		if pb.options.MaxWorkflowTaskAttempts > 0 && c.rescueCount >= pb.options.MaxWorkflowTaskAttempts {
@@ -341,7 +340,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 	return tasks, nil
 }
 
-func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []workflow.Queue) (*backend.WorkflowTask, error) {
+func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []core.Queue) (*backend.WorkflowTask, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	if len(queues) == 0 {
@@ -431,7 +430,7 @@ func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []w
 		return nil, fmt.Errorf("locking workflow instance: %w", err)
 	}
 
-	var wfi *workflow.Instance
+	var wfi *core.WorkflowInstance
 	if parentInstanceID.Valid && parentExecutionID.Valid && parentEventID.Valid {
 		wfi = core.NewSubWorkflowInstance(instanceID, executionID, core.NewWorkflowInstance(parentInstanceID.String, parentExecutionID.String), parentEventID.Int64)
 	} else {
@@ -451,7 +450,7 @@ func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []w
 		WorkflowInstanceState: core.WorkflowInstanceStateActive,
 		Metadata:              metadata,
 		NewEvents:             []*history.Event{},
-		Queue:                 workflow.Queue(queue),
+		Queue:                 core.Queue(queue),
 	}
 
 	// If this instance has been rescued (lease expired) too many times, hand the task

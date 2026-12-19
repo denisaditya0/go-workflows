@@ -6,7 +6,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 // WorkflowTask represents work for one workflow execution slice.
@@ -15,7 +14,7 @@ type WorkflowTask struct {
 	ID string
 
 	// Queue is the queue of the workflow instance
-	Queue workflow.Queue
+	Queue core.Queue
 
 	// WorkflowInstance is the workflow instance that this task is for
 	WorkflowInstance *core.WorkflowInstance
@@ -50,7 +49,7 @@ type ActivityTask struct {
 	// ActivityID is the ID of the activity event
 	ActivityID string
 
-	Queue workflow.Queue
+	Queue core.Queue
 
 	WorkflowInstance *core.WorkflowInstance
 

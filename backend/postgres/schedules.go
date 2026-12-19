@@ -11,7 +11,7 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // Compile-time check that the Postgres backend hosts schedules.
@@ -300,7 +300,7 @@ func scanSchedule(row scheduleScanner) (*backend.Schedule, error) {
 		return nil, err
 	}
 
-	s.Queue = workflow.Queue(queue)
+	s.Queue = core.Queue(queue)
 	s.Overlap = backend.ScheduleOverlapPolicy(overlap)
 	s.Catchup = backend.ScheduleCatchupPolicy(catchup)
 	s.Cron = cron.String

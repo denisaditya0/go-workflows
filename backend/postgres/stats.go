@@ -7,7 +7,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error) {
@@ -71,7 +70,7 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 			return nil, fmt.Errorf("failed to scan active instances: %w", err)
 		}
 
-		s.PendingWorkflowTasks[workflow.Queue(queue)] = pendingInstances
+		s.PendingWorkflowTasks[core.Queue(queue)] = pendingInstances
 	}
 
 	if err := workflowRows.Err(); err != nil {
@@ -96,7 +95,7 @@ func (pb *postgresBackend) GetStats(ctx context.Context) (*backend.Stats, error)
 			return nil, fmt.Errorf("failed to scan active activities: %w", err)
 		}
 
-		s.PendingActivityTasks[workflow.Queue(queue)] = pendingActivities
+		s.PendingActivityTasks[core.Queue(queue)] = pendingActivities
 	}
 
 	if err := activityRows.Err(); err != nil {

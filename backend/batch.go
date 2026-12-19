@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // WorkflowTaskBatchGetter is implemented by backends that can atomically claim
@@ -13,7 +13,7 @@ import (
 type WorkflowTaskBatchGetter interface {
 	// GetWorkflowTasks claims up to limit ready workflow tasks, locking them for
 	// this worker. It returns an empty slice when no task is ready.
-	GetWorkflowTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*WorkflowTask, error)
+	GetWorkflowTasks(ctx context.Context, queues []core.Queue, limit int) ([]*WorkflowTask, error)
 }
 
 // ActivityTaskBatchGetter is implemented by backends that can atomically claim
@@ -21,5 +21,5 @@ type WorkflowTaskBatchGetter interface {
 type ActivityTaskBatchGetter interface {
 	// GetActivityTasks claims up to limit ready activity tasks, locking them for
 	// this worker. It returns an empty slice when no task is ready.
-	GetActivityTasks(ctx context.Context, queues []workflow.Queue, limit int) ([]*ActivityTask, error)
+	GetActivityTasks(ctx context.Context, queues []core.Queue, limit int) ([]*ActivityTask, error)
 }

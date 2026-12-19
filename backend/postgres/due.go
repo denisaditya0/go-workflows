@@ -9,7 +9,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 var (
@@ -72,7 +71,7 @@ func (pb *postgresBackend) NextWorkflowTaskDueForInstance(ctx context.Context, i
 // hint query only runs on the empty path, which is the only path that needs it.
 func (pb *postgresBackend) ClaimWorkflowTasks(
 	ctx context.Context,
-	queues []workflow.Queue,
+	queues []core.Queue,
 	limit int,
 ) (backend.TaskClaim[backend.WorkflowTask], error) {
 	tasks, err := pb.GetWorkflowTasks(ctx, queues, limit)
@@ -92,7 +91,7 @@ func (pb *postgresBackend) ClaimWorkflowTasks(
 // queues might succeed. Instances that are claimable right now are ignored: the
 // caller has just claimed, so an empty claim plus "due now" would only re-poll.
 // A zero time means nothing is scheduled to become claimable.
-func (pb *postgresBackend) nextWorkflowTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
+func (pb *postgresBackend) nextWorkflowTaskDue(ctx context.Context, queues []core.Queue) (time.Time, error) {
 	if len(queues) == 0 {
 		return time.Time{}, nil
 	}
@@ -156,7 +155,7 @@ func (pb *postgresBackend) nextWorkflowTaskDue(ctx context.Context, queues []wor
 // (a stuck activity) or a dead worker's.
 func (pb *postgresBackend) ClaimActivityTasks(
 	ctx context.Context,
-	queues []workflow.Queue,
+	queues []core.Queue,
 	limit int,
 ) (backend.TaskClaim[backend.ActivityTask], error) {
 	tasks, err := pb.GetActivityTasks(ctx, queues, limit)
@@ -172,7 +171,7 @@ func (pb *postgresBackend) ClaimActivityTasks(
 	return backend.TaskClaim[backend.ActivityTask]{NextDue: due}, nil
 }
 
-func (pb *postgresBackend) nextActivityTaskDue(ctx context.Context, queues []workflow.Queue) (time.Time, error) {
+func (pb *postgresBackend) nextActivityTaskDue(ctx context.Context, queues []core.Queue) (time.Time, error) {
 	if len(queues) == 0 {
 		return time.Time{}, nil
 	}

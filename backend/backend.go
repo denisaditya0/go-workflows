@@ -12,7 +12,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 var ErrInstanceNotFound = errors.New("workflow instance not found")
@@ -42,23 +41,23 @@ type PoolConfigReporter interface {
 //go:generate mockery --name=Backend --inpackage
 type Backend interface {
 	// CreateWorkflowInstance creates a new workflow instance
-	CreateWorkflowInstance(ctx context.Context, instance *workflow.Instance, event *history.Event) error
+	CreateWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, event *history.Event) error
 
 	// CancelWorkflowInstance cancels a running workflow instance
-	CancelWorkflowInstance(ctx context.Context, instance *workflow.Instance, cancelEvent *history.Event) error
+	CancelWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance, cancelEvent *history.Event) error
 
 	// RemoveWorkflowInstance removes a workflow instance
-	RemoveWorkflowInstance(ctx context.Context, instance *workflow.Instance) error
+	RemoveWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) error
 
 	// RemoveWorkflowInstances removes multiple workflow instances
 	RemoveWorkflowInstances(ctx context.Context, options ...RemovalOption) error
 
 	// GetWorkflowInstanceState returns the state of the given workflow instance
-	GetWorkflowInstanceState(ctx context.Context, instance *workflow.Instance) (core.WorkflowInstanceState, error)
+	GetWorkflowInstanceState(ctx context.Context, instance *core.WorkflowInstance) (core.WorkflowInstanceState, error)
 
 	// GetWorkflowInstanceHistory returns the workflow history for the given instance. When lastSequenceID
 	// is given, only events after that event are returned. Otherwise the full history is returned.
-	GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error)
+	GetWorkflowInstanceHistory(ctx context.Context, instance *core.WorkflowInstance, lastSequenceID *int64) ([]*history.Event, error)
 
 	// SignalWorkflow signals a running workflow instance
 	//
@@ -66,13 +65,13 @@ type Backend interface {
 	SignalWorkflow(ctx context.Context, instanceID string, event *history.Event) error
 
 	// PrepareWorkflowQueues prepares workflow queues for later consumption using this backend instane
-	PrepareWorkflowQueues(ctx context.Context, queues []workflow.Queue) error
+	PrepareWorkflowQueues(ctx context.Context, queues []core.Queue) error
 
 	// PrepareActivityQueues prepares activity queues for later consumption using this backend instance
-	PrepareActivityQueues(ctx context.Context, queues []workflow.Queue) error
+	PrepareActivityQueues(ctx context.Context, queues []core.Queue) error
 
 	// GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
-	GetWorkflowTask(ctx context.Context, queues []workflow.Queue) (*WorkflowTask, error)
+	GetWorkflowTask(ctx context.Context, queues []core.Queue) (*WorkflowTask, error)
 
 	// ExtendWorkflowTask extends the lock of a workflow task
 	ExtendWorkflowTask(ctx context.Context, task *WorkflowTask) error
@@ -87,7 +86,7 @@ type Backend interface {
 		executedEvents, activityEvents, timerEvents []*history.Event, workflowEvents []*history.WorkflowEvent) error
 
 	// GetActivityTask returns a pending activity task or nil if there are no pending activities
-	GetActivityTask(ctx context.Context, queues []workflow.Queue) (*ActivityTask, error)
+	GetActivityTask(ctx context.Context, queues []core.Queue) (*ActivityTask, error)
 
 	// ExtendActivityTask extends the lock of an activity task
 	ExtendActivityTask(ctx context.Context, task *ActivityTask) error

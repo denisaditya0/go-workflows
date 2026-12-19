@@ -62,8 +62,9 @@ row 0  nouns and DSL                     core          workflow
 names the change that removes it. New edges fail immediately, and a listed edge
 that disappears fails until its entry is deleted.
 
-- `backend -> workflow`, `backend/postgres -> workflow` — replace `workflow.Queue`/
-  `Instance` with the `core` aliases.
+- `backend -> workflow` — `backend.Options.ContextPropagators` carries the
+  authoring API's `ContextPropagator`; move propagation config to the
+  client/worker options.
 - `scheduler -> client` — the scheduler builds its own client instead of a `Starter`.
 - `dashboard -> worker`, `dashboard -> scheduler` — runtime controls take concrete
   types instead of narrow interfaces.

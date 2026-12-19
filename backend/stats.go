@@ -1,15 +1,15 @@
 package backend
 
-import "github.com/denisaditya0/go-workflows/workflow"
+import "github.com/denisaditya0/go-workflows/core"
 
 type Stats struct {
 	ActiveWorkflowInstances int64
 
 	// PendingActivities are the number of activities that are currently in the queue,
 	// waiting to be processed by a worker
-	PendingActivityTasks map[workflow.Queue]int64
+	PendingActivityTasks map[core.Queue]int64
 
 	// PendingWorkflowTasks are the number of workflow tasks that are currently in the queue,
 	// waiting to be processed by a worker
-	PendingWorkflowTasks map[workflow.Queue]int64
+	PendingWorkflowTasks map[core.Queue]int64
 }

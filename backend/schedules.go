@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 // ErrScheduleNotFound is returned when a schedule does not exist.
@@ -58,7 +58,7 @@ type Schedule struct {
 
 	// Queue is the queue the created workflow instances are placed on. Defaults to
 	// the default queue.
-	Queue workflow.Queue
+	Queue core.Queue
 
 	// Inputs are the pre-encoded arguments passed to the workflow.
 	Inputs []payload.Payload
