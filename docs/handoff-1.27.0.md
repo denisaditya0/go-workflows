@@ -154,9 +154,21 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   execution the same way); the lever is pinning an executor until its next due
   task, reusing the claim's due-time hint, with a bounded pin window.
   Implementation needs benchmarks and a new cache TTL-refresh API.
-- Still open: per-queue weighted claiming (#15 remainder), #19 single-statement
-  heartbeats/reads (`docs/design-heartbeat-path.md`), #21 command pruning
-  (`docs/design-command-pruning.md`).
+- **#19 heartbeat / read path — DONE.** `ExtendActivityTask` /
+  `ExtendWorkflowTask` are single `UPDATE`s (no `BEGIN`/`COMMIT`);
+  `RecordActivityHeartbeat` was already one statement; single-statement reads
+  (history page, terminal event, instance list/detail, `GetStats`) no longer open
+  transactions. `GetStats`' READ COMMITTED transaction never provided
+  cross-statement consistency anyway; its 2s cache is the budget. Promoted-column
+  helpers accept `*sql.DB` or `*sql.Tx` via a small interface.
+- **#21 command pruning — DONE.** Resolved commands are removed (ordered slice
+  with nil holes + eager compaction) once their resolving event is consumed;
+  abandoned activity attempts keep only a bounded FIFO tombstone
+  (`maxAbandonedCommands = 4096`) so late completions stay deterministic. Tests:
+  `internal/workflowstate/workflowstate_test.go` plus updated executor
+  timeout/sub-workflow expectations.
+- Still open: #14 replay cost (`docs/design-replay-cost.md`) and #15 per-queue
+  weighted claiming for user queues (needs `EXPLAIN` on a real backlog).
 - Skipped deliberately: #6 (sslmode) and #10 (MaxHistoryBytes default).
 
 ### What shipped 1.21–1.27 (do NOT redo)
