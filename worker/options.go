@@ -92,9 +92,11 @@ type Options struct {
 	Scheduler *scheduler.Options
 
 	// DrainTimeout bounds how long WaitForCompletion waits for in-flight tasks to
-	// finish before canceling them during shutdown. It applies to each worker, so a
-	// worker with both workflow and activity task workers may take up to twice this
-	// long to drain. 0 (the default) waits indefinitely.
+	// finish before canceling them during shutdown. Canceled tasks then get a
+	// bounded grace (at most 5s) to unwind; anything still running after that is
+	// abandoned and logged, so shutdown always completes. It applies to each
+	// worker, so a worker with both workflow and activity task workers may take
+	// up to twice this long to drain. 0 (the default) waits indefinitely.
 	DrainTimeout time.Duration
 
 	// TaskTimeout bounds how long a single workflow or activity task may run,

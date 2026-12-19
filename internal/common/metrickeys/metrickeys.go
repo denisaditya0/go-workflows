@@ -11,6 +11,10 @@ const (
 	WorkflowTaskDelay     = Prefix + "workflow.task.time_in_queue"
 	WorkflowTaskFailed    = Prefix + "workflow.task.failed"
 
+	// TaskPanic counts tasks whose processing panicked. The panic is recovered
+	// (the worker stays alive) and the task is left for the lease/retry path.
+	TaskPanic = Prefix + "worker.task.panic"
+
 	WorkflowInstanceCacheSize     = Prefix + "workflow.cache.size"
 	WorkflowInstanceCacheEviction = Prefix + "workflow.cache.eviction"
 

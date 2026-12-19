@@ -85,6 +85,16 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   instead of joining `pending_events`, so one instance with several visible
   events (a signal burst, timer plus signal) is one claimable task, not one per
   event. Test: `backend/postgres/stats_test.go`.
+- **P1 #17/#18 shutdown and panics — DONE.** `WaitForCompletion` cancels
+  in-flight tasks at `DrainTimeout`, gives them a bounded grace (<=5s), then
+  returns with an abandonment warning instead of blocking forever. A panic in
+  task processing (workflow/activity code, middleware, backend) is recovered at
+  the dispatcher boundary, logged with its stack, counted as
+  `workflows.worker.task.panic`, and the task is left for the lease/retry path;
+  the worker keeps running. Tests: `internal/workerengine/robustness_test.go`.
+- Still open: P1 security (#6, #9-#13), history replay/O(history²) (#14),
+  head-of-line blocking (#15), N+1/transactions (#19), abandoned-activity
+  accounting (#5), unbounded in-memory growth (#21) and the smaller items (#22).
 
 ### What shipped 1.21–1.27 (do NOT redo)
 

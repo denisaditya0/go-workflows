@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/middleware"
 )
 
@@ -63,7 +65,15 @@ type Worker[Task, TaskResult any] struct {
 	// stuckReplacements counts stuck tasks that were granted a replacement slot
 	// and are still running. Bounded by options.MaxStuckReplacements.
 	stuckReplacements atomic.Int32
+
+	// inFlight counts tasks currently executing in the dispatcher. Used to report
+	// how many were abandoned when a drain timeout gives up.
+	inFlight atomic.Int32
 }
+
+// maxDrainGrace bounds how long shutdown waits for canceled tasks to unwind after
+// DrainTimeout has already elapsed. A task that ignores cancellation is abandoned.
+const maxDrainGrace = 5 * time.Second
 
 type WorkerOptions struct {
 	Pollers int
@@ -213,9 +223,27 @@ func (w *Worker[Task, TaskResult]) WaitForCompletion() error {
 			timer.Stop()
 		case <-timer.C:
 			w.logger.Warn("shutdown drain timeout exceeded; canceling in-flight tasks",
-				"drain_timeout", w.options.DrainTimeout)
+				"drain_timeout", w.options.DrainTimeout, "in_flight", w.inFlight.Load())
+
 			w.drainCancel()
-			<-w.dispatcherDone
+
+			// Canceled tasks get a bounded grace to unwind. A task that ignores
+			// cancellation (a stuck activity, a buggy middleware) must not block
+			// shutdown forever, so give up and report what was abandoned.
+			grace := w.options.DrainTimeout
+			if grace <= 0 || grace > maxDrainGrace {
+				grace = maxDrainGrace
+			}
+
+			graceTimer := time.NewTimer(grace)
+			defer graceTimer.Stop()
+
+			select {
+			case <-w.dispatcherDone:
+			case <-graceTimer.C:
+				w.logger.Error("in-flight tasks did not stop after drain timeout; abandoning them",
+					"abandoned", w.inFlight.Load(), "grace", grace)
+			}
 		}
 	} else {
 		<-w.dispatcherDone
@@ -485,6 +513,13 @@ func (w *Worker[Task, TaskResult]) dispatcher() {
 		go func(t *Task) {
 			defer wg.Done()
 
+			w.inFlight.Add(1)
+			defer w.inFlight.Add(-1)
+			// A panic in task code, middleware or the backend must fail this task,
+			// not the worker process. The task is left uncompleted; its lease
+			// expires and the normal retry/quarantine path applies.
+			defer w.recoverTaskPanic(w.drainCtx, t)
+
 			var released atomic.Bool
 			releaseSlot := func() {
 				if released.CompareAndSwap(false, true) {
@@ -519,6 +554,27 @@ func (w *Worker[Task, TaskResult]) dispatcher() {
 
 	// Then notify anyone waiting for this that the dispatcher is done.
 	w.dispatcherDone <- struct{}{}
+}
+
+// recoverTaskPanic converts a panic in task processing (workflow/activity code
+// that escaped, middleware, or a backend call) into a logged failure. The task
+// is left uncompleted, so its lease expires and the normal retry/quarantine path
+// takes over - the same recovery a crashed process would get, without taking the
+// whole worker down.
+func (w *Worker[Task, TaskResult]) recoverTaskPanic(ctx context.Context, t *Task) {
+	r := recover()
+	if r == nil {
+		return
+	}
+
+	w.logger.ErrorContext(ctx, "task panicked; keeping the worker alive",
+		"panic", fmt.Sprint(r),
+		"stack", string(debug.Stack()),
+	)
+
+	if w.metrics != nil {
+		w.metrics.Counter(metrickeys.TaskPanic, metrics.Tags{}, 1)
+	}
 }
 
 func (w *Worker[Task, TaskResult]) handle(ctx context.Context, t *Task) error {
