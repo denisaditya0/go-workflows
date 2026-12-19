@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/args"
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
+	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/stretchr/testify/require"
@@ -165,6 +168,64 @@ func TestExecutor_ExecuteActivity(t *testing.T) {
 			tt.result(t, got, err)
 		})
 	}
+}
+
+// countingMetrics records counters only; it exists to assert the abandoned
+// attempt metric without pulling in a metrics implementation.
+type countingMetrics struct {
+	mu     sync.Mutex
+	counts map[string]int64
+}
+
+func (m *countingMetrics) Counter(name string, _ metrics.Tags, value int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.counts == nil {
+		m.counts = make(map[string]int64)
+	}
+	m.counts[name] += value
+}
+
+func (m *countingMetrics) Distribution(string, metrics.Tags, float64) {}
+func (m *countingMetrics) Gauge(string, metrics.Tags, int64)          {}
+func (m *countingMetrics) Timing(string, metrics.Tags, time.Duration) {
+}
+func (m *countingMetrics) WithTags(metrics.Tags) metrics.Client { return m }
+
+func (m *countingMetrics) value(name string) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.counts[name]
+}
+
+// TestExecutor_AbandonedAttemptIsCounted verifies a hung activity that outlives
+// its deadline is logged and counted, since the goroutine cannot be stopped.
+func TestExecutor_AbandonedAttemptIsCounted(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+
+	hung := func(context.Context) error {
+		<-release
+		return nil
+	}
+
+	r := registry.New()
+	require.NoError(t, r.RegisterActivity(hung))
+
+	mc := &countingMetrics{}
+	e := NewExecutor(slog.Default(), converter.DefaultConverter, nil, r, nil, WithMetrics(mc))
+
+	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+		ID:               uuid.New().String(),
+		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
+		Event: history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled,
+			&history.ActivityScheduledAttributes{
+				Name:                fn.Name(hung),
+				StartToCloseTimeout: 10 * time.Millisecond,
+			}),
+	})
+	require.Error(t, err)
+	require.Equal(t, int64(1), mc.value(metrickeys.ActivityTaskAbandoned))
 }
 
 // TestExecutor_ExecuteActivity_CanceledContextDoesNotRun verifies an activity is

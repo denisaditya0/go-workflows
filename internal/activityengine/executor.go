@@ -11,8 +11,10 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/backend/metrics"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/internal/args"
+	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/registry"
 	wf "github.com/denisaditya0/go-workflows/workflow"
@@ -24,6 +26,18 @@ type Executor struct {
 	propagators []wf.ContextPropagator
 	r           *registry.Registry
 	heartbeat   backend.ActivityHeartbeatRecorder
+	metrics     metrics.Client
+}
+
+// Option configures an activity Executor.
+type Option func(*Executor)
+
+// WithMetrics attaches a metrics client. It is used to count abandoned attempts
+// (see metrickeys.ActivityTaskAbandoned).
+func WithMetrics(m metrics.Client) Option {
+	return func(e *Executor) {
+		e.metrics = m
+	}
 }
 
 func NewExecutor(
@@ -32,14 +46,21 @@ func NewExecutor(
 	propagators []wf.ContextPropagator,
 	r *registry.Registry,
 	heartbeat backend.ActivityHeartbeatRecorder,
+	opts ...Option,
 ) *Executor {
-	return &Executor{
+	e := &Executor{
 		logger:      logger,
 		converter:   converter,
 		propagators: propagators,
 		r:           r,
 		heartbeat:   heartbeat,
 	}
+
+	for _, opt := range opts {
+		opt(e)
+	}
+
+	return e
 }
 
 func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTask) (payload.Payload, error) {
@@ -157,6 +178,19 @@ func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTa
 		select {
 		case <-done:
 		default:
+			// The activity goroutine is still running. Go has no way to stop it,
+			// so the attempt is abandoned rather than canceled: count and log it
+			// so a leaked goroutine or duplicate side effect is visible.
+			if e.metrics != nil {
+				e.metrics.Counter(metrickeys.ActivityTaskAbandoned,
+					metrics.Tags{metrickeys.ActivityName: a.Name}, 1)
+			}
+			e.logger.Warn("activity attempt abandoned; it may still be running",
+				"activity", a.Name,
+				"attempt", a.Attempt,
+				"reason", activityCtx.Err(),
+			)
+
 			if errors.Is(activityCtx.Err(), context.DeadlineExceeded) {
 				return nil, workflowerrors.NewTimeoutError(fmt.Sprintf(
 					"activity %q exceeded its start-to-close timeout of %s (attempt %d)",

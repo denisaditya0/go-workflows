@@ -23,6 +23,11 @@ const (
 	ActivityTaskProcessed = Prefix + "activity.task.processed"
 	ActivityTaskDelay     = Prefix + "activity.task.time_in_queue"
 
+	// ActivityTaskAbandoned counts attempts whose deadline/cancellation returned
+	// while the activity goroutine was still running. Go cannot stop it, so the
+	// attempt may keep running (and producing side effects) until it returns.
+	ActivityTaskAbandoned = Prefix + "activity.task.abandoned"
+
 	// Task notification listener (LISTEN/NOTIFY)
 	NotifyListenerConnected  = Prefix + "notify.listener.connected"
 	NotifyListenerReconnects = Prefix + "notify.listener.reconnects"

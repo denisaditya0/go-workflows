@@ -32,7 +32,14 @@ func NewActivityWorker(
 		hb = r
 	}
 
-	ae := activityengine.NewExecutor(b.Options().Logger, b.Options().Converter, b.Options().ContextPropagators, registry, hb)
+	ae := activityengine.NewExecutor(
+		b.Options().Logger,
+		b.Options().Converter,
+		b.Options().ContextPropagators,
+		registry,
+		hb,
+		activityengine.WithMetrics(b.Metrics()),
+	)
 
 	tw := &ActivityTaskWorker{
 		backend:              b,
