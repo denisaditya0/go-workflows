@@ -63,6 +63,36 @@ func TestOptions_ApplyPoolDefaults(t *testing.T) {
 	}
 }
 
+func TestOptions_ConfigurePoolHookWins(t *testing.T) {
+	// sql.Open is lazy, so no server is needed to exercise pool configuration.
+	db, err := sql.Open("pgx", "postgres://u:p@localhost:5432/db?sslmode=disable")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+
+	// PostgresOptions is the raw escape hatch and runs after the defaults/typed
+	// options, so a hook that sets the pool itself is not overwritten.
+	o := &options{
+		PostgresOptions: func(db *sql.DB) {
+			db.SetMaxOpenConns(7)
+			db.SetMaxIdleConns(3)
+		},
+	}
+	o.configurePool(db)
+
+	if got := db.Stats().MaxOpenConnections; got != 7 {
+		t.Errorf("MaxOpenConnections = %d, want 7 from the PostgresOptions hook", got)
+	}
+
+	// Without a hook, the default still applies.
+	o2 := &options{}
+	o2.configurePool(db)
+	if got := db.Stats().MaxOpenConnections; got != DefaultMaxOpenConns {
+		t.Errorf("default MaxOpenConnections = %d, want %d", got, DefaultMaxOpenConns)
+	}
+}
+
 func TestOptions_ValidatePool(t *testing.T) {
 	neg := -1
 	dur := -time.Second

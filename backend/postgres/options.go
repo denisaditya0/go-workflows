@@ -165,6 +165,17 @@ const (
 
 // applyPool applies connection-pool limits to db. Explicit options win;
 // otherwise the Default* bounds above apply.
+// configurePool applies pool limits and then the raw PostgresOptions hook. The
+// hook runs last, so a caller that configures the pool there
+// (db.SetMaxOpenConns etc.) is not overwritten by the defaults or typed options.
+func (o *options) configurePool(db *sql.DB) {
+	o.applyPool(db)
+
+	if o.PostgresOptions != nil {
+		o.PostgresOptions(db)
+	}
+}
+
 func (o *options) applyPool(db *sql.DB) {
 	if o.MaxOpenConns != nil {
 		db.SetMaxOpenConns(*o.MaxOpenConns)

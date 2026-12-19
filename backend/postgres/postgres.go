@@ -83,10 +83,7 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 		panic(err)
 	}
 
-	if options.PostgresOptions != nil {
-		options.PostgresOptions(db)
-	}
-	options.applyPool(db)
+	options.configurePool(db)
 
 	b := &postgresBackend{
 		dsn:            dsn,
