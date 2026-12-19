@@ -117,6 +117,10 @@ run a worker against the same database (or queue) for the created instances.
 
 - `NextRunAt` is stored as an absolute UTC timestamp; the time zone only affects
   cron evaluation.
+- An idle loop sleeps until the next due schedule or lease expiry
+  (`backend.ScheduleDueReporter`), capped at one hour; a schedule create, update
+  or trigger signals work-ready and wakes it immediately. Without the hint it
+  falls back to `ScheduleOptions.PollInterval`.
 - A fire creates an instance with ID `<scheduleID>-<base36(unixNano)>`, so the
   same schedule + fire time always maps to the same instance.
 - `OverlapSkip` (default): if the instance from the previous fire is still

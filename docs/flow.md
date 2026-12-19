@@ -23,8 +23,8 @@ row 0  nouns and DSL                     core          workflow
 - `backend` — the persistence and task-queue contract, plus optional capability
   interfaces (claim, paging, terminate, schedules, maintenance, visibility).
 - `workflow` — what users write: activities, futures, timers, signals, subworkflows.
-- `internal/*` — deterministic replay, the claim/execute loops, and the schedule
-  firing loop.
+- `internal/*` — deterministic replay, the claim/execute loops, the schedule
+  firing loop, and the shared idle wait (`internal/pollwait`).
 - `client` — control plane writes and schedule definitions; `worker` — pulls work
   and runs it.
 - `diag` / `dashboard` — presentation only.

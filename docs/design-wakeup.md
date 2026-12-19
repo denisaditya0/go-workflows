@@ -111,9 +111,10 @@ wake  = notify signal || sleep elapsed
 - The poller no longer implements any of this; it asks `awaitIdle` and either
   polls again (signal/timer) or resets its budget.
 
-Phase 1 (implemented) puts that in `internal/workerengine/wakeup.go`:
-`nextRescanBudget`, `idleDeadline`, `awaitIdle`. `worker.go` keeps only the
-claim/dispatch loop.
+Phase 1 (implemented) lives in `internal/pollwait`:
+`Waiter.NextBudget`, `Waiter.Wait`, `Waiter.Await`. The worker implements
+`wakeup.go` as a thin adapter (due hint + rate-limit token) and `worker.go` keeps
+only the claim/dispatch loop. The schedule loop uses the same waiter.
 
 ### Phase 2 (implemented): the claim carries the hint
 
@@ -139,6 +140,22 @@ The remaining cost is one extra query on the empty path when something is
 scheduled in the future. That is the price of not deriving the hint twice, and
 it is index-backed by `idx_pending_events_inid_exid_visible_at_schedule_event_id`
 / `idx_activities_locked_until_queue`.
+
+### Phase 2b (implemented): the schedule loop gets the same hint
+
+The schedule engine used a fixed ticker. It now asks
+`backend.ScheduleDueReporter.NextScheduleDue`, which returns the earliest of:
+
+- the next `next_run_at` among enabled schedules that are not currently leased,
+  and
+- the earliest `locked_until` lease expiry, so a crashed fire is retried promptly.
+
+The Postgres query is one indexed `MIN` over `schedules`. The loop passes the
+hint to the same `pollwait.Waiter` with `DueCanExtend: true`: it sleeps until the
+next fire when one is visible, capped at one hour as a safety net, and falls back
+to `PollInterval` when the store cannot report. Schedule writes (create, update,
+delete/trigger) signal the work-ready channel, so a schedule added now is fired
+now rather than at the next tick.
 
 ### Phase 3 (only if scale demands): a dispatcher
 
