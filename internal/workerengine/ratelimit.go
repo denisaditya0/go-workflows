@@ -187,6 +187,42 @@ func (l *rateLimiter) consume(q core.Queue, now time.Time) {
 	}
 }
 
+// nextTokenWait reports how long until a queue with an empty bucket can start
+// another task. It returns 0 when no given queue is throttled, so the caller can
+// keep its normal idle wait.
+func (l *rateLimiter) nextTokenWait(queues []core.Queue, now time.Time) time.Duration {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	var wait time.Duration
+
+	for _, q := range queues {
+		b, limited := l.buckets[q]
+		if !limited {
+			continue
+		}
+
+		b.mu.Lock()
+		b.refill(now)
+
+		var d time.Duration
+		if b.tokens < 1 && b.rate > 0 {
+			d = time.Duration((1 - b.tokens) / b.rate * float64(time.Second))
+		}
+		b.mu.Unlock()
+
+		if d <= 0 {
+			continue
+		}
+
+		if wait == 0 || d < wait {
+			wait = d
+		}
+	}
+
+	return wait
+}
+
 // waitForRateLimit sleeps briefly so a fully throttled poll loop does not spin.
 func waitForRateLimit(ctx context.Context) error {
 	timer := time.NewTimer(rateLimitWait)

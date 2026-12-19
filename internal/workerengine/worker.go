@@ -27,6 +27,21 @@ type TaskWorker[Task, Result any] interface {
 	Complete(context.Context, *Result, *Task) error
 }
 
+// taskDueReporter is implemented by task workers whose backend can report when
+// the next task may become claimable. The poller sleeps exactly until then
+// instead of the idle backoff, which would otherwise delay timers, retry sleeps
+// and reclaimed leases by up to MaxPollingInterval.
+type taskDueReporter interface {
+	nextDue(ctx context.Context, queues []core.Queue) (time.Time, error)
+}
+
+// rateLimitWaiter is implemented by task workers that gate claims with a local
+// token bucket. The poller waits for the next token instead of backing off past
+// it, so a low-rate queue is not reduced to one poll per backoff interval.
+type rateLimitWaiter interface {
+	nextTokenWait(queues []core.Queue, now time.Time) time.Duration
+}
+
 type Worker[Task, TaskResult any] struct {
 	options *WorkerOptions
 
@@ -338,9 +353,16 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 			}
 		}
 
-		// Wait before next poll attempt
-		if currentInterval > 0 {
-			timer.Reset(currentInterval)
+		// Wait before next poll attempt. A successful empty poll is shortened to
+		// the moment work can actually appear; a failed poll keeps the full
+		// backoff so a database outage is not hammered.
+		wait := currentInterval
+		if err == nil {
+			wait = w.idleWakeWait(ctx, wait)
+		}
+
+		if wait > 0 {
+			timer.Reset(wait)
 			select {
 			case <-timer.C:
 			case <-w.ready:
@@ -404,6 +426,54 @@ func (w *Worker[Task, TaskResult]) backoff(current time.Duration) time.Duration 
 		next = w.options.MaxPollingInterval
 	}
 	return next
+}
+
+// minIdleWait is the floor for a shortened idle wait. A due time that has
+// already passed (or a nearly refilled rate-limit token) must not turn the
+// poller into a hot loop.
+const minIdleWait = 10 * time.Millisecond
+
+// idleWakeWait shortens an idle wait to the earliest moment work can become
+// claimable: the backend's next due time (future timers, retry sleeps, expired
+// leases) or a rate-limit token refill. It never lengthens the wait, so the
+// adaptive backoff still decides how often an idle worker polls.
+func (w *Worker[Task, TaskResult]) idleWakeWait(ctx context.Context, wait time.Duration) time.Duration {
+	if wait <= 0 {
+		return wait
+	}
+
+	queues := w.activeQueues()
+	if len(queues) == 0 {
+		return wait
+	}
+
+	now := time.Now()
+
+	// Only consult the backend when a backoff could actually delay the work; a
+	// fixed poll interval already bounds the delay and needs no extra query.
+	if w.options.MaxPollingInterval > 0 {
+		if due, ok := w.tw.(taskDueReporter); ok {
+			if next, err := due.nextDue(ctx, queues); err == nil && !next.IsZero() {
+				if d := next.Sub(now); d < wait {
+					wait = d
+				}
+			} else if err != nil {
+				w.logger.DebugContext(ctx, "could not determine next task due time", "error", err)
+			}
+		}
+	}
+
+	if rl, ok := w.tw.(rateLimitWaiter); ok {
+		if d := rl.nextTokenWait(queues, now); d > 0 && d < wait {
+			wait = d
+		}
+	}
+
+	if wait < minIdleWait {
+		wait = minIdleWait
+	}
+
+	return wait
 }
 
 // taskReady returns the backend's task-ready signal channel, or nil if the backend

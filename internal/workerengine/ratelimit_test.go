@@ -177,3 +177,22 @@ func TestActivityTaskWorker_Get_UnlimitedQueuePassesThrough(t *testing.T) {
 
 	mb.AssertExpectations(t)
 }
+
+// TestRateLimiter_NextTokenWait verifies the wait is the time until the next
+// token for throttled queues, and zero when nothing is throttled.
+func TestRateLimiter_NextTokenWait(t *testing.T) {
+	now := time.Now()
+	rl := newRateLimiter(map[core.Queue]RateLimit{
+		"limited": {PerSecond: 10, Burst: 1},
+	}, now)
+
+	require.Zero(t, rl.nextTokenWait([]core.Queue{"limited"}, now), "a full bucket needs no wait")
+
+	rl.consume("limited", now)
+
+	wait := rl.nextTokenWait([]core.Queue{"limited"}, now)
+	require.GreaterOrEqual(t, wait, 50*time.Millisecond)
+	require.LessOrEqual(t, wait, 150*time.Millisecond, "10/s refills one token in ~100ms")
+
+	require.Zero(t, rl.nextTokenWait([]core.Queue{"unlimited"}, now), "unlimited queues never wait")
+}

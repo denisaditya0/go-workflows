@@ -276,6 +276,18 @@ func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *backend.WorkflowTa
 	return wtw.backend.ExtendWorkflowTask(ctx, t)
 }
 
+// nextDue implements taskDueReporter. It reports when a workflow task may next
+// become claimable (future timer visibility, retry sleeps, or an expiring lease)
+// when the backend can tell us.
+func (wtw *WorkflowTaskWorker) nextDue(ctx context.Context, queues []core.Queue) (time.Time, error) {
+	r, ok := wtw.backend.(backend.WorkflowTaskDueReporter)
+	if !ok {
+		return time.Time{}, nil
+	}
+
+	return r.NextWorkflowTaskDue(ctx, queues)
+}
+
 func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.WorkflowTask, error) {
 	t, err := wtw.backend.GetWorkflowTask(ctx, queues)
 	if err != nil {
