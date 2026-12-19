@@ -50,8 +50,12 @@ no-code UI). See `AGENTS.md` for build/test/lint commands and durations.
   `docs/release-notes/TEMPLATE.md` and a release-notes backfill;
   `samples/demo` (dashboard + diag on one port); `GetBackend` split into
   `GetBackend`/`NewBackend`.
-- Still open from P0: #1 poll backoff vs. time-based wakeups, dashboard
-  CSRF/fail-close, scheduler catch-up cap, `GetStats` `EXISTS` fix.
+- Also delivered: dashboard state-change hardening (same-origin check,
+  `ActionGuard` hook, `application/json` requirement, trailing-data rejection,
+  one-time no-auth warning) and the scheduler catch-up fast-forward (O(1)
+  interval skipping, next cron occurrence after now, 1ms interval floor).
+- Still open from P0: #1 poll backoff vs. time-based wakeups, pending-signal
+  caps and the per-claim `LIMIT` (#2), and the `GetStats` duplicate-count fix.
 
 ### What shipped 1.21–1.27 (do NOT redo)
 
