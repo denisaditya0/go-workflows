@@ -97,6 +97,23 @@ type Backend interface {
 	GetWorkflowInstancesFiltered(ctx context.Context, filter InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*WorkflowInstanceRef, error)
 }
 
+// InstanceCursor is a keyset position for the instance list. It carries the
+// sort key (created_at) as well as the instance/execution IDs, so a page can
+// resume after a row that has since been deleted (for example by retention or
+// ContinueAsNew cleanup) instead of silently ending pagination.
+type InstanceCursor struct {
+	CreatedAt   time.Time
+	InstanceID  string
+	ExecutionID string
+}
+
+// InstanceCursorPager is implemented by backends that can resume an instance
+// listing from an explicit cursor. Prefer it over
+// GetWorkflowInstancesFiltered when the cursor row may no longer exist.
+type InstanceCursorPager interface {
+	GetWorkflowInstancesAfter(ctx context.Context, filter InstanceFilter, cursor *InstanceCursor, count int) ([]*WorkflowInstanceRef, error)
+}
+
 // InstanceFilter narrows the instance list. Zero value = no filtering.
 type InstanceFilter struct {
 	// State, when non-nil, restricts to that workflow instance state

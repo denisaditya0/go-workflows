@@ -151,7 +151,7 @@ func (pb *postgresBackend) selectFinishedInstancePairs(ctx context.Context, befo
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	rows, err := pb.db.QueryContext(ctx,
-		"SELECT instance_id, execution_id FROM instances WHERE completed_at < $1 ORDER BY id LIMIT $2",
+		"SELECT instance_id, execution_id FROM instances WHERE completed_at < $1 ORDER BY completed_at, id LIMIT $2",
 		before, limit)
 	if err != nil {
 		return nil, err

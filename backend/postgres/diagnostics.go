@@ -86,6 +86,22 @@ func (pb *postgresBackend) GetWorkflowInstances(ctx context.Context, afterInstan
 }
 
 func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error) {
+	var cursor *diag.InstanceCursor
+	if afterInstanceID != "" {
+		cursor = &diag.InstanceCursor{InstanceID: afterInstanceID, ExecutionID: afterExecutionID}
+	}
+
+	return pb.listWorkflowInstances(ctx, filter, cursor, count)
+}
+
+// GetWorkflowInstancesAfter implements diag.InstanceCursorPager. The cursor
+// carries created_at, so paging survives the cursor row being deleted (retention,
+// ContinueAsNew cleanup) or a new execution being inserted for the instance.
+func (pb *postgresBackend) GetWorkflowInstancesAfter(ctx context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, count int) ([]*diag.WorkflowInstanceRef, error) {
+	return pb.listWorkflowInstances(ctx, filter, cursor, count)
+}
+
+func (pb *postgresBackend) listWorkflowInstances(ctx context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, count int) ([]*diag.WorkflowInstanceRef, error) {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
 	tx, err := pb.db.BeginTx(ctx, nil)
@@ -105,15 +121,26 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 		return "$" + strconv.Itoa(len(args))
 	}
 
-	// Keyset pagination: rows ordered by (created_at DESC, instance_id DESC); return
-	// everything strictly "after" the cursor row. The cursor's created_at is resolved
-	// via a subquery so the caller only needs to pass instance_id + execution_id.
-	if afterInstanceID != "" {
-		cur := param(afterInstanceID)
-		curExec := param(afterExecutionID)
-		sub := "(SELECT created_at FROM instances WHERE instance_id = " + cur + " AND execution_id = " + curExec + ")"
-		conds = append(conds,
-			"(i.created_at < "+sub+" OR (i.created_at = "+sub+" AND i.instance_id < "+cur+"))")
+	// Keyset pagination over (created_at DESC, instance_id DESC, execution_id
+	// DESC). A cursor that carries created_at needs no lookup, so it survives the
+	// cursor row being deleted; the legacy instance/execution-only form resolves
+	// created_at with a subquery and cannot continue past a deleted cursor.
+	if cursor != nil && cursor.InstanceID != "" {
+		if !cursor.CreatedAt.IsZero() {
+			at := param(cursor.CreatedAt)
+			id := param(cursor.InstanceID)
+			exec := param(cursor.ExecutionID)
+			conds = append(conds,
+				"(i.created_at < "+at+" OR (i.created_at = "+at+" AND (i.instance_id < "+id+
+					" OR (i.instance_id = "+id+" AND i.execution_id < "+exec+"))))")
+		} else {
+			cur := param(cursor.InstanceID)
+			curExec := param(cursor.ExecutionID)
+			sub := "(SELECT created_at FROM instances WHERE instance_id = " + cur + " AND execution_id = " + curExec + ")"
+			conds = append(conds,
+				"(i.created_at < "+sub+" OR (i.created_at = "+sub+" AND (i.instance_id < "+cur+
+					" OR (i.instance_id = "+cur+" AND i.execution_id < "+curExec+"))))")
+		}
 	}
 
 	if filter.State != nil {
@@ -148,7 +175,7 @@ func (pb *postgresBackend) GetWorkflowInstancesFiltered(ctx context.Context, fil
 	query := `SELECT ` + diagInstanceColumns + `
 		FROM instances i
 		` + where + `
-		ORDER BY i.created_at DESC, i.instance_id DESC
+		ORDER BY i.created_at DESC, i.instance_id DESC, i.execution_id DESC
 		LIMIT ` + limitParam
 
 	rows, err := tx.QueryContext(ctx, query, args...)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
@@ -86,8 +87,30 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 		filter.QuarantinedOnly = true
 	}
 
-	items, err := d.opts.Reader.GetWorkflowInstancesFiltered(
-		r.Context(), filter, q.Get("after_instance"), q.Get("after_execution"), count)
+	var (
+		items []*diag.WorkflowInstanceRef
+		err   error
+	)
+
+	// Prefer the cursor form: it carries created_at, so paging still works when
+	// the cursor row has been deleted (retention, ContinueAsNew cleanup).
+	if pager, ok := d.opts.Reader.(diag.InstanceCursorPager); ok && q.Get("after_created_at") != "" {
+		var createdAt time.Time
+		createdAt, err = time.Parse(time.RFC3339Nano, q.Get("after_created_at"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid after_created_at")
+			return
+		}
+
+		items, err = pager.GetWorkflowInstancesAfter(r.Context(), filter, &diag.InstanceCursor{
+			CreatedAt:   createdAt,
+			InstanceID:  q.Get("after_instance"),
+			ExecutionID: q.Get("after_execution"),
+		}, count)
+	} else {
+		items, err = d.opts.Reader.GetWorkflowInstancesFiltered(
+			r.Context(), filter, q.Get("after_instance"), q.Get("after_execution"), count)
+	}
 	if err != nil {
 		d.serverError(w, r, "listing instances", err)
 		return
@@ -99,10 +122,14 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 	resp := map[string]any{"items": items}
 	if len(items) == count && len(items) > 0 {
 		if last := items[len(items)-1].Instance; last != nil {
-			resp["next"] = map[string]string{
+			next := map[string]string{
 				"instance_id":  last.InstanceID,
 				"execution_id": last.ExecutionID,
 			}
+			if createdAt := items[len(items)-1].CreatedAt; !createdAt.IsZero() {
+				next["created_at"] = createdAt.UTC().Format(time.RFC3339Nano)
+			}
+			resp["next"] = next
 		}
 	}
 

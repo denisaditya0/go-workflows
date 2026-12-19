@@ -21,6 +21,7 @@ import (
 	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/scheduler"
 	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/stretchr/testify/require"
 )
 
 // --- fakes ---
@@ -29,11 +30,18 @@ type fakeReader struct {
 	instances  []*diag.WorkflowInstanceRef
 	statsCalls int
 	lastFilter diag.InstanceFilter
+	lastCursor *diag.InstanceCursor
 }
 
 func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
 	f.statsCalls++
 	return &backend.Stats{ActiveWorkflowInstances: int64(len(f.instances))}, nil
+}
+
+func (f *fakeReader) GetWorkflowInstancesAfter(_ context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, _ int) ([]*diag.WorkflowInstanceRef, error) {
+	f.lastFilter = filter
+	f.lastCursor = cursor
+	return f.instances, nil
 }
 
 func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter diag.InstanceFilter, _, _ string, _ int) ([]*diag.WorkflowInstanceRef, error) {
@@ -261,6 +269,42 @@ func TestDashboard_ListInstances(t *testing.T) {
 	if body.Items[0]["workflow_name"] != "TestWorkflow" {
 		t.Fatalf("workflow_name = %v", body.Items[0]["workflow_name"])
 	}
+}
+
+func TestDashboard_ListInstancesCursor(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	reader := &fakeReader{instances: []*diag.WorkflowInstanceRef{{
+		Instance:     core.NewWorkflowInstance("i1", "e1"),
+		WorkflowName: "W",
+		CreatedAt:    created,
+	}}}
+
+	mux := NewServeMux(Options{Reader: reader, Client: &fakeControl{}, PageSize: 1})
+
+	rec := do(mux, http.MethodGet, "/api/instances", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body struct {
+		Next map[string]string `json:"next"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Equal(t, "i1", body.Next["instance_id"])
+	require.Equal(t, "e1", body.Next["execution_id"])
+	require.Equal(t, created.Format(time.RFC3339Nano), body.Next["created_at"],
+		"the cursor must carry the sort key so a deleted cursor row cannot break paging")
+
+	// Passing the cursor back resumes through the cursor pager.
+	rec = do(mux, http.MethodGet,
+		"/api/instances?after_instance=i1&after_execution=e1&after_created_at="+created.Format(time.RFC3339Nano), "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotNil(t, reader.lastCursor)
+	require.True(t, created.Equal(reader.lastCursor.CreatedAt))
+	require.Equal(t, "i1", reader.lastCursor.InstanceID)
+	require.Equal(t, "e1", reader.lastCursor.ExecutionID)
+
+	// An unparseable timestamp is rejected rather than silently ignored.
+	rec = do(mux, http.MethodGet, "/api/instances?after_created_at=not-a-time", "")
+	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
 func TestDashboard_CreateInstance(t *testing.T) {
