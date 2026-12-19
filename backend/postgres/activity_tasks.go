@@ -75,6 +75,8 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 	for _, q := range queues {
 		args = append(args, string(q))
 	}
+	systemIdx := len(args) + 1
+	args = append(args, string(core.QueueSystem))
 	queuePH := pgPlaceholders(4, len(queues))
 	limitIdx := len(args) + 1
 	args = append(args, limit)
@@ -83,7 +85,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 			SELECT a.id
 			FROM activities a
 			WHERE (a.locked_until IS NULL OR a.locked_until < $1) AND a.queue IN (%s)
-			ORDER BY a.id
+			ORDER BY (a.queue = $%d) DESC, a.id
 			LIMIT $%d
 			FOR UPDATE OF a SKIP LOCKED
 		),
@@ -99,7 +101,7 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []w
 			c.event_type, c.timestamp, c.schedule_event_id, at.data, c.visible_at
 		FROM claimed c
 		LEFT JOIN attributes at ON at.event_id = c.activity_id AND at.instance_id = c.instance_id AND at.execution_id = c.execution_id
-		ORDER BY c.id`, queuePH, limitIdx)
+		ORDER BY c.id`, queuePH, systemIdx, limitIdx)
 
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -172,6 +174,8 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 	for _, q := range queues {
 		args = append(args, string(q))
 	}
+	systemIdx := len(args) + 1
+	args = append(args, string(core.QueueSystem))
 
 	res := tx.QueryRowContext(
 		ctx,
@@ -180,8 +184,9 @@ func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []w
 			FROM activities a
 			JOIN attributes at ON at.event_id = a.activity_id AND at.instance_id = a.instance_id AND at.execution_id = a.execution_id
 			WHERE (a.locked_until IS NULL OR a.locked_until < $1) AND a.queue IN (%s)
+			ORDER BY (a.queue = $%d) DESC, a.id
 			LIMIT 1
-			FOR UPDATE OF a SKIP LOCKED`, pgPlaceholders(2, len(queues))),
+			FOR UPDATE OF a SKIP LOCKED`, pgPlaceholders(2, len(queues)), systemIdx),
 		args...,
 	)
 

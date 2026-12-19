@@ -85,6 +85,8 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 	for _, q := range queues {
 		args = append(args, string(q))
 	}
+	systemIdx := len(args) + 1
+	args = append(args, string(core.QueueSystem))
 	queuePH := pgPlaceholders(6, len(queues))
 	limitIdx := len(args) + 1
 	args = append(args, limit)
@@ -106,7 +108,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 					  AND pe.execution_id = i.execution_id
 					  AND (pe.visible_at IS NULL OR pe.visible_at <= $2)
 				)
-			ORDER BY i.id
+			ORDER BY (i.queue = $%d) DESC, i.id
 			LIMIT $%d
 			FOR UPDATE OF i SKIP LOCKED
 		)
@@ -118,7 +120,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []w
 		WHERE i.id = due.id
 		RETURNING i.id, i.queue, i.instance_id, i.execution_id, i.parent_instance_id, i.parent_execution_id,
 			i.parent_schedule_event_id, i.metadata, i.sticky_until, i.task_rescue_count`,
-		queuePH, limitIdx, lockIdx, rescueIdx)
+		queuePH, systemIdx, limitIdx, lockIdx, rescueIdx)
 
 	type claimedInstance struct {
 		id                int
@@ -366,6 +368,9 @@ func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []w
 		args = append(args, string(q))
 	}
 
+	systemIdx := len(args) + 1
+	args = append(args, string(core.QueueSystem))
+
 	// Lock next workflow task by finding an unlocked instance with new events to process.
 	row := tx.QueryRowContext(
 		ctx,
@@ -378,8 +383,9 @@ func (pb *postgresBackend) getWorkflowTaskSingle(ctx context.Context, queues []w
 				AND (i.locked_until IS NULL OR i.locked_until < $3)
 				AND (i.sticky_until IS NULL OR i.sticky_until < $4 OR i.worker = $5)
 				AND (i.queue in (%s))
+			ORDER BY (i.queue = $%d) DESC, i.id
 			LIMIT 1
-			FOR UPDATE OF i SKIP LOCKED`, pgPlaceholders(6, len(queues))),
+			FOR UPDATE OF i SKIP LOCKED`, pgPlaceholders(6, len(queues)), systemIdx),
 		args...,
 	)
 
