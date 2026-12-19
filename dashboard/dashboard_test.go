@@ -229,6 +229,7 @@ func do(mux http.Handler, method, path, body string) *httptest.ResponseRecorder 
 		r = httptest.NewRequest(method, path, nil)
 	} else {
 		r = httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		r.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, r)
@@ -481,5 +482,78 @@ func TestDashboard_ScheduleInternalError(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "dial tcp") {
 		t.Fatalf("internal error leaked: %s", rec.Body.String())
+	}
+}
+
+// --- request hardening ---
+
+func TestDashboard_StateChangingRequestsRejectCrossOrigin(t *testing.T) {
+	mux := NewServeMux(Options{Reader: &fakeReader{}, Client: &fakeControl{}})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/instances", strings.NewReader(`{"name":"WF"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin status = %d, body %s", rec.Code, rec.Body.String())
+	}
+
+	// A same-origin browser request and a request without Origin/Referer (a
+	// non-browser client) both pass.
+	for _, origin := range []string{"http://" + req.Host, ""} {
+		req := httptest.NewRequest(http.MethodPost, "/api/instances", strings.NewReader(`{"name":"WF"}`))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("origin %q status = %d, body %s", origin, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestDashboard_ActionGuardRejectsStateChangingRequests(t *testing.T) {
+	mux := NewServeMux(Options{
+		Reader: &fakeReader{},
+		Client: &fakeControl{},
+		ActionGuard: func(*http.Request) error {
+			return errors.New("missing CSRF token")
+		},
+	})
+
+	if rec := do(mux, http.MethodPost, "/api/instances", `{"name":"WF"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("guarded POST status = %d, body %s", rec.Code, rec.Body.String())
+	}
+
+	// Reads do not run the guard.
+	if rec := do(mux, http.MethodGet, "/api/instances", ""); rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, body %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDashboard_BodyMustBeJSON(t *testing.T) {
+	mux := NewServeMux(Options{Reader: &fakeReader{}, Client: &fakeControl{}})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/instances", strings.NewReader(`{"name":"WF"}`))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDashboard_RejectsTrailingJSON(t *testing.T) {
+	mux := NewServeMux(Options{Reader: &fakeReader{}, Client: &fakeControl{}})
+
+	rec := do(mux, http.MethodPost, "/api/instances", `{"name":"WF"}{"name":"WF2"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "single JSON value") {
+		t.Fatalf("body = %s", rec.Body.String())
 	}
 }

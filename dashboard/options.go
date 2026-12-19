@@ -87,8 +87,23 @@ type Options struct {
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 
-	// Auth, when set, wraps every handler. Nil means unauthenticated.
+	// Auth, when set, wraps every handler. Nil means unauthenticated: the API
+	// exposes workflow payloads and state-changing routes, so set this (or mount
+	// behind an authenticating proxy) and keep the port internal. A warning is
+	// logged once when Auth is nil.
 	Auth func(http.Handler) http.Handler
+
+	// ActionGuard, when set, runs before every state-changing request (anything
+	// other than GET/HEAD/OPTIONS). Return an error to reject it with 403. Use it
+	// to enforce a CSRF token or extra authorization.
+	ActionGuard func(*http.Request) error
+
+	// AllowCrossOriginActions disables the default same-origin check on
+	// state-changing requests. Bodies must always be application/json (a
+	// cross-site form cannot send that without a CORS preflight), and requests
+	// without Origin/Referer are treated as non-browser clients. Enable this only
+	// together with ActionGuard or an equivalent CSRF control.
+	AllowCrossOriginActions bool
 
 	// MaxBodyBytes bounds request bodies. Defaults to 1 MiB.
 	MaxBodyBytes int64

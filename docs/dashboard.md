@@ -80,7 +80,17 @@ is optional and is satisfied by `*scheduler.Scheduler` (including `Update`).
 ## Exposure
 
 - There is no built-in authentication or CORS. Use `Options.Auth` to wrap every
-  handler, or mount the mux behind your gateway.
+  handler, or mount the mux behind your gateway. When `Auth` is nil, mounting the
+  mux logs a one-time warning (the API exposes payloads and state-changing routes).
+- State-changing requests (anything other than GET/HEAD/OPTIONS) are same-origin
+  by default: an `Origin`/`Referer` that names another host is rejected with 403,
+  and any request with a body must use `Content-Type: application/json` (which a
+  cross-site form cannot send without a CORS preflight). Requests without either
+  header are treated as non-browser clients, so scripts and CI keep working.
+- Set `Options.ActionGuard` to add a CSRF token or extra authorization before
+  state-changing requests; set `Options.AllowCrossOriginActions` only together
+  with an equivalent guard.
+- Bodies must contain exactly one JSON value; trailing data is rejected.
 - Prefer a distinct prefix (`/dashboard/`) and keep the port internal.
 - The read endpoints rely on the backend's promoted columns; rows written before
   migration `000004`/`000012` may have empty `workflow_name`/`input`/`result`
