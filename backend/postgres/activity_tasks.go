@@ -38,13 +38,6 @@ func (pb *postgresBackend) GetActivityTasks(ctx context.Context, queues []core.Q
 	if limit <= 0 {
 		return nil, nil
 	}
-	if limit == 1 {
-		t, err := pb.getActivityTaskSingle(ctx, queues)
-		if err != nil || t == nil {
-			return nil, err
-		}
-		return []*backend.ActivityTask{t}, nil
-	}
 	return pb.getActivityTasksBatch(ctx, queues, limit)
 }
 
@@ -150,96 +143,6 @@ func (pb *postgresBackend) getActivityTasksBatch(ctx context.Context, queues []c
 	return tasks, nil
 }
 
-func (pb *postgresBackend) getActivityTaskSingle(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {
-	ctx, cancel := pb.qctx(ctx)
-	defer cancel()
-	if len(queues) == 0 {
-		return nil, errors.New("no queues provided")
-	}
-	tx, err := pb.db.BeginTx(ctx, &sql.TxOptions{
-		Isolation: sql.LevelReadCommitted,
-	})
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-
-	// Lock next activity
-	now := time.Now()
-
-	args := make([]interface{}, 0, len(queues)+1)
-	args = append(args, now)
-
-	for _, q := range queues {
-		args = append(args, string(q))
-	}
-	systemIdx := len(args) + 1
-	args = append(args, string(core.QueueSystem))
-
-	res := tx.QueryRowContext(
-		ctx,
-		fmt.Sprintf(`SELECT a.id, a.activity_id, a.instance_id, a.execution_id, a.queue,
-			a.event_type, a.timestamp, a.schedule_event_id, at.data, a.visible_at
-			FROM activities a
-			JOIN attributes at ON at.event_id = a.activity_id AND at.instance_id = a.instance_id AND at.execution_id = a.execution_id
-			WHERE (a.locked_until IS NULL OR a.locked_until < $1) AND a.queue IN (%s)
-			ORDER BY (a.queue = $%d) DESC, a.id
-			LIMIT 1
-			FOR UPDATE OF a SKIP LOCKED`, pgPlaceholders(2, len(queues)), systemIdx),
-		args...,
-	)
-
-	var id int64
-	var instanceID, executionID, queue string
-	var attributes []byte
-	event := &history.Event{}
-
-	if err := res.Scan(
-		&id, &event.ID, &instanceID, &executionID, &queue, &event.Type,
-		&event.Timestamp, &event.ScheduleEventID, &attributes, &event.VisibleAt); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-
-		return nil, fmt.Errorf("finding activity task to lock: %w", err)
-	}
-
-	a, err := history.DeserializeAttributes(event.Type, attributes)
-	if err != nil {
-		return nil, fmt.Errorf("deserializing attributes: %w", err)
-	}
-
-	event.Attributes = a
-
-	if _, err := tx.ExecContext(
-		ctx,
-		`UPDATE activities
-		 SET locked_until = $1, worker = $2, heartbeat_at = NULL, heartbeat_details = NULL
-		 WHERE id = $3`,
-		now.Add(pb.options.ActivityLockTimeout),
-		pb.workerName,
-		id,
-	); err != nil {
-		return nil, fmt.Errorf("locking activity: %w", err)
-	}
-
-	t := &backend.ActivityTask{
-		ID:               event.ID,
-		ActivityID:       event.ID,
-		Queue:            core.Queue(queue),
-		WorkflowInstance: core.NewWorkflowInstance(instanceID, executionID),
-		Event:            event,
-		ScheduledAt:      event.Timestamp,
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-
-	return t, nil
-}
-
-// CompleteActivityTask completes a activity task retrieved using GetActivityTask
 func (pb *postgresBackend) CompleteActivityTask(ctx context.Context, task *backend.ActivityTask, result *history.Event) error {
 	ctx, cancel := pb.qctx(ctx)
 	defer cancel()
