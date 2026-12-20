@@ -74,8 +74,7 @@ func New(backend backend.Backend, options *Options) *Worker {
 
 	gate := internal.NewQueueGate()
 	stuckHandler := adaptStuckHandler(options.TaskStuckHandler)
-	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
-	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
+	workflowWorker, activityWorker := newEngineWorkers(backend, registry, options, gate, stuckHandler)
 
 	workers := []worker{workflowWorker, activityWorker}
 
@@ -103,6 +102,22 @@ func New(backend backend.Backend, options *Options) *Worker {
 	}
 	w.hooks = options.Hooks
 	return w
+}
+
+// newEngineWorkers builds the workflow and activity engine workers from the
+// shared options. Both full workers and the orchestrator use it so option
+// mapping (middleware, hooks, timeouts, admission) has one implementation.
+func newEngineWorkers(
+	backend backend.Backend,
+	registry *registry.Registry,
+	options *Options,
+	gate *internal.QueueGate,
+	stuckHandler func(internal.StuckTask),
+) (worker, worker) {
+	workflowWorker := newWorkflowWorker(backend, registry, &options.WorkflowWorkerOptions, options.Middlewares, options.Hooks, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
+	activityWorker := newActivityWorker(backend, registry, &options.ActivityWorkerOptions, options.Middlewares, options.DrainTimeout, options.TaskTimeout, gate, stuckHandler, options.MaxStuckReplacements)
+
+	return workflowWorker, activityWorker
 }
 
 // NewWorkflowWorker creates a worker that only processes workflows.

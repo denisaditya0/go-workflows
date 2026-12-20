@@ -43,13 +43,17 @@ func NewWorkflowOrchestrator(backend backend.Backend, options *Options) *Workflo
 	// Create a regular worker with the registry
 	gate := internal.NewQueueGate()
 	stuckHandler := adaptStuckHandler(orchestratorOptions.TaskStuckHandler)
-	workflowWorker := newWorkflowWorker(backend, reg, &orchestratorOptions.WorkflowWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.Hooks, orchestratorOptions.DrainTimeout, orchestratorOptions.TaskTimeout, gate, stuckHandler, orchestratorOptions.MaxStuckReplacements)
-	activityWorker := newActivityWorker(backend, reg, &orchestratorOptions.ActivityWorkerOptions, orchestratorOptions.Middlewares, orchestratorOptions.DrainTimeout, orchestratorOptions.TaskTimeout, gate, stuckHandler, orchestratorOptions.MaxStuckReplacements)
+	workflowWorker, activityWorker := newEngineWorkers(backend, reg, &orchestratorOptions, gate, stuckHandler)
 	w := newWorker(backend, reg, []worker{workflowWorker, activityWorker})
 	w.queueGate = gate
+	w.queues = workerQueueSet(append(
+		append([]workflow.Queue(nil), orchestratorOptions.WorkflowQueues...),
+		orchestratorOptions.ActivityQueues...,
+	)...)
 	if c, ok := activityWorker.(activityRateLimiter); ok {
 		w.activityRateLimiters = append(w.activityRateLimiters, c)
 	}
+	w.hooks = orchestratorOptions.Hooks
 	c := client.New(backend, client.WithMiddleware(orchestratorOptions.Middlewares...))
 
 	// Create orchestrator that combines both
