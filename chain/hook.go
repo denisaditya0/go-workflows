@@ -127,6 +127,10 @@ func NewHook(b backend.Backend, rules *Rules, opts ...Option) *Hook {
 		opt(h)
 	}
 
+	// Create the queue after options are applied so WithQueueSize takes effect.
+	// newHook also creates one for internal callers; discard it.
+	h.jobs = make(chan job, h.queueSize)
+
 	if h.create == nil {
 		h.create = client.New(b, h.clientOptions...)
 	}
@@ -191,7 +195,10 @@ func (h *Hook) WorkflowEvent(ctx context.Context, ev *middleware.Event) {
 	}
 }
 
-// Close stops accepting hand-offs, aborts retries, and waits for workers.
+// Close stops accepting hand-offs, attempts every hand-off already queued once,
+// then aborts retries and waits for workers. Queued work is no longer dropped:
+// during shutdown each pending job gets one attempt (without the retry loop) so a
+// fast backend still delivers it.
 func (h *Hook) Close() error {
 	h.closeOnce.Do(func() {
 		h.closed.Store(true)
@@ -199,18 +206,53 @@ func (h *Hook) Close() error {
 		h.cancel()
 	})
 	h.wg.Wait()
-	return nil
+
+	// Producers that raced with closed may have enqueued after the workers chose
+	// done; drain those synchronously, one attempt each.
+	for {
+		select {
+		case j := <-h.jobs:
+			h.runOnce(j)
+		default:
+			h.cancel()
+			return nil
+		}
+	}
 }
 
 func (h *Hook) worker() {
 	defer h.wg.Done()
 	for {
 		select {
-		case <-h.done:
-			return
 		case j := <-h.jobs:
 			h.run(j)
+		case <-h.done:
+			for {
+				select {
+				case j := <-h.jobs:
+					h.runOnce(j)
+				default:
+					return
+				}
+			}
 		}
+	}
+}
+
+// runOnce attempts one hand-off without the retry loop; used while closing. The
+// hook context is already canceled at that point, so the attempt uses a detached
+// context with the same values.
+func (h *Hook) runOnce(j job) {
+	ctx := context.WithoutCancel(h.ctx)
+	rl := j.rule
+	_, err := h.create.CreateWorkflowInstanceWithInputs(ctx, client.WorkflowInstanceOptions{
+		Queue:      rl.queue,
+		InstanceID: InstanceID(rl.id, j.sourceID),
+	}, rl.target, rl.inputs)
+	if err != nil && !errors.Is(err, backend.ErrInstanceAlreadyExists) {
+		h.logger.Warn("chain: could not start target while closing",
+			"chain", rl.id, "target", rl.target,
+			"source_instance", j.sourceID, "error", err)
 	}
 }
 

@@ -302,6 +302,40 @@ func newTestHook(rules *Rules, creator instanceCreator) *Hook {
 	return h
 }
 
+// TestWithQueueSizeAppliesBeforeStart verifies the option sizes the queue that
+// the workers actually read (it used to be applied after the channel was made).
+func TestWithQueueSizeAppliesBeforeStart(t *testing.T) {
+	rules := NewRules(nil)
+
+	mb := &backend.MockBackend{}
+	mb.On("Options").Return(backend.ApplyOptions())
+
+	h := NewHook(mb, rules, WithQueueSize(2))
+	t.Cleanup(func() { _ = h.Close() })
+
+	require.Equal(t, 2, cap(h.jobs), "WithQueueSize must size the worker queue")
+}
+
+// TestCloseDeliversQueuedHandoffs verifies Close no longer drops hand-offs that
+// were queued before shutdown: each gets one attempt.
+func TestCloseDeliversQueuedHandoffs(t *testing.T) {
+	rules := NewRules(nil)
+	require.NoError(t, rules.Register(ChainSpec{ID: "orders", Source: "source", Target: "target"}))
+
+	creator := &fakeCreator{}
+	h := newHook(rules)
+	h.create = creator
+	h.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	h.workers = 0 // queue only, so Close must drain synchronously
+	h.start()
+
+	h.WorkflowEvent(context.Background(), completedEvent("source", "s1", nil))
+	require.Zero(t, creator.len(), "no worker should have run yet")
+
+	require.NoError(t, h.Close())
+	require.Equal(t, 1, creator.len(), "a queued hand-off must be attempted during Close")
+}
+
 func completedEvent(workflowName, instanceID string, err *workflowerrors.Error) *middleware.Event {
 	return &middleware.Event{
 		Instance:     core.NewWorkflowInstance(instanceID, "exec"),
