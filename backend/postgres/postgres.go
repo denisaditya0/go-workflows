@@ -177,10 +177,6 @@ func (pb *postgresBackend) qctx(ctx context.Context) (context.Context, context.C
 	return context.WithTimeout(ctx, pb.options.QueryTimeout)
 }
 
-func (pb *postgresBackend) FeatureSupported(feature backend.Feature) bool {
-	return true
-}
-
 // MaxOpenConnections reports the pool's configured maximum open connections, or
 // 0 when unlimited. It implements backend.PoolConfigReporter.
 func (pb *postgresBackend) MaxOpenConnections() int {

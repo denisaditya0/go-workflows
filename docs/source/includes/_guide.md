@@ -963,13 +963,8 @@ if err != nil {
 
 ### Automatically expiring finished workflow instances
 
-```go
-err := c.StartAutoExpiration(ctx, 24*time.Hour)
-```
-
-When you call this on a client, a workflow will be started in the `system` queue that will periodically run and remove finished workflow instances that are older than the specified delay.
-
-Alternatively, let the worker run a built-in retention cleaner (no system workflow):
+Configure the built-in retention cleaner, which periodically removes finished
+workflow instances older than the period:
 
 ```go
 b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
@@ -980,7 +975,8 @@ b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
 ```
 
 It periodically calls `RemoveWorkflowInstances(RemoveFinishedBefore(now - period))`.
-There is no leader election; the deletes are idempotent, so every worker may run it.
+Deletes are idempotent, so every worker may run it; the Postgres backend takes a
+maintenance lock so one replica at a time performs the sweep.
 
 ## Scheduling workflows
 

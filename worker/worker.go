@@ -21,7 +21,6 @@ import (
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/schedulerengine"
 	"github.com/denisaditya0/go-workflows/internal/signals"
-	"github.com/denisaditya0/go-workflows/internal/systemworkflows"
 	internal "github.com/denisaditya0/go-workflows/internal/workerengine"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
@@ -136,14 +135,6 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	// Register system activites and workflows
 	if err := registry.RegisterActivity(&signals.Activities{Signaler: client.New(backend)}); err != nil {
 		panic(fmt.Errorf("registering internal activities: %w", err))
-	}
-
-	if err := registry.RegisterActivity(&systemworkflows.Activities{Backend: backend}); err != nil {
-		panic(fmt.Errorf("registering internal activities: %w", err))
-	}
-
-	if err := registry.RegisterWorkflow(systemworkflows.ExpireWorkflowInstances); err != nil {
-		panic(fmt.Errorf("registering internal workflow: %w", err))
 	}
 
 	return &Worker{

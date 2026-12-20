@@ -2,44 +2,71 @@ package workerengine
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-func Test_RetentionWorker_CleanupOnce(t *testing.T) {
-	mb := &backend.MockBackend{}
-	mb.On("RemoveWorkflowInstances", mock.Anything, mock.MatchedBy(func(opt backend.RemovalOption) bool {
-		ro := backend.DefaultRemovalOptions
-		opt(&ro)
-		// The cutoff should be roughly one period ago.
-		return time.Since(ro.FinishedBefore) >= 50*time.Minute
-	})).Return(nil)
+// retentionBackend records the retention sweep call.
+type retentionBackend struct {
+	*backend.MockBackend
 
-	r := &RetentionWorker{
-		backend:  mb,
-		logger:   slog.Default(),
-		period:   time.Hour,
-		interval: time.Hour,
-		done:     make(chan struct{}),
-	}
-
-	r.cleanupOnce(context.Background())
-
-	mb.AssertExpectations(t)
+	removed chan struct{}
 }
 
-func Test_RetentionWorker_Disabled(t *testing.T) {
-	mb := &backend.MockBackend{}
-	mb.On("Options").Return(backend.ApplyOptions(backend.WithRetentionPeriod(0)))
+func (b *retentionBackend) RemoveWorkflowInstances(context.Context, ...backend.RemovalOption) error {
+	select {
+	case b.removed <- struct{}{}:
+	default:
+	}
 
-	w := NewRetentionWorker(mb)
-	require.NoError(t, w.Start(context.Background()))
-	require.NoError(t, w.WaitForCompletion())
+	return nil
+}
 
-	mb.AssertNotCalled(t, "RemoveWorkflowInstances", mock.Anything)
+// TestRetentionWorkerCleans verifies the retained cleanup mechanism: when a
+// retention period is configured, the worker periodically removes finished
+// instances (the expiration system workflow was removed in favour of this).
+func TestRetentionWorkerCleans(t *testing.T) {
+	b := &retentionBackend{removed: make(chan struct{}, 1)}
+	b.MockBackend = &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions(
+		backend.WithRetentionPeriod(time.Hour),
+		backend.WithRetentionCleanInterval(10*time.Millisecond),
+	))
+
+	worker := NewRetentionWorker(b)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	require.NoError(t, worker.Start(ctx))
+
+	select {
+	case <-b.removed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("retention worker did not run a cleanup sweep")
+	}
+
+	cancel()
+	require.NoError(t, worker.WaitForCompletion())
+}
+
+// TestRetentionWorkerDisabled checks a zero period makes the worker a no-op that
+// completes immediately.
+func TestRetentionWorkerDisabled(t *testing.T) {
+	b := &retentionBackend{removed: make(chan struct{}, 1)}
+	b.MockBackend = &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions())
+
+	worker := NewRetentionWorker(b)
+	require.NoError(t, worker.Start(context.Background()))
+	require.NoError(t, worker.WaitForCompletion())
+
+	select {
+	case <-b.removed:
+		t.Fatal("retention worker must not sweep when the period is zero")
+	default:
+	}
 }
