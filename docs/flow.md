@@ -61,13 +61,13 @@ row 0  nouns and DSL                     core          workflow
 
 ## Current known violations
 
-`internal/archtest` carries a ratchet: the edges below exist today and each entry
-names the change that removes it. New edges fail immediately, and a listed edge
-that disappears fails until its entry is deleted.
+`internal/archtest` carries a ratchet. New edges fail immediately; an allowlisted
+edge that disappears fails until its entry is deleted. The allowlist is currently
+empty.
 
-- `backend -> workflow` — `backend.Options.ContextPropagators` carries the
-  authoring API's `ContextPropagator`; move propagation config to the
-  client/worker options.
+The propagator interface lives in `propagation` (a leaf imported by `workflow`
+and `backend`) so `backend` can carry configured propagators without importing
+the authoring API; `workflow.ContextPropagator` is an alias for it.
 
 ## Checking
 

@@ -1,24 +1,14 @@
 package workflow
 
 import (
-	"context"
-
 	"github.com/denisaditya0/go-workflows/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/propagation"
 )
 
-type ContextPropagator interface {
-	// Inject injects values from context into metadata
-	Inject(context.Context, *Metadata) error
-
-	// Extract extracts values from metadata into context
-	Extract(context.Context, *Metadata) (context.Context, error)
-
-	// InjectFromWorkflow injects values from the workflow context into metadata
-	InjectFromWorkflow(Context, *Metadata) error
-
-	// ExtractToWorkflow extracts values from metadata into a workflow context
-	ExtractToWorkflow(Context, *Metadata) (Context, error)
-}
+// ContextPropagator carries values across the client/worker boundary and into
+// workflow context. It is an alias so the canonical definition can live in
+// propagation (which the backend can import) without changing user code.
+type ContextPropagator = propagation.ContextPropagator
 
 func injectFromWorkflow(ctx Context, metadata *Metadata, propagators []ContextPropagator) error {
 	for _, propagator := range propagators {

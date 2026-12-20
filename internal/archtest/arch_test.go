@@ -98,11 +98,7 @@ var exemptImporters = map[string]string{
 // knownViolations are edges that exist today, keyed by "importer->imported" with
 // the module path trimmed. Each entry names the change that removes it; delete
 // the entry in that change. The test fails on any edge not listed here.
-var knownViolations = map[string]string{
-	// TODO(layers): backend options still carry the authoring API's
-	// ContextPropagator; move propagation config to the client/worker options.
-	"backend->workflow": "options.go holds []workflow.ContextPropagator; move the propagators out of backend.Options",
-}
+var knownViolations = map[string]string{}
 
 func TestImportBoundaries(t *testing.T) {
 	root := moduleRoot(t)

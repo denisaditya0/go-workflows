@@ -7,7 +7,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 	mi "github.com/denisaditya0/go-workflows/internal/metrics"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/propagation"
 )
 
 type Options struct {
@@ -20,7 +20,7 @@ type Options struct {
 	Converter converter.Converter
 
 	// ContextPropagators is a list of context propagators to use for passing context into workflows and activities.
-	ContextPropagators []workflow.ContextPropagator
+	ContextPropagators []propagation.ContextPropagator
 
 	StickyTimeout time.Duration
 
@@ -201,7 +201,7 @@ func WithConverter(converter converter.Converter) BackendOption {
 
 // WithContextPropagator adds a context propagator for passing context into workflows and activities.
 // Multiple propagators can be added by calling this function multiple times.
-func WithContextPropagator(prop workflow.ContextPropagator) BackendOption {
+func WithContextPropagator(prop propagation.ContextPropagator) BackendOption {
 	return func(o *Options) {
 		o.ContextPropagators = append(o.ContextPropagators, prop)
 	}
