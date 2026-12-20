@@ -39,14 +39,28 @@ func shapeOf(task *backend.WorkflowTask) claimShape {
 
 func createParityInstance(t *testing.T, b *postgresBackend, id string) *core.WorkflowInstance {
 	t.Helper()
+
+	return createParityInstanceOn(t, b, id, core.QueueDefault)
+}
+
+func createParityInstanceOn(t *testing.T, b *postgresBackend, id string, queue core.Queue) *core.WorkflowInstance {
+	t.Helper()
 	ctx := context.Background()
 
 	wfi := core.NewWorkflowInstance(id, "exec-"+id)
 	started := history.NewPendingEvent(time.Now(), history.EventType_WorkflowExecutionStarted,
-		&history.ExecutionStartedAttributes{Queue: core.QueueDefault, Name: "parity"})
+		&history.ExecutionStartedAttributes{Queue: queue, Name: "parity"})
 	require.NoError(t, b.CreateWorkflowInstance(ctx, wfi, started))
 
 	return wfi
+}
+
+func signalParityInstance(t *testing.T, b *postgresBackend, id, name string) {
+	t.Helper()
+
+	event := history.NewPendingEvent(time.Now(), history.EventType_SignalReceived,
+		&history.SignalReceivedAttributes{Name: name})
+	require.NoError(t, b.SignalWorkflow(context.Background(), id, event))
 }
 
 func releaseWorkflowLease(t *testing.T, b *postgresBackend, instance *core.WorkflowInstance) {
@@ -67,7 +81,7 @@ func Test_PostgresBackend_ActivityClaimParity(t *testing.T) {
 
 	b := newPoisonBackend(t, 10)
 	ctx := context.Background()
-	queues := []workflow.Queue{workflow.QueueDefault}
+	queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
 
 	insertActivity := func(id string, scheduleEventID int64) {
 		t.Helper()
@@ -122,15 +136,19 @@ func Test_PostgresBackend_ClaimParity(t *testing.T) {
 
 	b := newPoisonBackend(t, 10)
 	ctx := context.Background()
-	queues := []workflow.Queue{workflow.QueueDefault}
+	queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
 
 	createParityInstance(t, b, "a")
 	createParityInstance(t, b, "b")
+	// Pending signals must be loaded in the same order/count by both paths.
+	signalParityInstance(t, b, "a", "first")
+	signalParityInstance(t, b, "a", "second")
 
 	single, err := b.GetWorkflowTask(ctx, queues)
 	require.NoError(t, err)
 	require.NotNil(t, single)
 	require.Equal(t, "a", single.WorkflowInstance.InstanceID, "single claim must take the oldest non-system task")
+	require.Len(t, single.NewEvents, 3, "start plus two pending signals")
 
 	// Put the row back in the queue so the batch path sees the same state.
 	releaseWorkflowLease(t, b, single.WorkflowInstance)
@@ -141,4 +159,22 @@ func Test_PostgresBackend_ClaimParity(t *testing.T) {
 
 	require.Equal(t, shapeOf(single), shapeOf(batch[0]),
 		"single and batch claims must select the same task and events")
+
+	// _system_ work jumps the queue regardless of age: create it after "b" and
+	// require both paths to prefer it.
+	releaseWorkflowLease(t, b, batch[0].WorkflowInstance)
+	createParityInstanceOn(t, b, "system", core.QueueSystem)
+
+	systemSingle, err := b.GetWorkflowTask(ctx, queues)
+	require.NoError(t, err)
+	require.NotNil(t, systemSingle)
+	require.Equal(t, "system", systemSingle.WorkflowInstance.InstanceID)
+
+	releaseWorkflowLease(t, b, systemSingle.WorkflowInstance)
+
+	systemBatch, err := b.GetWorkflowTasks(ctx, queues, 1)
+	require.NoError(t, err)
+	require.Len(t, systemBatch, 1)
+	require.Equal(t, "system", systemBatch[0].WorkflowInstance.InstanceID)
+	require.Equal(t, shapeOf(systemSingle), shapeOf(systemBatch[0]))
 }
