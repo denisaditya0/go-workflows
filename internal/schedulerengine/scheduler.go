@@ -22,9 +22,9 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/pollwait"
 	sched "github.com/denisaditya0/go-workflows/internal/schedule"
 )

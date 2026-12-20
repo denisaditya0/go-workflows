@@ -1,0 +1,24 @@
+package metrics
+
+import (
+	"testing"
+
+	"github.com/denisaditya0/go-workflows/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/internal/metricstest"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTimerRecordsOnceAsTiming(t *testing.T) {
+	rec := metricstest.New()
+
+	timer := NewTimer(rec, "workflows.test.timer", nil)
+	timer.Stop()
+	timer.Stop()
+
+	require.Equal(t, 1, rec.Count(keys.KindTiming, "workflows.test.timer"),
+		"Stop must be idempotent and Timing (not Distribution)")
+
+	events := rec.Events()
+	require.Len(t, events, 1)
+	require.False(t, events[0].Duration < 0)
+}

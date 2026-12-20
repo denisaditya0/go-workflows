@@ -16,9 +16,9 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/schedulerengine"
 	"github.com/denisaditya0/go-workflows/internal/signals"
 	internal "github.com/denisaditya0/go-workflows/internal/workerengine"
@@ -165,7 +165,8 @@ func newActivityWorker(backend backend.Backend, registry *registry.Registry, opt
 		BackoffMultiplier:    options.ActivityPollingBackoffMultiplier,
 		MaxParallelTasks:     resolveMaxParallel(options.MaxParallelActivityTasks),
 		BatchSize:            activityBatchSize,
-		BatchMetric:          metrickeys.ActivityTaskBatchClaimed,
+		BatchMetric:          metrickeys.ActivityTaskBatchSize,
+		Kind:                 "activity",
 		ClaimDurationMetric:  metrickeys.ActivityTaskClaimDuration,
 		HeartbeatInterval:    options.ActivityHeartbeatInterval,
 		PollTimeout:          options.ActivityPollTimeout,
@@ -253,7 +254,8 @@ func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, opt
 			BackoffMultiplier:    options.WorkflowPollingBackoffMultiplier,
 			MaxParallelTasks:     resolveMaxParallel(options.MaxParallelWorkflowTasks),
 			BatchSize:            workflowBatchSize,
-			BatchMetric:          metrickeys.WorkflowTaskBatchClaimed,
+			BatchMetric:          metrickeys.WorkflowTaskBatchSize,
+			Kind:                 "workflow",
 			ClaimDurationMetric:  metrickeys.WorkflowTaskClaimDuration,
 			HeartbeatInterval:    options.WorkflowHeartbeatInterval,
 			PollTimeout:          options.WorkflowPollTimeout,

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/core"
 )
 
@@ -86,6 +88,13 @@ func (w *Worker[Task, TaskResult]) grantReplacementSlot(releaseSlot func()) (gra
 }
 
 func (w *Worker[Task, TaskResult]) reportStuckTask(info StuckTask) {
+	if w.metrics != nil {
+		w.metrics.Counter(metrickeys.TaskStuck, metrics.Tags{
+			metrickeys.Kind:        info.Kind,
+			metrickeys.StuckReason: info.Reason,
+		}, 1)
+	}
+
 	if info.MaxReplacementsReached {
 		w.logger.Error("task stuck and replacement slot cap reached; restart recommended",
 			"kind", info.Kind,

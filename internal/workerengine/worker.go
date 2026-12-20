@@ -13,8 +13,8 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	"github.com/denisaditya0/go-workflows/internal/pollwait"
 	"github.com/denisaditya0/go-workflows/middleware"
 )
@@ -121,6 +121,9 @@ type WorkerOptions struct {
 	// shared gate to pause workflow and activity polling together.
 	QueueGate *QueueGate
 
+	// Kind labels task metrics ("workflow" or "activity"). Empty becomes "task".
+	Kind string
+
 	// BatchSize is the maximum number of tasks claimed per poll. Values below 2
 	// disable batching (one task per poll).
 	BatchSize int
@@ -169,10 +172,7 @@ func NewWorker[Task, TaskResult any](
 		batchSize = 1
 	}
 
-	var m metrics.Client
-	if options.BatchMetric != "" {
-		m = b.Metrics()
-	}
+	m := b.Metrics()
 
 	gate := options.QueueGate
 	if gate == nil {
@@ -321,6 +321,7 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 				return
 			}
 			w.logger.ErrorContext(ctx, "error polling task", "error", err)
+			w.metrics.Counter(metrickeys.TaskPollError, metrics.Tags{metrickeys.Kind: w.taskKind()}, 1)
 			// Fall through to the backoff/wait below.
 		} else if len(tasks) > 0 {
 			if w.metrics != nil && w.options.BatchMetric != "" {
@@ -686,6 +687,7 @@ func (w *Worker[Task, TaskResult]) heartbeatTask(ctx context.Context, task *Task
 			if err := w.tw.Extend(ctx, task); err != nil {
 				if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 					w.logger.ErrorContext(ctx, "could not heartbeat task", "error", err)
+					w.metrics.Counter(metrickeys.TaskLeaseLost, metrics.Tags{metrickeys.Kind: w.taskKind()}, 1)
 				}
 
 				// We might not own the task anymore, abort processing
@@ -705,6 +707,15 @@ func (w *Worker[Task, TaskResult]) activeQueues() []core.Queue {
 		return w.options.Queues
 	}
 	return w.queueGate.filter(w.options.Queues)
+}
+
+// taskKind labels task metrics; partial engine users may leave Kind empty.
+func (w *Worker[Task, TaskResult]) taskKind() string {
+	if w.options.Kind != "" {
+		return w.options.Kind
+	}
+
+	return "task"
 }
 
 // SetRateLimit updates a queue's rate limit at runtime. It reports false when

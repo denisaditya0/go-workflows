@@ -11,9 +11,9 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/log"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/internal/workflowengine"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
@@ -227,9 +227,9 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 	eventName := fmt.Sprint(firstEvent.Type)
 
 	timeInQueue := time.Since(scheduledAt)
-	wtw.backend.Metrics().Distribution(metrickeys.WorkflowTaskDelay, metrics.Tags{
+	wtw.backend.Metrics().Timing(metrickeys.WorkflowTaskDelay, metrics.Tags{
 		metrickeys.EventName: eventName,
-	}, float64(timeInQueue/time.Millisecond))
+	}, timeInQueue)
 
 	timer := im.NewTimer(wtw.backend.Metrics(), metrickeys.WorkflowTaskProcessed, metrics.Tags{
 		metrickeys.EventName: eventName,

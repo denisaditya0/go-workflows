@@ -17,6 +17,12 @@ func TestWithWorkflowLockTimeout(t *testing.T) {
 	require.Equal(t, timeout, opts.WorkflowLockTimeout)
 }
 
+func TestWithMetricsNilKeepsNoop(t *testing.T) {
+	opts := ApplyOptions(WithMetrics(nil))
+	require.NotNil(t, opts.Metrics, "nil must fall back to the no-op client")
+	opts.Metrics.Counter("workflows.test", nil, 1)
+}
+
 func TestWithActivityLockTimeout(t *testing.T) {
 	timeout := 3 * time.Minute
 	option := WithActivityLockTimeout(timeout)

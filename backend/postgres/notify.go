@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	retrybackoff "github.com/denisaditya0/go-workflows/internal/backoff"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
 )
 

@@ -1,16 +1,22 @@
 package metrics
 
 import (
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/metrics"
 )
 
+// Timer measures one span and records it as a Timing metric (a duration, in
+// whatever unit the client chooses; the engine treats Timing as a duration).
+// Stop is idempotent: the first call records, later calls are no-ops.
 type Timer struct {
 	client metrics.Client
 	start  time.Time
 	name   string
 	tags   metrics.Tags
+
+	once sync.Once
 }
 
 func NewTimer(client metrics.Client, name string, tags metrics.Tags) *Timer {
@@ -22,8 +28,9 @@ func NewTimer(client metrics.Client, name string, tags metrics.Tags) *Timer {
 	}
 }
 
-// Stop the timer and send the elapsed time as milliseconds as a distribution metric
+// Stop records the elapsed time once.
 func (t *Timer) Stop() {
-	elapsed := time.Since(t.start)
-	t.client.Distribution(t.name, t.tags, float64(elapsed/time.Millisecond))
+	t.once.Do(func() {
+		t.client.Timing(t.name, t.tags, time.Since(t.start))
+	})
 }

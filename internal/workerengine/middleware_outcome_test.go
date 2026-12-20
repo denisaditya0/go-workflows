@@ -10,8 +10,10 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/core"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
+	"github.com/denisaditya0/go-workflows/internal/metricstest"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/registry"
 	"github.com/stretchr/testify/require"
@@ -129,7 +131,12 @@ func TestActivityTaskWorker_MiddlewareSeesFailure(t *testing.T) {
 	reg := registry.New()
 	require.NoError(t, reg.RegisterActivity(failingActivity))
 
-	worker := NewActivityWorker(newMiddlewareTestBackend(), reg, clock.New(), WorkerOptions{
+	rec := metricstest.New()
+	b := &backend.MockBackend{}
+	b.On("Options").Return(backend.ApplyOptions(backend.WithMaxWorkflowTaskAttempts(10)))
+	b.On("Metrics").Return(rec)
+
+	worker := NewActivityWorker(b, reg, clock.New(), WorkerOptions{
 		Queues: []core.Queue{core.QueueDefault},
 	})
 	atw, ok := worker.tw.(*ActivityTaskWorker)
@@ -145,4 +152,6 @@ func TestActivityTaskWorker_MiddlewareSeesFailure(t *testing.T) {
 	require.NotNil(t, event)
 	require.Equal(t, history.EventType_ActivityFailed, event.Type)
 	require.ErrorContains(t, seen, "boom")
+	require.Equal(t, 1, rec.Count(metrickeys.KindCounter, metrickeys.ActivityTaskFailed),
+		"activity failures must be counted, not only converted to an event")
 }

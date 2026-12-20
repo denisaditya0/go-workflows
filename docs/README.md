@@ -18,7 +18,8 @@ site, including:
 - `tutorial.md` — a hands-on walkthrough from concepts to working code
 - `architecture.md` — components and control flow
 - `decisions.md` — design decisions and findings
-- `scheduler.md` — the durable scheduler reference
+- `scheduler.md` - the durable scheduler reference
+- `metrics.md` - metric keys, kinds, units and cardinality rules
 - `dashboard.md` — the optional HTTP/JSON control plane (workflows + schedules)
 - `postgres-schema.md` — configurable schema support
 - `developer-guide.md`, `postgres-schema.md`, and the `fix-*.md` notes

@@ -162,6 +162,7 @@ func createMockBackendWithLogger(logger *slog.Logger) *backend.MockBackend {
 	mockBackend.On("Options").Return(&backend.Options{
 		Logger: logger,
 	})
+	mockBackend.On("Metrics").Return(backend.DefaultOptions.Metrics)
 	return mockBackend
 }
 

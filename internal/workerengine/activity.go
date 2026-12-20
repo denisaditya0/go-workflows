@@ -11,10 +11,10 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/activityengine"
-	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	im "github.com/denisaditya0/go-workflows/internal/metrics"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/middleware"
@@ -86,7 +86,7 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 	// Record how long this task was in the queue
 	scheduledAt := task.Event.Timestamp
 	timeInQueue := time.Since(scheduledAt)
-	ametrics.Distribution(metrickeys.ActivityTaskDelay, metrics.Tags{}, float64(timeInQueue/time.Millisecond))
+	ametrics.Timing(metrickeys.ActivityTaskDelay, metrics.Tags{}, timeInQueue)
 
 	timer := im.NewTimer(ametrics, metrickeys.ActivityTaskProcessed, metrics.Tags{})
 	defer timer.Stop()
@@ -102,6 +102,9 @@ func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.Activi
 			// The task context was canceled (drain, task timeout, or lost lease).
 			// Abort without reporting a spurious ActivityFailed event.
 			return ctx.Err()
+		}
+		if execErr != nil {
+			ametrics.Counter(metrickeys.ActivityTaskFailed, metrics.Tags{}, 1)
 		}
 		event = atw.resultToEvent(task.Event.ScheduleEventID, result, execErr)
 

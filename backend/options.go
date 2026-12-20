@@ -183,9 +183,14 @@ func WithLogger(logger *slog.Logger) BackendOption {
 }
 
 // WithMetrics sets a custom metrics client for collecting workflow execution metrics.
-// If not set, a no-op metrics client will be used.
+// Nil keeps the no-op client, so callers can pass a conditional client safely.
 func WithMetrics(client metrics.Client) BackendOption {
 	return func(o *Options) {
+		if client == nil {
+			o.Metrics = mi.NewNoopMetricsClient()
+			return
+		}
+
 		o.Metrics = client
 	}
 }
