@@ -12,6 +12,7 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
+	retrybackoff "github.com/denisaditya0/go-workflows/internal/backoff"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
@@ -217,7 +218,8 @@ func (h *Hook) run(j job) {
 	rl := j.rule
 	instanceID := InstanceID(rl.id, j.sourceID)
 
-	backoff := h.retryBase
+	policy := retrybackoff.Policy{Initial: h.retryBase, Max: h.retryMax}
+	delay := policy.Start()
 	var lastErr error
 
 	for attempt := 1; attempt <= rl.maxAttempts; attempt++ {
@@ -238,7 +240,7 @@ func (h *Hook) run(j job) {
 			"chain", rl.id, "target", rl.target,
 			"source_instance", j.sourceID, "attempt", attempt, "error", err)
 
-		timer := time.NewTimer(backoff)
+		timer := time.NewTimer(delay)
 		select {
 		case <-h.ctx.Done():
 			timer.Stop()
@@ -246,10 +248,7 @@ func (h *Hook) run(j job) {
 		case <-timer.C:
 		}
 
-		backoff *= 2
-		if backoff > h.retryMax {
-			backoff = h.retryMax
-		}
+		delay = policy.Next(delay)
 	}
 
 	h.logger.Error("chain: giving up on starting target",

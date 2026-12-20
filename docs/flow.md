@@ -24,7 +24,8 @@ row 0  nouns and DSL                     core          workflow
   interfaces (claim, paging, terminate, schedules, maintenance, visibility).
 - `workflow` — what users write: activities, futures, timers, signals, subworkflows.
 - `internal/*` — deterministic replay, the claim/execute loops, the schedule
-  firing loop, and the shared idle wait (`internal/pollwait`).
+  firing loop, and the shared kernels (`internal/pollwait` idle decision,
+  `internal/backoff` retry growth).
 - `client` — control plane writes and schedule definitions; `worker` — pulls work
   and runs it.
 - `diag` / `dashboard` — presentation only.

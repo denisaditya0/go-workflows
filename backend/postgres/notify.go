@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/metrics"
+	retrybackoff "github.com/denisaditya0/go-workflows/internal/backoff"
 	"github.com/denisaditya0/go-workflows/internal/common/metrickeys"
 	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
 )
@@ -59,7 +60,8 @@ func (pb *postgresBackend) startListener() {
 func (pb *postgresBackend) listenLoop(ctx context.Context) {
 	logger := pb.options.Logger
 	m := pb.options.Metrics
-	backoff := time.Second
+	policy := retrybackoff.Policy{Initial: time.Second, Max: 30 * time.Second}
+	delay := policy.Start()
 
 	for {
 		err := pb.listenOnce(ctx)
@@ -75,14 +77,12 @@ func (pb *postgresBackend) listenLoop(ctx context.Context) {
 		logger.Warn("task notification listener disconnected; retrying", "error", err)
 
 		select {
-		case <-time.After(backoff):
+		case <-time.After(delay):
 		case <-ctx.Done():
 			return
 		}
 
-		if backoff < 30*time.Second {
-			backoff *= 2
-		}
+		delay = policy.Next(delay)
 	}
 }
 
