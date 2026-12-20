@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -70,7 +71,25 @@ func Test_PostgresBackend_RemoveDeletesAllInstanceRows(t *testing.T) {
 	bulk := createFinished()
 	require.Equal(t, 1, countInstanceRows(t, b, "pending_events", bulk.InstanceID, bulk.ExecutionID))
 
+	// An active instance is not finished and must survive a retention sweep.
+	active := core.NewWorkflowInstance("rm-active-"+uuid.New().String(), uuid.New().String())
+	if err := b.CreateWorkflowInstance(ctx, active, history.NewHistoryEvent(
+		1, time.Now(), history.EventType_WorkflowExecutionStarted,
+		&history.ExecutionStartedAttributes{Queue: workflow.QueueDefault},
+	)); err != nil {
+		t.Fatalf("creating active instance: %v", err)
+	}
+	activeRows := countInstanceRows(t, b, "instances", active.InstanceID, active.ExecutionID)
+
 	require.NoError(t, b.RemoveWorkflowInstances(ctx, backend.RemoveFinishedBefore(time.Now().Add(time.Hour))))
 	require.Zero(t, countInstanceRows(t, b, "pending_events", bulk.InstanceID, bulk.ExecutionID))
 	require.Zero(t, countInstanceRows(t, b, "instances", bulk.InstanceID, bulk.ExecutionID))
+	require.Equal(t, activeRows, countInstanceRows(t, b, "instances", active.InstanceID, active.ExecutionID),
+		"bulk removal must not touch active instances")
+
+	// The single path refuses the same instance instead of deleting it.
+	if err := b.RemoveWorkflowInstance(ctx, active); !errors.Is(err, backend.ErrInstanceNotFinished) {
+		t.Fatalf("removing active instance error = %v, want ErrInstanceNotFinished", err)
+	}
+	require.Equal(t, activeRows, countInstanceRows(t, b, "instances", active.InstanceID, active.ExecutionID))
 }
