@@ -4,7 +4,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/denisaditya0/go-workflows/internal/siblings"
+	"github.com/denisaditya0/go-workflows/v2/internal/siblings"
 )
 
 func main() {

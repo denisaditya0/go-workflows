@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
 	"github.com/stretchr/testify/require"
 )
 

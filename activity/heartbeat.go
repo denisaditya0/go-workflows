@@ -3,8 +3,8 @@ package activity
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/internal/activityengine"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 )
 
 // ErrLeaseLost is returned by Heartbeat when the activity's lease is no longer

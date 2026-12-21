@@ -19,8 +19,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // MaxChainIDLength is the maximum length of a chain ID. Target instance IDs are

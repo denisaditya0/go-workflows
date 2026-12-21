@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 )
 
 type jsonConverter struct{}

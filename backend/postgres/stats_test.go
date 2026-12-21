@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/require"
 )
 

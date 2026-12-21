@@ -5,10 +5,10 @@ package backend
 import (
 	context "context"
 
-	history "github.com/denisaditya0/go-workflows/backend/history"
-	core "github.com/denisaditya0/go-workflows/core"
+	history "github.com/denisaditya0/go-workflows/v2/backend/history"
+	core "github.com/denisaditya0/go-workflows/v2/core"
 
-	metrics "github.com/denisaditya0/go-workflows/backend/metrics"
+	metrics "github.com/denisaditya0/go-workflows/v2/backend/metrics"
 
 	mock "github.com/stretchr/testify/mock"
 )

@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/samples"
-	scale "github.com/denisaditya0/go-workflows/samples/scale"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/samples"
+	scale "github.com/denisaditya0/go-workflows/v2/samples/scale"
 	"uuid"
 )
 

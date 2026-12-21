@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/command"
-	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/command"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 	"github.com/stretchr/testify/require"
 	"uuid"
 )

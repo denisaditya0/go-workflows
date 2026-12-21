@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/activity"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/activity"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 type Inputs struct {

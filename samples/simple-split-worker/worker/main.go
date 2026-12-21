@@ -5,10 +5,10 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/samples"
-	simple_split_worker "github.com/denisaditya0/go-workflows/samples/simple-split-worker"
-	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/samples"
+	simple_split_worker "github.com/denisaditya0/go-workflows/v2/samples/simple-split-worker"
+	"github.com/denisaditya0/go-workflows/v2/worker"
 )
 
 func main() {

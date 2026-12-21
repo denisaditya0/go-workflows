@@ -1,8 +1,8 @@
 package contextvalue
 
 import (
-	"github.com/denisaditya0/go-workflows/internal/sync"
-	"github.com/denisaditya0/go-workflows/registry"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/registry"
 )
 
 type registryKey struct{}

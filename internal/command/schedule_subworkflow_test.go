@@ -6,9 +6,9 @@ import (
 	"uuid"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
 	"github.com/stretchr/testify/require"
 )
 

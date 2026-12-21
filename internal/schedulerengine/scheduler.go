@@ -20,13 +20,13 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/pollwait"
-	sched "github.com/denisaditya0/go-workflows/internal/schedule"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/pollwait"
+	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
 )
 
 // StartRequest is one scheduled launch: create this instance on this queue.

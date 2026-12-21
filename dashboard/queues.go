@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // queueRateLimitRequest is the JSON body for setting a queue's activity rate limit.

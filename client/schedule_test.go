@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	sched "github.com/denisaditya0/go-workflows/internal/schedule"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
 	"github.com/stretchr/testify/require"
 )
 

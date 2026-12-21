@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 )
 
 func TestWithMaxSize_RejectsLargePayload(t *testing.T) {

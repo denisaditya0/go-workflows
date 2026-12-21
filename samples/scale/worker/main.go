@@ -7,10 +7,10 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/samples"
-	scale "github.com/denisaditya0/go-workflows/samples/scale"
-	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/samples"
+	scale "github.com/denisaditya0/go-workflows/v2/samples/scale"
+	"github.com/denisaditya0/go-workflows/v2/worker"
 )
 
 func main() {

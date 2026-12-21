@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-const modulePath = "github.com/denisaditya0/go-workflows"
+const modulePath = "github.com/denisaditya0/go-workflows/v2"
 
 // rules maps an importer to the packages it may not import. A key ending in "/"
 // matches the whole subtree (so "…/backend/" covers backend/postgres and

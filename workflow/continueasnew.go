@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"github.com/denisaditya0/go-workflows/internal/continueasnew"
+	"github.com/denisaditya0/go-workflows/v2/internal/continueasnew"
 )
 
 // ContinueAsNew restarts the current workflow with the given arguments.

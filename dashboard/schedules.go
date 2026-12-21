@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // scheduleRequest is the JSON shape for creating or updating a schedule. Args are

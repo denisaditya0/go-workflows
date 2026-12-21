@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 type options struct {

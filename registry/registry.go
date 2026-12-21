@@ -11,8 +11,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/denisaditya0/go-workflows/internal/args"
-	"github.com/denisaditya0/go-workflows/internal/common/fn"
+	"github.com/denisaditya0/go-workflows/v2/internal/args"
+	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 )
 
 type Registry struct {

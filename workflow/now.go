@@ -3,7 +3,7 @@ package workflow
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/internal/workflowstate"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )
 
 // Now returns the current time.

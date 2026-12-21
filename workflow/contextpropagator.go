@@ -1,8 +1,8 @@
 package workflow
 
 import (
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
-	"github.com/denisaditya0/go-workflows/propagation"
+	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/v2/propagation"
 )
 
 // ContextPropagator carries values across the client/worker boundary and into

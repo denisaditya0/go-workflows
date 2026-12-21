@@ -1,6 +1,6 @@
 package backend
 
-import "github.com/denisaditya0/go-workflows/core"
+import "github.com/denisaditya0/go-workflows/v2/core"
 
 type Stats struct {
 	ActiveWorkflowInstances int64

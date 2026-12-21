@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 var _ backend.Visibility = (*postgresBackend)(nil)

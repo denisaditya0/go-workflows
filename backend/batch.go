@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // WorkflowTaskBatchGetter is implemented by backends that can atomically claim

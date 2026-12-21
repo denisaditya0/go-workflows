@@ -6,12 +6,12 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/internal/pgenv"
-	"github.com/denisaditya0/go-workflows/worker"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/worker"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 
-	"github.com/denisaditya0/go-workflows/backend/postgres"
+	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
 )
 
 // Workflow demonstrates accessing workflow info including history length

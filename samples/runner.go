@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/postgres"
-	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
-	"github.com/denisaditya0/go-workflows/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
+	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 

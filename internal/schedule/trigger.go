@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend"
 )
 
 // Trigger is the scheduling part of a schedule definition.

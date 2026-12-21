@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/internal/common/fn"
-	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 	"github.com/stretchr/testify/require"
 )
 

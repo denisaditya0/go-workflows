@@ -15,16 +15,16 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/schedulerengine"
-	"github.com/denisaditya0/go-workflows/internal/signals"
-	internal "github.com/denisaditya0/go-workflows/internal/workerengine"
-	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/denisaditya0/go-workflows/registry"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/schedulerengine"
+	"github.com/denisaditya0/go-workflows/v2/internal/signals"
+	internal "github.com/denisaditya0/go-workflows/v2/internal/workerengine"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/registry"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 type Worker struct {

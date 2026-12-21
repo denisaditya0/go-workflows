@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/metrics"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
 )
 
 type store struct {

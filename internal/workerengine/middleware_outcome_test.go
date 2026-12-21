@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/core"
-	im "github.com/denisaditya0/go-workflows/internal/metrics"
-	"github.com/denisaditya0/go-workflows/internal/metricstest"
-	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/denisaditya0/go-workflows/registry"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
+	"github.com/denisaditya0/go-workflows/v2/internal/metricstest"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/registry"
 	"github.com/stretchr/testify/require"
 )
 

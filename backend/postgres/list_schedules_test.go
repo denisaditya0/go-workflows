@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // Test_PostgresBackend_ListSchedulesPage verifies keyset pagination by ID.

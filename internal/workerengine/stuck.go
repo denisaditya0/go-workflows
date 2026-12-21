@@ -4,10 +4,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // StuckTask describes a task that was detected as stuck.

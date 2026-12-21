@@ -3,8 +3,8 @@ package middleware
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // Hook observes engine activity. Hooks are pure callbacks: they cannot change

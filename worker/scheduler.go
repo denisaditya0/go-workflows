@@ -3,9 +3,9 @@ package worker
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/internal/schedulerengine"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/internal/schedulerengine"
 )
 
 // ErrSchedulesNotSupported is returned by NewScheduler when the backend does not

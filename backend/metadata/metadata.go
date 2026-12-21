@@ -3,7 +3,7 @@
 // package keeps the historical name available.
 package metadata
 
-import "github.com/denisaditya0/go-workflows/core"
+import "github.com/denisaditya0/go-workflows/v2/core"
 
 // WorkflowMetadata is the per-instance key/value metadata.
 //

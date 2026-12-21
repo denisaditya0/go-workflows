@@ -3,8 +3,8 @@ package tester
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/signals"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/signals"
 )
 
 type signaler[T any] struct {

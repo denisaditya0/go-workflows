@@ -1,6 +1,6 @@
 package history
 
-import "github.com/denisaditya0/go-workflows/core"
+import "github.com/denisaditya0/go-workflows/v2/core"
 
 func EventsByWorkflowInstance(events []*WorkflowEvent) map[core.WorkflowInstance][]*WorkflowEvent {
 	groupedEvents := make(map[core.WorkflowInstance][]*WorkflowEvent)

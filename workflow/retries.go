@@ -6,8 +6,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/internal/sync"
-	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 )
 
 type RetryOptions struct {

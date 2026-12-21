@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // Compile-time check that the Postgres backend hosts schedules.

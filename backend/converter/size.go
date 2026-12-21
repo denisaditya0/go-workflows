@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 )
 
 // ErrPayloadTooLarge is returned when a serialized payload exceeds the configured

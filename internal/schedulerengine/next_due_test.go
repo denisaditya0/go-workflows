@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	im "github.com/denisaditya0/go-workflows/internal/metrics"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/stretchr/testify/require"
 )
 

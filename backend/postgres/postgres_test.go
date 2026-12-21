@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/test"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/pgenv"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/backend/test"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"uuid"
 )

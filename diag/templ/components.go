@@ -5,8 +5,8 @@ import (
 	"html/template"
 	"io"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
 )
 
 //go:embed templates/*.html

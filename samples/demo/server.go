@@ -14,13 +14,13 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/dashboard"
-	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
-	"github.com/denisaditya0/go-workflows/worker"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/dashboard"
+	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/worker"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // demo holds the dependencies the landing page and its action endpoints need.

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/common/log"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/common/log"
 )
 
 // defaultHeartbeatInterval is the minimum time between backend heartbeat writes,

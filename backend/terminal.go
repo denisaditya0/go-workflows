@@ -3,8 +3,8 @@ package backend
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // WorkflowTerminalEventReader is implemented by backends that can return only the

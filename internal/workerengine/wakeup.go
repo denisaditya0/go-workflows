@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/pollwait"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/pollwait"
 )
 
 // This file owns the worker's view of the idle decision. The rule itself lives

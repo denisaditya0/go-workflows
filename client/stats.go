@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend"
 )
 
 // GetStats returns backend stats.

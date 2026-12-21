@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // TimerRoot exercises the timer claim path: it sleeps via a durable timer, so

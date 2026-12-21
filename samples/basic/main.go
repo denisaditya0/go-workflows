@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/activity"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/dashboard"
-	"github.com/denisaditya0/go-workflows/samples"
-	"github.com/denisaditya0/go-workflows/worker"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/activity"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/dashboard"
+	"github.com/denisaditya0/go-workflows/v2/samples"
+	"github.com/denisaditya0/go-workflows/v2/worker"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"uuid"
 )
 

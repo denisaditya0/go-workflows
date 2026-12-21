@@ -9,8 +9,8 @@ package propagation
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 )
 
 type ContextPropagator interface {

@@ -4,10 +4,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
-	"github.com/denisaditya0/go-workflows/internal/sync"
-	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/stretchr/testify/require"
 )
 

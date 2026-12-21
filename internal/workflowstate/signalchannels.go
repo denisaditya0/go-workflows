@@ -3,9 +3,9 @@ package workflowstate
 import (
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
-	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 )
 
 func ReceiveSignal(wf *WfState, name string, arg payload.Payload) error {

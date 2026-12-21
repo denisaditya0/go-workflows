@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/require"
 )
 

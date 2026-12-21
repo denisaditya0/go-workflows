@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/metrics"
-	"github.com/denisaditya0/go-workflows/internal/workflowengine"
-	"github.com/denisaditya0/go-workflows/registry"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/metrics"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowengine"
+	"github.com/denisaditya0/go-workflows/v2/registry"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/require"
 )
 

@@ -3,8 +3,8 @@ package backend
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // WorkflowTask represents work for one workflow execution slice.

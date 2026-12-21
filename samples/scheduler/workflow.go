@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // Tick is a trivial scheduled workflow. Any registered workflow can be scheduled.

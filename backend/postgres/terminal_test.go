@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"uuid"
 )
 

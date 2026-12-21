@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/activity"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/activity"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 func Workflow1(ctx workflow.Context) (string, error) {

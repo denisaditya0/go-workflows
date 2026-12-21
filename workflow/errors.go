@@ -1,6 +1,6 @@
 package workflow
 
-import "github.com/denisaditya0/go-workflows/internal/workflowerrors"
+import "github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 
 type (
 	Error        = workflowerrors.Error

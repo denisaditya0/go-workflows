@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // TaskClaim is the result of one claim attempt.

@@ -4,10 +4,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/backend/metrics"
-	mi "github.com/denisaditya0/go-workflows/internal/metrics"
-	"github.com/denisaditya0/go-workflows/propagation"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	mi "github.com/denisaditya0/go-workflows/v2/internal/metrics"
+	"github.com/denisaditya0/go-workflows/v2/propagation"
 )
 
 type Options struct {

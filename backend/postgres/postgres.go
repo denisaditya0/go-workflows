@@ -25,9 +25,9 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"

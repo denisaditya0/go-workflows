@@ -8,13 +8,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/client"
-	retrybackoff "github.com/denisaditya0/go-workflows/internal/backoff"
-	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	retrybackoff "github.com/denisaditya0/go-workflows/v2/internal/backoff"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 const (

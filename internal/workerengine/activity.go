@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/activityengine"
-	im "github.com/denisaditya0/go-workflows/internal/metrics"
-	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
-	"github.com/denisaditya0/go-workflows/middleware"
-	"github.com/denisaditya0/go-workflows/registry"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
+	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/registry"
 )
 
 func NewActivityWorker(

@@ -3,12 +3,12 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/core"
-	a "github.com/denisaditya0/go-workflows/internal/args"
-	"github.com/denisaditya0/go-workflows/internal/command"
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
-	"github.com/denisaditya0/go-workflows/internal/sync"
-	"github.com/denisaditya0/go-workflows/internal/workflowstate"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	a "github.com/denisaditya0/go-workflows/v2/internal/args"
+	"github.com/denisaditya0/go-workflows/v2/internal/command"
+	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )
 
 type SubWorkflowOptions struct {

@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
-	sched "github.com/denisaditya0/go-workflows/internal/schedule"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // MaxScheduleIDLength matches the schedules.id column width.

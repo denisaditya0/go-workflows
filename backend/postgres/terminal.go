@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 // GetWorkflowInstanceTerminalEvent implements backend.WorkflowTerminalEventReader. It

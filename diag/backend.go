@@ -3,7 +3,7 @@
 // below keep the historical names available to callers of diag.
 package diag
 
-import "github.com/denisaditya0/go-workflows/backend"
+import "github.com/denisaditya0/go-workflows/v2/backend"
 
 // WorkflowInstanceRef is an alias of backend.InstanceRef kept for callers that
 // imported the read models from diag.

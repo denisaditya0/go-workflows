@@ -3,8 +3,8 @@ package history
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 type ActivityScheduledAttributes struct {

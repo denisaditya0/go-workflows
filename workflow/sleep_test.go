@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/internal/sync"
+	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 	"github.com/stretchr/testify/require"
 )
 

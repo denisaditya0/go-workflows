@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/middleware"
+	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
 )
 
 type traceHook struct {

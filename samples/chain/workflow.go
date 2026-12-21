@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/activity"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/activity"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // shipped receives the order ID once the chained target runs. The sample is a

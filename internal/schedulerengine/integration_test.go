@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/postgres"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/pgenv"
-	"github.com/denisaditya0/go-workflows/middleware"
+	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/middleware"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"uuid"
 )

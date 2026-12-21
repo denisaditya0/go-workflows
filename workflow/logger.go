@@ -3,7 +3,7 @@ package workflow
 import (
 	"log/slog"
 
-	"github.com/denisaditya0/go-workflows/internal/workflowstate"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )
 
 // Logger returns the logger for the current workflow.

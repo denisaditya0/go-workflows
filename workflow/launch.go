@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/backend/converter"
-	"github.com/denisaditya0/go-workflows/backend/payload"
-	a "github.com/denisaditya0/go-workflows/internal/args"
-	"github.com/denisaditya0/go-workflows/internal/common/fn"
-	"github.com/denisaditya0/go-workflows/internal/contextvalue"
+	"github.com/denisaditya0/go-workflows/v2/backend/converter"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	a "github.com/denisaditya0/go-workflows/v2/internal/args"
+	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
+	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
 )
 
 // resolveWorkflowName returns the registered name for wf. A string is treated as

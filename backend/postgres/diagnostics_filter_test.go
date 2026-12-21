@@ -6,11 +6,11 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/worker"
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/worker"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // filterWfAlpha and filterWfBeta are two distinctly-named workflows so the

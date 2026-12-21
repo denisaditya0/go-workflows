@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 )
 
 // ErrActivityLeaseLost is returned by ActivityHeartbeatRecorder when the

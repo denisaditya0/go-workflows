@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/tester"
+	"github.com/denisaditya0/go-workflows/v2/tester"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"uuid"

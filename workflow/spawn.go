@@ -3,9 +3,9 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/internal/command"
-	"github.com/denisaditya0/go-workflows/internal/workflowstate"
+	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/internal/command"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )
 
 // SpawnOptions configures a detached, top-level workflow launch via SpawnWorkflow.

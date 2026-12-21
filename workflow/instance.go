@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"github.com/denisaditya0/go-workflows/internal/workflowstate"
+	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )
 
 // WorkflowInstance returns the current workflow instance.

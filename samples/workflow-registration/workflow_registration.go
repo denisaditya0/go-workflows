@@ -5,11 +5,11 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/registry"
-	"github.com/denisaditya0/go-workflows/samples"
-	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/registry"
+	"github.com/denisaditya0/go-workflows/v2/samples"
+	"github.com/denisaditya0/go-workflows/v2/worker"
 
 	"uuid"
 )

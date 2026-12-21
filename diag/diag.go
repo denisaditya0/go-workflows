@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/denisaditya0/go-workflows/core"
+	"github.com/denisaditya0/go-workflows/v2/core"
 )
 
 func clampHistoryLimit(raw string) int {
