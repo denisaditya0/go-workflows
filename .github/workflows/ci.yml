@@ -68,6 +68,13 @@ jobs:
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
 
       - name: Lint (custom analyzer included)
+        env:
+          # actions/checkout exports a repository-scoped auth header through
+          # GIT_CONFIG_GLOBAL. `golangci-lint custom` clones the linter source,
+          # and that token is not valid for golangci/golangci-lint, so the clone
+          # fails with exit 128. The lint step needs no credentials: ignore the
+          # global config so the clone is anonymous.
+          GIT_CONFIG_GLOBAL: /dev/null
         run: make lint
 
   vulnerability:
