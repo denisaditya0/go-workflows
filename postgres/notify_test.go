@@ -38,7 +38,7 @@ func newNotifyBackend(t *testing.T, extra ...engine.BackendOption) *postgresBack
 
 	opts := append([]engine.BackendOption{engine.WithTaskNotifications()}, extra...)
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName,
+	b := New("localhost", 5432, testUser, testPassword, dbName,
 		WithBackendOptions(opts...))
 	t.Cleanup(func() { b.Close() })
 

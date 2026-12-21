@@ -148,7 +148,7 @@ func getBackend(b string, opt ...engine.BackendOption) engine.Backend {
 			panic(err)
 		}
 
-		return postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, "bench", postgres.WithBackendOptions(opt...),
+		return postgres.New(cfg.Host, cfg.Port, cfg.User, cfg.Password, "bench", postgres.WithBackendOptions(opt...),
 			postgres.WithPostgresOptions(func(db *sql.DB) {
 				db.SetMaxOpenConns(100)
 			}))

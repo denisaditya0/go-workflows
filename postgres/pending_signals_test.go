@@ -33,7 +33,7 @@ func newPendingSignalsBackend(t *testing.T, opts ...engine.BackendOption) *postg
 	require.NoError(t, err)
 	t.Cleanup(func() { adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") })
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(opts...))
+	b := New("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(opts...))
 	t.Cleanup(func() { b.db.Close() })
 
 	return b

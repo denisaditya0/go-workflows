@@ -83,5 +83,5 @@ func NewBackend(name string, recreate bool, opt ...engine.BackendOption) engine.
 		log.Printf("note: could not create database %q (it may already exist): %v", name, err)
 	}
 
-	return postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, name, postgres.WithBackendOptions(opt...))
+	return postgres.New(cfg.Host, cfg.Port, cfg.User, cfg.Password, name, postgres.WithBackendOptions(opt...))
 }

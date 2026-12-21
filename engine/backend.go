@@ -64,12 +64,6 @@ type Backend interface {
 	// If the given instance does not exist, it will return an error
 	SignalWorkflow(ctx context.Context, instanceID string, event *history.Event) error
 
-	// PrepareWorkflowQueues prepares workflow queues for later consumption using this backend instane
-	PrepareWorkflowQueues(ctx context.Context, queues []core.Queue) error
-
-	// PrepareActivityQueues prepares activity queues for later consumption using this backend instance
-	PrepareActivityQueues(ctx context.Context, queues []core.Queue) error
-
 	// GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
 	GetWorkflowTask(ctx context.Context, queues []core.Queue) (*WorkflowTask, error)
 

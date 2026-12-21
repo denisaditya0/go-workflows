@@ -60,7 +60,7 @@ func newPromoteBackend(t *testing.T, ctx context.Context, register func(*worker.
 	}
 	t.Cleanup(func() { adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") })
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	t.Cleanup(func() { b.db.Close() })
 
 	w := worker.New(b, nil)
@@ -358,7 +358,7 @@ func Test_Promote_InputSourcedFromColumn(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	c := client.New(b)

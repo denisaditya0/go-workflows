@@ -35,7 +35,7 @@ func Test_PostgresBackend_ActivityHeartbeat(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _, _ = adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") }()
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()
@@ -90,7 +90,7 @@ func Test_PostgresBackend_ActivityHeartbeat_ClearedOnClaim(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _, _ = adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") }()
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()

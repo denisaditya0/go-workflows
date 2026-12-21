@@ -114,21 +114,6 @@ func TestWorker_WarnsWhenConcurrencyExceedsPoolBudget(t *testing.T) {
 	require.NotContains(t, buf.String(), "exceeds database connection pool")
 }
 
-func TestWorkflowOrchestrator_QueueControls(t *testing.T) {
-	opts := DefaultOptions
-	opts.Scheduler = nil
-	opts.WorkflowQueues = []workflow.Queue{"email"}
-	opts.ActivityQueues = []workflow.Queue{"email"}
-
-	o := NewWorkflowOrchestrator(newControlTestBackend(), &opts)
-
-	require.NoError(t, o.PauseQueue("email"))
-	require.True(t, o.IsQueuePaused("email"))
-	require.NoError(t, o.ResumeQueue("email"))
-	require.False(t, o.IsQueuePaused("email"))
-	require.ErrorContains(t, o.PauseQueue("notserved"), "unknown queue")
-}
-
 func TestWorker_WarnsWhenConcurrencyIsUnlimited(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))

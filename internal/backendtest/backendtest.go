@@ -83,7 +83,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 				task, err := b.GetWorkflowTask(ctx, queues)
 				require.NoError(t, err)
 				require.NotNil(t, task)
@@ -125,7 +124,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 			name: "GetWorkflowTask_ReturnsNilWhenTimeout",
 			f: func(t *testing.T, ctx context.Context, b engine.Backend) {
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				ctx, cancel := context.WithTimeout(ctx, time.Millisecond)
 				defer cancel()
@@ -147,7 +145,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 				task, err := b.GetWorkflowTask(ctx, queues)
 
 				require.NoError(t, err)
@@ -167,7 +164,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				tctx, cancel := context.WithTimeout(ctx, time.Millisecond*100)
 				task, err := b.GetWorkflowTask(tctx, queues)
@@ -176,7 +172,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.Nil(t, task)
 
 				customQueues := []workflow.Queue{"customQueue"}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, customQueues))
 
 				task, err = b.GetWorkflowTask(ctx, customQueues)
 				require.NoError(t, err)
@@ -197,7 +192,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				// Get and lock only task
 				task, err := b.GetWorkflowTask(ctx, queues)
@@ -223,7 +217,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				tk, err := b.GetWorkflowTask(ctx, queues)
 				require.NoError(t, err)
@@ -262,7 +255,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				task, err := b.GetWorkflowTask(ctx, queues)
 				require.NoError(t, err)
@@ -316,7 +308,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				task, err := b.GetWorkflowTask(ctx, queues)
 				require.NoError(t, err)
@@ -361,7 +352,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 				require.NoError(t, err)
 
 				queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-				require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 				// Simulate context and sub-workflow cancellation
 				task, err := b.GetWorkflowTask(ctx, queues)
@@ -433,8 +423,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 			f: func(t *testing.T, ctx context.Context, b engine.Backend) {
 				wfiDefault := runWorkflowWithActivity(t, ctx, b, workflow.QueueDefault, workflow.QueueDefault)
 
-				require.NoError(t, b.PrepareActivityQueues(ctx, []workflow.Queue{workflow.QueueDefault, "custom"}))
-
 				tctx, cancel := context.WithTimeout(ctx, time.Millisecond*100)
 				task, err := b.GetActivityTask(tctx, []workflow.Queue{workflow.QueueDefault})
 				cancel()
@@ -456,8 +444,6 @@ func BackendTest(t *testing.T, setup func(options ...engine.BackendOption) TestB
 			f: func(t *testing.T, ctx context.Context, b engine.Backend) {
 				activityQueue := workflow.Queue("custom")
 				wfiDefault := runWorkflowWithActivity(t, ctx, b, workflow.QueueDefault, activityQueue)
-
-				require.NoError(t, b.PrepareActivityQueues(ctx, []workflow.Queue{workflow.QueueDefault, activityQueue}))
 
 				task, err := b.GetActivityTask(ctx, []workflow.Queue{activityQueue})
 				require.NoError(t, err)
@@ -500,7 +486,6 @@ func startWorkflow(t *testing.T, ctx context.Context, b engine.Backend, instance
 	require.NoError(t, err)
 
 	queues := []workflow.Queue{workflow.QueueDefault, core.QueueSystem}
-	require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 	// Get task to clear initial event
 	task, err := b.GetWorkflowTask(ctx, queues)
@@ -525,7 +510,6 @@ func runWorkflowWithActivity(t *testing.T, ctx context.Context, b engine.Backend
 	require.NoError(t, err)
 
 	queues := []workflow.Queue{queue}
-	require.NoError(t, b.PrepareWorkflowQueues(ctx, queues))
 
 	task, err := b.GetWorkflowTask(ctx, queues)
 	require.NoError(t, err)

@@ -67,7 +67,7 @@ func Test_PostgresBackend(t *testing.T) {
 		options = append(options, engine.WithStickyTimeout(0))
 
 		// Create backend pointing to the newly created database
-		return NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(options...))
+		return New("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(options...))
 	}, func(b test.TestBackend) {
 		// Close backend DB first
 		if err := b.(*postgresBackend).db.Close(); err != nil {
@@ -107,7 +107,7 @@ func TestPostgresBackendE2E(t *testing.T) {
 
 		options = append(options, engine.WithStickyTimeout(0))
 
-		return NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(options...))
+		return New("localhost", 5432, testUser, testPassword, dbName, WithBackendOptions(options...))
 	}, func(b test.TestBackend) {
 		if err := b.(*postgresBackend).db.Close(); err != nil {
 			panic(err)
@@ -263,7 +263,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 		defer db.Close()
 
 		// Create backend with existing connection and apply migrations
-		backend := NewPostgresBackendWithDB(db, WithApplyMigrations(true))
+		backend := NewWithDB(db, WithApplyMigrations(true))
 
 		// Verify the backend uses our connection
 		if backend.db != db {
@@ -307,7 +307,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 		defer db.Close()
 
 		// Create backend without enabling migrations
-		backend := NewPostgresBackendWithDB(db)
+		backend := NewWithDB(db)
 		defer backend.Close()
 
 		// Tables should not exist since migrations weren't applied
@@ -340,7 +340,7 @@ func Test_PostgresBackendWithDB(t *testing.T) {
 		defer db.Close()
 
 		// Create backend with migrations enabled
-		backend := NewPostgresBackendWithDB(db, WithApplyMigrations(true))
+		backend := NewWithDB(db, WithApplyMigrations(true))
 		defer backend.Close()
 
 		// Tables should exist
@@ -373,7 +373,7 @@ func Test_PostgresBackend_ConcurrentCreate(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()
@@ -456,7 +456,7 @@ func Test_PostgresBackend_WithSchema(t *testing.T) {
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
 	const schema = "wf_test"
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName, WithSchema(schema))
+	b := New("localhost", 5432, testUser, testPassword, dbName, WithSchema(schema))
 	defer b.db.Close()
 
 	ctx := context.Background()
@@ -514,7 +514,7 @@ func Test_PostgresBackend_ReuseInstanceIDAfterCompletion(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()
@@ -573,7 +573,7 @@ func Test_PostgresBackend_LongInstanceID(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()

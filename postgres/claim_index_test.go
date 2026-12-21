@@ -33,7 +33,7 @@ func Test_PostgresBackend_ClaimIndexes(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	ctx := context.Background()

@@ -33,8 +33,8 @@ func Test_PostgresBackend_InstanceListIndex(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	// NewPostgresBackend applies migrations by default.
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	// New applies migrations by default.
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	var indexdef string
@@ -74,7 +74,7 @@ func Test_PostgresBackend_RetentionIndex(t *testing.T) {
 	}
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	var indexdef string

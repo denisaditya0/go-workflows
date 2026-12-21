@@ -181,7 +181,7 @@ func newConformanceBackend(t *testing.T) engine.Backend {
 		_ = admin.Close()
 	})
 
-	b := postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, dbName)
+	b := postgres.New(cfg.Host, cfg.Port, cfg.User, cfg.Password, dbName)
 	t.Cleanup(func() {
 		_ = b.Close()
 	})

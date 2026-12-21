@@ -83,7 +83,7 @@ func Test_MiddlewareAndHooks_Integration(t *testing.T) {
 	require.NoError(t, err)
 	defer adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)")
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName)
+	b := New("localhost", 5432, testUser, testPassword, dbName)
 	defer b.db.Close()
 
 	mw := &recordingMiddleware{calls: map[string]int{}}

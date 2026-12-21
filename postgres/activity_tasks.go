@@ -13,10 +13,6 @@ import (
 	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 )
 
-func (pb *postgresBackend) PrepareActivityQueues(ctx context.Context, queues []core.Queue) error {
-	return nil
-}
-
 // GetActivityTask returns a pending activity task or nil if there are no pending activities
 func (pb *postgresBackend) GetActivityTask(ctx context.Context, queues []core.Queue) (*engine.ActivityTask, error) {
 	ctx, cancel := pb.qctx(ctx)

@@ -171,21 +171,20 @@ func TestImportBoundaries(t *testing.T) {
 // optional. A new top-level package must be added here (and to the role table in
 // docs/flow.md), so public API never arrives by accident.
 var topLevelRoles = map[string]string{
-	"activity":       "surface",
-	"activitytester": "surface",
-	"bench":          "tooling",
-	"client":         "surface",
-	"dashboard":      "adapter",
-	"diag":           "adapter",
-	"engine":         "contract",
-	"middleware":     "contract",
-	"postgres":       "adapter",
-	"propagation":    "contract",
-	"registry":       "contract",
-	"samples":        "tooling",
-	"tester":         "surface",
-	"worker":         "surface",
-	"workflow":       "surface",
+	"activity":    "surface",
+	"bench":       "tooling",
+	"client":      "surface",
+	"dashboard":   "adapter",
+	"diag":        "adapter",
+	"engine":      "contract",
+	"middleware":  "contract",
+	"postgres":    "adapter",
+	"propagation": "contract",
+	"registry":    "contract",
+	"samples":     "tooling",
+	"tester":      "surface",
+	"worker":      "surface",
+	"workflow":    "surface",
 }
 
 // TestTopLevelPackagesAreClassified fails when a top-level package has no role, or

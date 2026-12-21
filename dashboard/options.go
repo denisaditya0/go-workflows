@@ -37,7 +37,7 @@ type WorkflowControl interface {
 }
 
 // QueueControl is optional runtime admission control for worker queues,
-// satisfied by *worker.Worker and *worker.WorkflowOrchestrator. When nil, queue
+// satisfied by *worker.Worker. When nil, queue
 // routes return 501 Not Implemented.
 type QueueControl interface {
 	PauseQueue(queue workflow.Queue) error

@@ -15,10 +15,6 @@ import (
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 )
 
-func (pb *postgresBackend) PrepareWorkflowQueues(ctx context.Context, queues []core.Queue) error {
-	return nil
-}
-
 // GetWorkflowTask returns a pending workflow task or nil if there are no pending workflow executions
 func (pb *postgresBackend) GetWorkflowTask(ctx context.Context, queues []core.Queue) (*engine.WorkflowTask, error) {
 	ctx, cancel := pb.qctx(ctx)

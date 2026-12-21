@@ -72,10 +72,6 @@ func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Eve
 }
 
 func (atw *ActivityTaskWorker) Start(ctx context.Context, queues []core.Queue) error {
-	if err := atw.backend.PrepareActivityQueues(ctx, queues); err != nil {
-		return fmt.Errorf("preparing activity queues: %w", err)
-	}
-
 	return nil
 }
 

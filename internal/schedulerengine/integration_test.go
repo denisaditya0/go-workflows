@@ -68,7 +68,7 @@ func TestSchedulerPostgres(t *testing.T) {
 		}
 	})
 
-	b := postgres.NewPostgresBackend(host, port, user, password, dbName)
+	b := postgres.New(host, port, user, password, dbName)
 	t.Cleanup(func() {
 		_ = b.Close()
 	})

@@ -34,7 +34,7 @@ func newPoisonBackend(t *testing.T, maxAttempts int) *postgresBackend {
 	}
 	t.Cleanup(func() { adminDB.Exec("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)") })
 
-	b := NewPostgresBackend("localhost", 5432, testUser, testPassword, dbName,
+	b := New("localhost", 5432, testUser, testPassword, dbName,
 		WithBackendOptions(engine.WithMaxWorkflowTaskAttempts(maxAttempts)))
 	t.Cleanup(func() { b.db.Close() })
 

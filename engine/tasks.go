@@ -36,9 +36,6 @@ type WorkflowTask struct {
 
 	// NewEvents are new events since the last task execution
 	NewEvents []*history.Event
-
-	// Backend specific data, only the producer of the task should rely on this.
-	CustomData any
 }
 
 // ActivityTask represents one activity execution.

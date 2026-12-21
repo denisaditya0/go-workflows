@@ -55,7 +55,7 @@ func main() {
 	// Create Postgres backend (connection settings from POSTGRES_* env vars or
 	// the repository .env file; see .env.example)
 	cfg := pgenv.MustLoad()
-	b := postgres.NewPostgresBackend(cfg.Host, cfg.Port, cfg.User, cfg.Password, "postgres")
+	b := postgres.New(cfg.Host, cfg.Port, cfg.User, cfg.Password, "postgres")
 
 	// Create worker
 	w := worker.New(b, nil)

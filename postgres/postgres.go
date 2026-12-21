@@ -40,7 +40,9 @@ var migrationsFS embed.FS
 // postgresBackend implements engine.Backend backed by PostgreSQL.
 var _ engine.Backend = (*postgresBackend)(nil)
 
-func NewPostgresBackend(host string, port int, user, password, database string, opts ...option) *postgresBackend {
+// New returns a PostgreSQL-backed engine.Backend. It owns the connection pool,
+// applies migrations unless disabled, and starts the task listener.
+func New(host string, port int, user, password, database string, opts ...option) *Backend {
 	options := &options{
 		Options:         engine.ApplyOptions(),
 		ApplyMigrations: true,
@@ -104,11 +106,14 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 	return b
 }
 
-// NewPostgresBackendWithDB creates a new Postgres backend using an existing database connection.
+// NewWithDB creates a new Postgres backend using an existing database connection.
+// NewWithDB returns a PostgreSQL-backed engine.Backend over a caller-owned
+// pool.
+//
 // When using this constructor, the backend will not close the database connection when Close() is called.
 // Migrations can still be applied using WithApplyMigrations(true) as Postgres does not require
 // special connection settings for migrations.
-func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
+func NewWithDB(db *sql.DB, opts ...option) *Backend {
 	options := &options{
 		Options:         engine.ApplyOptions(),
 		ApplyMigrations: false,
@@ -143,6 +148,9 @@ func NewPostgresBackendWithDB(db *sql.DB, opts ...option) *postgresBackend {
 
 	return b
 }
+
+// Backend is the concrete PostgreSQL backend returned by New and NewWithDB.
+type Backend = postgresBackend
 
 type postgresBackend struct {
 	dsn            string
@@ -260,7 +268,7 @@ func (pb *postgresBackend) Migrate() error {
 	// golang-migrate's Up has no context. Run it in the background and stop
 	// waiting at the deadline instead of blocking startup forever. For the
 	// dsn-owned handle the deferred Close aborts the run; with a caller-owned
-	// handle (NewPostgresBackendWithDB) the run is abandoned to its handle.
+	// handle (NewWithDB) the run is abandoned to its handle.
 	done := make(chan error, 1)
 	go func() { done <- m.Up() }()
 

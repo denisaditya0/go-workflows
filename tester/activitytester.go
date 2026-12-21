@@ -1,4 +1,4 @@
-package activitytester
+package tester
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 )
 
-// WithActivityTestState returns a context with an activity state attached that can be used for unit testing
-// activities.
+// WithActivityTestState returns a context with an activity state attached that
+// can be used for unit testing activities.
 func WithActivityTestState(ctx context.Context, activityID, instanceID string, logger *slog.Logger) context.Context {
 	if logger == nil {
 		logger = slog.Default()

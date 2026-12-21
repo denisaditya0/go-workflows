@@ -75,12 +75,8 @@ type WorkflowTaskWorker struct {
 }
 
 func (wtw *WorkflowTaskWorker) Start(ctx context.Context, queues []core.Queue) error {
-	if err := wtw.backend.PrepareWorkflowQueues(ctx, queues); err != nil {
-		return fmt.Errorf("preparing workflow queues: %w", err)
-	}
-
-	// Started only after the queues are ready, so a failed Start does not leave a
-	// cache-eviction goroutine behind.
+	// Start eviction only once the worker is starting, so a failed Start does not
+	// leave a cache-eviction goroutine behind.
 	if wtw.cache != nil {
 		go wtw.cache.StartEviction(ctx)
 	}

@@ -89,7 +89,7 @@ func TestQueryTimeoutReleasesStuckConnection(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	b := NewPostgresBackendWithDB(db, WithBackendOptions(engine.WithQueryTimeout(50*time.Millisecond)))
+	b := NewWithDB(db, WithBackendOptions(engine.WithQueryTimeout(50*time.Millisecond)))
 
 	err = b.RemoveWorkflowInstance(context.Background(), core.NewWorkflowInstance("id", "execution"))
 	require.Error(t, err)
