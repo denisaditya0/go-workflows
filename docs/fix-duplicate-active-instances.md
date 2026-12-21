@@ -2,12 +2,12 @@
 
 Status: **Implemented.** The unique partial index ships in migration
 `000002_unique_active_instance.up.sql`, and `createInstance`
-(`backend/postgres/instances.go`) relies on it (unique-violation →
-`backend.ErrInstanceAlreadyExists`).
+(`postgres/instances.go`) relies on it (unique-violation →
+`engine.ErrInstanceAlreadyExists`).
 
 ## Problem (confirmed in this fork)
 
-`createInstance` (backend/postgres/instances.go) guards "one active instance per
+`createInstance` (postgres/instances.go) guards "one active instance per
 `instance_id`" with a **check-then-insert**, in two separate statements:
 
 ```go
@@ -46,7 +46,7 @@ and make the insert conflict-aware.
 -- reused after its previous run is no longer active (matches existing semantics).
 CREATE UNIQUE INDEX idx_instances_active_instance_id
   ON instances (instance_id)
-  WHERE state = 0;   -- core.WorkflowInstanceStateActive
+  WHERE state = 0;   -- engine.WorkflowInstanceStateActive
 ```
 
 down:
@@ -54,7 +54,7 @@ down:
 DROP INDEX IF EXISTS idx_instances_active_instance_id;
 ```
 
-Note: the literal `0` must match `core.WorkflowInstanceStateActive`. Add a comment
+Note: the literal `0` must match `engine.WorkflowInstanceStateActive`. Add a comment
 in the migration pinning this, since the enum value is positional.
 
 ### 2. Make `createInstance` rely on the constraint
@@ -68,7 +68,7 @@ violation. Two options:
   _, err = tx.ExecContext(ctx, "INSERT INTO instances (...) VALUES (...)", ...)
   if err != nil {
       if isUniqueViolation(err, "idx_instances_active_instance_id") {
-          return backend.ErrInstanceAlreadyExists
+          return engine.ErrInstanceAlreadyExists
       }
       return fmt.Errorf("inserting workflow instance: %w", err)
   }
@@ -92,7 +92,7 @@ unique-violation branch keeps that behavior correct — no extra handling needed
 
 ## Test scope to add
 
-In `backend/postgres/postgres_test.go` (integration, skipped under `-short`):
+In `postgres/postgres_test.go` (integration, skipped under `-short`):
 
 - **Concurrent create test:** fire N (e.g. 20) parallel `CreateWorkflowInstance`
   calls with the **same `InstanceID`**; assert **exactly one** succeeds and the rest
@@ -105,7 +105,7 @@ In `backend/postgres/postgres_test.go` (integration, skipped under `-short`):
 
 1. `go build ./...`
 2. `docker compose up -d` (Postgres), then
-   `go test -run TestPostgres -race -count 1 ./backend/postgres` including the new
+   `go test -run TestPostgres -race -count 1 ./postgres` including the new
    concurrency test — must pass, and must fail WITHOUT the migration (prove the test
    catches the race).
 3. Confirm the migration applies cleanly on a fresh DB and is idempotent

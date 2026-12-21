@@ -95,7 +95,7 @@ replaces each rule by ID. `Rules.Unregister` removes one.
 - **Deterministic target IDs.** The target starts with instance ID
   `chain.InstanceID(chainID, sourceInstanceID)`. The same source always maps to
   the same target instance, so a retry resolves to
-  `backend.ErrInstanceAlreadyExists`, which the hook treats as success. Creating
+  `engine.ErrInstanceAlreadyExists`, which the hook treats as success. Creating
   the target yourself with that ID is also safe.
 - **Retries.** Failures to create the target are retried with exponential backoff
   (2s doubling, capped at 5m) up to `MaxAttempts` (default 5), then logged and

@@ -74,7 +74,7 @@ make test-analyzer
 
 # Validate this repository (same invocation as CI)
 cd analyzer && go build -o ../goworkflows ./cmd/goworkflows && cd ..
-./goworkflows $(go list ./... | grep -v -e '/backend/test' -e '/samples/retries')
+./goworkflows $(go list ./... | grep -v -e '/internal/backendtest' -e '/samples/retries')
 ```
 
 #### Available Linters
@@ -152,9 +152,12 @@ Execute these scenarios to verify workflow functionality:
   - `subworkflow/` - Nested workflow patterns
   - `timer/` - Timer and scheduling examples
   - `signal/` - Signal handling patterns
-- **`/backend/`** - Storage backend implementation:
-  - `postgres/` - PostgreSQL backend
+- **`/engine/`** - Storage/queue port and shared nouns:
+  - `core/` - vocabulary (`Queue`, `WorkflowInstance`, state, limits)
+  - `history/`, `payload/`, `converter/`, `metrics/` - contract data types
+- **`/postgres/`** - PostgreSQL adapter (`postgres.New` / `NewWithDB`)
 - **`/workflow/`** - Core workflow execution engine
+- **`/middleware/`** - Hook seam; `middleware/chain` is the optional chaining adapter
 - **`/activity/`** - Activity execution framework
 - **`/tester/`** - Testing utilities for workflow development
 - **`/client/`** - Client library for workflow interactions
@@ -194,15 +197,15 @@ docker compose down
 5. Add to documentation
 
 ### Backend Development
-1. Implement `backend.Backend` interface
+1. Implement `engine.Backend` interface
 2. Add database schema/migrations as needed
-3. Create integration tests using `backend/test` package
+3. Create integration tests using `internal/backendtest` package
 4. Add CI job in `.github/workflows/ci.yml`
 
 ### Custom Analyzer Rules
 1. Modify `analyzer/analyzer.go`
 2. Run `make test-analyzer`
-3. Validate the repository with the standalone binary: `cd analyzer && go build -o ../goworkflows ./cmd/goworkflows && cd ..`, then `./goworkflows $(go list ./... | grep -v -e '/backend/test' -e '/samples/retries')`
+3. Validate the repository with the standalone binary: `cd analyzer && go build -o ../goworkflows ./cmd/goworkflows && cd ..`, then `./goworkflows $(go list ./... | grep -v -e '/internal/backendtest' -e '/samples/retries')`
 
 ## Performance and Timing
 

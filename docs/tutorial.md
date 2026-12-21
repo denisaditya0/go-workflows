@@ -51,7 +51,7 @@ and the model this engine follows.
   non-deterministic `select`.
 
 What DTFx calls *providers*, this codebase calls *backends*. In this fork there
-is exactly one: `backend/postgres`.
+is exactly one: `postgres`.
 
 ### The one rule that explains everything: event sourcing
 
@@ -144,7 +144,7 @@ package main
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/workflow"
+	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 func OrderWorkflow(ctx workflow.Context, item string) (string, error) {
@@ -175,11 +175,11 @@ workflow until the corresponding completion event arrives.
 
 ```go
 import (
-	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/worker"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/worker"
 )
 
-func RunWorker(ctx context.Context, b backend.Backend) *worker.Worker {
+func RunWorker(ctx context.Context, b engine.Backend) *worker.Worker {
 	w := worker.New(b, nil)
 
 	w.RegisterWorkflow(OrderWorkflow)
@@ -205,8 +205,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/postgres"
-	"github.com/denisaditya0/go-workflows/client"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
+	"github.com/denisaditya0/go-workflows/v2/client"
 
 	"github.com/google/uuid"
 )
@@ -215,7 +215,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+	b := postgres.New("localhost", 5432, "user", "password", "workflows")
 
 	w := RunWorker(ctx, b)
 	defer w.WaitForCompletion()
@@ -237,7 +237,7 @@ func main() {
 }
 ```
 
-`NewPostgresBackend` applies migrations by default; see
+`New` applies migrations by default; see
 [`postgres-schema.md`](postgres-schema.md) for `WithSchema` and other options.
 Client and worker can be in one process (above) or separate processes sharing
 the same database.
@@ -445,7 +445,7 @@ where futures and pending effects live for the current execution:
 ```go
 // internal/workflowstate/workflowstate.go (fields abbreviated)
 type WfState struct {
-	instance        *core.WorkflowInstance
+	instance        *engine.WorkflowInstance
 	scheduleEventID int64
 	commands        []command.Command
 	commandIndex    map[int64]command.Command
@@ -547,7 +547,7 @@ The concepts match upstream, but several upstream capabilities are gone here (se
 [`background.md`](background.md)):
 
 - **Only PostgreSQL.** SQLite, MySQL, Redis, and in-memory backends were removed;
-  `backend/postgres` is the single backend.
+  `postgres` is the single backend.
 - **No built-in tracing.** The OpenTelemetry integration and tracing API are gone;
   build tracing out of tree as middleware if needed.
 - **Different storage.** Instances use denormalized query columns and

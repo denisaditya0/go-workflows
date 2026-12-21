@@ -2,25 +2,29 @@
 
 > **Fork notice.** This repository is a PostgreSQL-specialized fork of
 > [`cschleiden/go-workflows`](https://github.com/cschleiden/go-workflows), maintained at
-> [`denisaditya0/go-workflows`](https://github.com/denisaditya0/go-workflows). The module path is
-> unchanged (`github.com/denisaditya0/go-workflows`) and the public workflow/activity API stays
-> compatible with upstream, but the backend story is different: **PostgreSQL is the only backend**,
-> and the storage layer has been extended with Postgres-specific features. See
-> [What's different](#whats-different-from-upstream) below and the
-> [releases page](https://github.com/denisaditya0/go-workflows/releases) for changes.
+> [`denisaditya0/go-workflows`](https://github.com/denisaditya0/go-workflows). The **v2** module path is
+> `github.com/denisaditya0/go-workflows/v2`; v2 regroups the public packages (`engine`,
+> `postgres`, `middleware/chain`) without changing runtime semantics. The backend story is
+> different from upstream: **PostgreSQL is the only backend**, and the storage layer has been
+> extended with Postgres-specific features. See [What's different](#whats-different-from-upstream)
+> below and the [releases page](https://github.com/denisaditya0/go-workflows/releases) for changes.
 
 ## Using this fork
 
-The module path stays `github.com/denisaditya0/go-workflows`, so consume the fork with a `replace`
-directive (Go 1.26+):
+v2 is a Go module major version, so the import path carries `/v2`:
 
 ```go
-require github.com/denisaditya0/go-workflows v0.0.0
-
-replace github.com/denisaditya0/go-workflows => github.com/denisaditya0/go-workflows v1.9.0
+require github.com/denisaditya0/go-workflows/v2 v2.0.0
 ```
 
-Then run `go mod tidy`. Import paths and the workflow/activity API are unchanged.
+```bash
+go get github.com/denisaditya0/go-workflows/v2
+```
+
+The v1 line remains available at `github.com/denisaditya0/go-workflows` (last release
+`v1.31.0`). v2 changes import paths and package names only; workflow, activity, and backend
+semantics are unchanged, and `engine` re-exports the shared nouns so most authoring code keeps
+using the same identifiers.
 
 The workflow model follows [Temporal](https://github.com/temporalio/temporal), [Cadence](https://github.com/uber/cadence), and Azure's [DTFx](https://github.com/Azure/durabletask); this fork is based on [`cschleiden/go-workflows`](https://github.com/cschleiden/go-workflows). See [`docs/background.md`](docs/background.md) for what carries over from upstream and what does not.
 
@@ -30,7 +34,7 @@ This fork trades upstream's multi-backend flexibility for a single, well-underst
 feature-rich PostgreSQL backend.
 
 - **PostgreSQL only.** The SQLite, MySQL, Redis, and in-memory/monoprocess backends have been
-  removed. There is one backend: `backend/postgres`. This keeps the storage layer focused and
+  removed. There is one backend: `postgres`. This keeps the storage layer focused and
   lets it use Postgres-specific features without a lowest-common-denominator abstraction.
 - **Denormalized query columns on `instances`.** `workflow_name`, `input`, `result`, and `error`
   are promoted onto the `instances` row so common queries (lists, dashboards, result lookups)
@@ -49,8 +53,8 @@ feature-rich PostgreSQL backend.
 - **Correctness fixes carried from upstream issues.** int64 precision on `any`-typed decode
   (#471) and tester timer/race fixes (#494, #481).
 - **Durable scheduler.** Cron and fixed-interval schedules live in PostgreSQL and can run
-  embedded in the worker or as a standalone process. See [`scheduler/`](scheduler) and
-  [`docs/scheduler.md`](docs/scheduler.md).
+  embedded in the worker or as a standalone process. See [`client.Schedules()`](client/schedule.go)
+  and [`docs/scheduler.md`](docs/scheduler.md).
 - **Lifecycle controls.** Opt-in quarantine for poisoned workflows — repeated graceful
   task failures *and* hard-crash loops (expired leases) — plus
   `client.TerminateWorkflowInstance` for forced stops and backend retention cleanup
@@ -117,7 +121,7 @@ func Activity2(ctx context.Context) (int, error) {
 The worker is responsible for executing `Workflows` and `Activities`, both need to be registered with it.
 
 ```go
-func runWorker(ctx context.Context, mb backend.Backend) {
+func runWorker(ctx context.Context, mb engine.Backend) {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)
@@ -136,7 +140,7 @@ func runWorker(ctx context.Context, mb backend.Backend) {
 The backend is responsible for persisting the workflow events. This fork uses a single [PostgreSQL](https://www.postgresql.org) backend.
 
 ```go
-b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+b := postgres.New("localhost", 5432, "user", "password", "workflows")
 ```
 
 ### Putting it all together
@@ -147,7 +151,7 @@ We can start workflows from the same process the worker runs in -- or they can b
 func main() {
 	ctx := context.Background()
 
-	b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+	b := postgres.New("localhost", 5432, "user", "password", "workflows")
 
 	go runWorker(ctx, b)
 

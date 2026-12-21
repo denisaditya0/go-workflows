@@ -2,6 +2,30 @@
 
 Running record of design decisions and findings for the Postgres-only fork.
 
+## v2 package map: engine is the port, engine/core is the noun leaf
+
+**Decision (v2.0.0).** `backend` became `engine`, `core` became `engine/core`, and the
+adapter moved to top-level `postgres`. `engine/core` stays a separate package because
+`engine` imports `engine/history` and `engine/history` imports the nouns; putting both in
+`engine` is an import cycle. `engine` re-exports the nouns (`Queue`, `WorkflowInstance`,
+`Metadata`, state, limits, validation) as aliases, so callers can depend on `engine` alone.
+
+Other moves: `backend/postgres` → `postgres` (`New` / `NewWithDB`), `backend/test` →
+`internal/backendtest`, `chain` → `middleware/chain`, the generated mock → `engine/mock`
+(tests use a `mockbackend` alias), and `activitytester` merged into `tester`. Removed:
+`worker.WorkflowOrchestrator` (compose `client.New` + `worker.New` instead),
+`PrepareWorkflowQueues` / `PrepareActivityQueues` (always no-ops), and
+`WorkflowTask.CustomData`.
+
+**Why now.** The module moved to `/v2`, so the import graph could be reset once while the
+only consumer was a stale v1 app. Runtime semantics (claim/lease, replay, schedules,
+retention, metrics) are unchanged; the parity, conformance, and arch suites pin them.
+
+**Deferred to 2.1:** internalizing `registry`, merging `activity` into `workflow`, merging
+`dashboard` + `diag` into one console surface, and shrinking `workflow/executor` to types
+only.
+
+
 ## Serialization: converter, jsonb, gob
 
 **Current state.** The only converter is JSON: `converter.DefaultConverter = &jsonConverter{}`
@@ -75,12 +99,12 @@ The initial schema uses fixed-width `varchar`:
   `value too long for type character varying(128)` error, not a clean validation error.
   This matters for the dedup-by-InstanceID pattern (IDs built from business data, e.g.
   `order-<id>-child-<key>`, can grow long).
-- **`queue`: `core.ValidQueue` exists** (regex `^[a-zA-Z0-9_-]{4,31}$`, caps length at
+- **`queue`: `engine.ValidQueue` exists** (regex `^[a-zA-Z0-9_-]{4,31}$`, caps length at
   31) but appears **not called** on the create path — so queue names also rely on the
   DB's 128 limit in practice.
 
 **InstanceID follow-up: DONE.** `instance_id`/`parent_instance_id` widened to
-varchar(256) (migration 000003) and `core.ValidateInstanceID` (max 256) is called in
+varchar(256) (migration 000003) and `engine.ValidateInstanceID` (max 256) is called in
 `client.CreateWorkflowInstance` and `workflow.SpawnWorkflow`. See
 `fix-instance-id-length.md`.
 
@@ -101,7 +125,7 @@ so they are not lost.
   sequence objects. Cosmetic type smell — deferred.
 - **`parent_schedule_event_id` is `numeric`** while sibling event-id columns are
   `bigint`/`bigserial`. Inconsistent and heavier than needed. Cosmetic — deferred.
-- **`queue` varchar(128): `core.ValidQueue` NOW WIRED.** Validation (regex
+- **`queue` varchar(128): `engine.ValidQueue` NOW WIRED.** Validation (regex
   `^[a-zA-Z0-9_-]{4,31}$`) is called in `client.CreateWorkflowInstance` (after the
   empty→default substitution), on `worker` `WorkflowQueues`/`ActivityQueues` at
   construction (panics, matching existing registration-error behavior), and on
@@ -255,7 +279,7 @@ lets the scheduler run **embedded** in a worker or **standalone** in its own pro
 | Determinism note | Next-fire calculation uses the wall clock (`clock.Clock`), **not** `workflow.Now`, because the scheduler runs outside workflow code. This is safe: the engine only sees the resulting instance/schedule state. |
 | Multi-replica | Safe by construction: the lease + CAS means any number of scheduler processes can run at once; only one fires a given occurrence. No leader election required. |
 
-Public surface: `backend.Schedule`, `backend.ScheduleStore` (implemented by the
+Public surface: `engine.Schedule`, `engine.ScheduleStore` (implemented by the
 Postgres backend), and the `scheduler` package (`New`, `Start`/`Stop`,
 management methods, `ScheduleSpec`). Workers opt in with `worker.WithScheduler(...)`
 and can expose the embedded scheduler via `w.Scheduler()`.
@@ -441,7 +465,7 @@ the rename. Do it as the *last* step before the release tag.
 
 **Mechanics when we do it:**
 - Change the `module` line in `go.mod`.
-- Scripted rewrite of every `github.com/denisaditya0/go-workflows/...` import across the repo.
+- Scripted rewrite of every `github.com/denisaditya0/go-workflows/v2/...` import across the repo.
 - Update the companion app (`apimicro-testing-worker`) imports.
 - Verify: `go build ./...`, `go vet ./...`, full `backend/postgres` suite.
 
@@ -455,7 +479,7 @@ and starts the target. It is in-process and best-effort. There is no chain table
 cursor, no lease, and no polling loop.
 
 **Why:** the durable dispatcher added in `v1.11.0` (migration `000007`,
-`backend.ChainStore`, a per-chain cursor and claimed runs) buys at-least-once hand-off
+`engine.ChainStore`, a per-chain cursor and claimed runs) buys at-least-once hand-off
 across a crash, at the cost of a schema, a second background runtime, and multiple moving
 parts. In practice that window — between the source committing and the hook creating the
 target — is tiny, and the hook already runs after the commit in the completing worker.
@@ -466,7 +490,7 @@ right tool and is already fully durable. Two chaining designs would also be one 
 - Exactly-once per appended terminal event from the completing worker's perspective; the
   hook is never called during replay, so determinism is unaffected.
 - Deterministic target IDs (`chainID` + hash of the source instance ID) keep retries
-  idempotent via `backend.ErrInstanceAlreadyExists`.
+  idempotent via `engine.ErrInstanceAlreadyExists`.
 - Exponential retry (2s doubling, cap 5m) for transient create errors.
 
 **Semantics we gain:** a `TriggerCanceled` trigger. The history event carries the canceled
@@ -490,7 +514,7 @@ loop. What can loop is a task that fails *before* producing a result (executor
 construction, metadata/propagator errors, `catchupOnHistory` mismatches): the task is not
 completed, its lock expires, and it is retried forever.
 
-**Mechanism:** backends may implement `backend.WorkflowTaskFailureRecorder` (an optional
+**Mechanism:** backends may implement `engine.WorkflowTaskFailureRecorder` (an optional
 capability, not part of `Backend`, so implementations and mocks keep compiling). On the
 execute-error path the worker increments `instances.task_failure_count` and, at
 `MaxWorkflowTaskAttempts`, completes the instance as failed with the last error through
@@ -515,7 +539,7 @@ same quarantine transition. Counting only happens when `MaxWorkflowTaskAttempts 
 deliberate dead-letter policy, River-style but per instance.
 
 **Terminate and retention.** `TerminateWorkflowInstance` (client method + the optional
-`backend.WorkflowTerminator` capability on the Postgres backend) force-stops an active
+`engine.WorkflowTerminator` capability on the Postgres backend) force-stops an active
 instance without running workflow code: it appends a `WorkflowExecutionTerminated` history
 event, discards queued work, and marks the instance finished — the same terminal state
 quarantine writes, as a manual trigger. `WithRetentionPeriod` enables a `RetentionWorker`
@@ -523,14 +547,14 @@ that periodically calls `RemoveWorkflowInstances(RemoveFinishedBefore(now-period
 growth; there is no leader election and the deletes are idempotent, so concurrent cleaners
 are harmless.
 
-**Notifications.** Task-ready notifications (`backend.WithTaskNotifications`) use a
+**Notifications.** Task-ready notifications (`engine.WithTaskNotifications`) use a
 trigger-fired `pg_notify` channel and an opt-in LISTEN connection; polling stays the
 default and fallback, and idle poll backoff turns on automatically when notifications are
 active. The trigger fires only when the inserted row is claimable immediately
 (`visible_at` null or past); a timer or retry scheduled for later would otherwise wake a
 poller that finds nothing, and nothing would signal when it becomes due. Workers close
 that gap by returning the next due time with the claim
-(`backend.TaskClaim.NextDue`, computed on the empty claim path) and sleeping
+(`engine.TaskClaim.NextDue`, computed on the empty claim path) and sleeping
 exactly until then, so the idle backoff no longer delays timers, retry sleeps or
 reclaimed leases; a rate-limited queue waits for its next token instead of the backoff.
 The wake-up decision itself lives in one place (`internal/workerengine/wakeup.go`,

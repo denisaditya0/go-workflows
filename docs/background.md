@@ -23,7 +23,7 @@ covering them does not apply to this fork:
 
 - **Only PostgreSQL is supported.** The SQLite, MySQL, Redis, and
   in-memory/monoprocess backends have been removed; there is a single backend,
-  `backend/postgres`.
+  `postgres`.
 - **No built-in tracing.** The OpenTelemetry integration and its tracing API
   were removed. A tracing adapter can be built out of tree as middleware.
 - **Storage behaves differently.** Instances use denormalized query columns and

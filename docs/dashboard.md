@@ -8,7 +8,7 @@ default, so put them behind your own auth or an internal network.
 ## Wiring
 
 ```go
-b := postgres.NewPostgresBackendWithDB(db, postgres.WithApplyMigrations(false))
+b := postgres.NewWithDB(db, postgres.WithApplyMigrations(false))
 c := client.New(b)
 
 mux := http.NewServeMux()
@@ -18,7 +18,7 @@ mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
         Client:    c,             // *client.Client implements WorkflowControl
         Scheduler: c.Schedules(), // optional; schedule routes return 501 when nil
         Registry:  w.Registry(),  // optional; worker exposes it for in-process listing
-        QueueControl: w,          // optional; *worker.Worker or *worker.WorkflowOrchestrator
+        QueueControl: w,          // optional; *worker.Worker
         // Auth: requireAuth,     // optional per-handler wrapper
         // MaxBodyBytes: 1 << 20, // default 1 MiB
         // PageSize: 50,          // default 50, max 200
@@ -27,10 +27,10 @@ mux.Handle("/dashboard/", http.StripPrefix("/dashboard",
 ```
 
 `Reader` is a narrow interface (`GetStats`, filtered instance list, instance,
-payloads, history, tree); pass the backend (it implements `backend.Visibility`).
+payloads, history, tree); pass the backend (it implements `engine.Visibility`).
 `Scheduler` is optional and is satisfied by `*client.ScheduleClient`.
-`QueueControl` is optional and is satisfied by `*worker.Worker` or
-`*worker.WorkflowOrchestrator`; when nil, queue routes return `501`.
+`QueueControl` is optional and is satisfied by `*worker.Worker`; when nil, queue
+routes return `501`.
 
 ## Routes
 

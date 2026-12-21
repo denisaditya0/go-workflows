@@ -14,7 +14,7 @@ Workflows must return an `error` and optionally one additional result, which aga
 ## Registering workflows
 
 ```go
-var b backend.Backend
+var b engine.Backend
 w := worker.New(b)
 
 w.RegisterWorkflow(Workflow1)
@@ -109,11 +109,11 @@ if err != nil {
 ## Listing workflow instances
 
 `ListWorkflowInstances` pages through instances newest-first and supports filters. It
-requires a backend that implements `backend.Visibility` (PostgreSQL does).
+requires a backend that implements `engine.Visibility` (PostgreSQL does).
 
 ```go
-active := core.WorkflowInstanceStateActive
-instances, err := c.ListWorkflowInstances(ctx, backend.InstanceFilter{
+active := engine.WorkflowInstanceStateActive
+instances, err := c.ListWorkflowInstances(ctx, engine.InstanceFilter{
 	State:    &active,                             // active / continued / finished
 	Queue:    "default",
 	Metadata: map[string]string{"source": "batch"}, // JSONB containment
@@ -181,7 +181,7 @@ running. To force-stop an instance without running any of its code, terminate it
 ```go
 err := c.TerminateWorkflowInstance(ctx, workflowInstance, "stuck after deploy")
 if err != nil {
-	// backend.ErrInstanceNotFound, or ErrNotSupported on a backend that cannot terminate
+	// engine.ErrInstanceNotFound, or ErrNotSupported on a backend that cannot terminate
 }
 ```
 
@@ -189,7 +189,7 @@ Terminate transitions the instance to `Finished` immediately, appends a
 `WorkflowExecutionTerminated` history event (so `GetWorkflowResult` returns
 `client.ErrWorkflowTerminated`), discards its queued work, and records the promoted error.
 It is idempotent — terminating an already-terminal instance is a no-op. It requires a
-backend that implements `backend.WorkflowTerminator` (the PostgreSQL backend does).
+backend that implements `engine.WorkflowTerminator` (the PostgreSQL backend does).
 
 Use **cancel** when the workflow should clean up; use **terminate** when it must stop now.
 
@@ -231,7 +231,7 @@ grows on consecutive empty polls (doubling, capped at the maximum) and resets to
 the base cadence as soon as a poll finds work. The maximum defaults to
 `worker.DefaultMaxPollingInterval` (2s) when the backend cannot push task-ready
 notifications, and to the engine's 30s default when
-`backend.WithTaskNotifications` is enabled — so idle workers stop hammering the
+`engine.WithTaskNotifications` is enabled — so idle workers stop hammering the
 database with claim queries instead of polling at the base rate forever. Set a
 negative value to disable backoff (fixed base cadence), or a positive value to
 pick your own cap.
@@ -270,8 +270,8 @@ Workers poll on a fixed cadence by default. On PostgreSQL you can opt into
 `LISTEN/NOTIFY` so a worker polls immediately when new work is enqueued:
 
 ```go
-b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
-	backend.WithTaskNotifications(),
+b := postgres.New(..., postgres.WithBackendOptions(
+	engine.WithTaskNotifications(),
 ))
 ```
 
@@ -506,7 +506,7 @@ func Workflow(ctx workflow.Context) error {
 Signals are a way to send a message to a running workflow instance. You send a signal with `client.SignalWorkflow` (or `workflow.SignalWorkflow` from inside another workflow) and receive them with a `SignalChannel` created via `NewSignalChannel`.
 
 <aside class="notice">
-    Signals can only be delivered to active workflow instances. If a workflow instance has completed, `SignalWorkflow` will return a `backend.ErrInstanceNotFound` error.
+    Signals can only be delivered to active workflow instances. If a workflow instance has completed, `SignalWorkflow` will return a `engine.ErrInstanceNotFound` error.
 </aside>
 
 ### Signaling other workflows from within a workflow
@@ -771,8 +771,8 @@ construction, metadata/propagator, or replay-load errors — is retried indefini
 default. To bound that, opt into quarantine:
 
 ```go
-b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
-	backend.WithMaxWorkflowTaskAttempts(5),
+b := postgres.New(..., postgres.WithBackendOptions(
+	engine.WithMaxWorkflowTaskAttempts(5),
 ))
 ```
 
@@ -781,7 +781,7 @@ that crashes the worker and never returns), the instance is completed as failed 
 last error and marked `instances.quarantined = true`, so it stops being scheduled. The
 counter resets on any successful completion, and cancellations never count. The default
 is `10` (set it to `0` to disable), and only backends implementing
-`backend.WorkflowTaskFailureRecorder` honor it. Quarantined instances are visible via
+`engine.WorkflowTaskFailureRecorder` honor it. Quarantined instances are visible via
 `diag` (`?state=quarantined`).
 
 ## `ContinueAsNew`
@@ -922,7 +922,7 @@ func Activity(ctx context.Context, a int, b int) (int, error) {
 }
 
 func TestActivity(t *testing.T) {
-	ctx := activitytester.WithActivityTestState(context.Background(), "activityID", "instanceID", nil)
+	ctx := tester.WithActivityTestState(context.Background(), "activityID", "instanceID", nil)
 
 	r, err := Activity(ctx, 35, 12)
 	require.Equal(t, 47, r)
@@ -930,7 +930,7 @@ func TestActivity(t *testing.T) {
 }
 ```
 
-Activities can be tested like any other function. If you make use of the activity context, for example, to retrieve a logger, you can use `activitytester.WithActivityTestState` to provide a test activity context. If you don't specify a logger, the default logger implementation will be used.
+Activities can be tested like any other function. If you make use of the activity context, for example, to retrieve a logger, you can use `tester.WithActivityTestState` to provide a test activity context. If you don't specify a logger, the default logger implementation will be used.
 
 ## Removing workflow instances
 
@@ -953,7 +953,7 @@ affected.
 <div style="clear: both"></div>
 
 ```go
-err = c.RemoveWorkflowInstances(ctx, backend.RemoveFinishedBefore(time.Now().Add(-time.Hour * 24))
+err = c.RemoveWorkflowInstances(ctx, engine.RemoveFinishedBefore(time.Now().Add(-time.Hour * 24))
 if err != nil {
 	// ...
 }
@@ -967,10 +967,10 @@ Configure the built-in retention cleaner, which periodically removes finished
 workflow instances older than the period:
 
 ```go
-b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
-	backend.WithRetentionPeriod(7 * 24 * time.Hour),
+b := postgres.New(..., postgres.WithBackendOptions(
+	engine.WithRetentionPeriod(7 * 24 * time.Hour),
 	// optional; defaults to one hour
-	backend.WithRetentionCleanInterval(time.Hour),
+	engine.WithRetentionCleanInterval(time.Hour),
 ))
 ```
 
@@ -1029,7 +1029,7 @@ defer sched.Stop()
 Management methods on `*client.ScheduleClient`: `Get`, `List`, `Pause`, `Resume`, `Trigger`, `Delete`. Overlap (`OverlapSkip`/`OverlapAllow`) and catch-up (`CatchupNone`/`CatchupAll`) policies control what happens when the previous run is still active or fires were missed during downtime. Multiple scheduler processes are safe: due schedules are leased before firing, and firing advances `NextRunAt` with a compare-and-swap.
 
 <aside class="notice">
-    Schedules are stored via <code>backend.ScheduleStore</code>. The PostgreSQL backend implements it; <code>client.Schedules()</code> returns <code>client.ErrSchedulesNotSupported</code> (and <code>worker.NewScheduler</code> returns <code>worker.ErrSchedulesNotSupported</code>) for a backend that does not.
+    Schedules are stored via <code>engine.ScheduleStore</code>. The PostgreSQL backend implements it; <code>client.Schedules()</code> returns <code>client.ErrSchedulesNotSupported</code> (and <code>worker.NewScheduler</code> returns <code>worker.ErrSchedulesNotSupported</code>) for a backend that does not.
 </aside>
 
 See `docs/scheduler.md` for the full reference.
@@ -1086,10 +1086,10 @@ break your implementations.
 ## Logging
 
 ```go
-b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows", postgres.WithBackendOptions(backend.WithLogger(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})))))
+b := postgres.New("localhost", 5432, "user", "password", "workflows", postgres.WithBackendOptions(engine.WithLogger(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})))))
 ```
 
-go-workflows supports structured logging using Go's `slog` package. `slog.Default` is used by default, pass a custom logger with `backend.WithLogger` when creating a backend instance.
+go-workflows supports structured logging using Go's `slog` package. `slog.Default` is used by default, pass a custom logger with `engine.WithLogger` when creating a backend instance.
 
 ### Workflows
 
@@ -1137,7 +1137,7 @@ m.Handle("/diag/", http.StripPrefix("/diag", templ.NewServeMux(b)))
 go http.ListenAndServe("127.0.0.1:3000", m)
 ```
 
-For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `backend.Visibility`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
+For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `engine.Visibility`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
 
 > **Security note:** the diagnostics UI and JSON API expose workflow inputs,
 > results, and error payloads, and the UI can cancel/terminate/remove
@@ -1157,7 +1157,7 @@ And a way to inspect the history of a workflow instance:
 
 The instance detail page also offers **Cancel**, **Terminate**, and **Remove** actions
 (POST, with confirmation). Terminate requires a backend that implements
-`backend.WorkflowTerminator`.
+`engine.WorkflowTerminator`.
 
 <aside class="warning">
 The diagnostics UI and the <code>diag.NewServeMux</code> JSON API are unauthenticated, and
@@ -1199,7 +1199,7 @@ Signals worth wiring up:
 - `workflows.workflow.task.failed` (counter) — task execution failures heading toward
   quarantine.
 - Quarantined instances: `SELECT count(*) FROM instances WHERE quarantined;`.
-- Backlog: `backend.GetStats` (per-queue active/pending) or the diag list filters.
+- Backlog: `engine.GetStats` (per-queue active/pending) or the diag list filters.
 
 Suggested alerts: a sustained rate of listener reconnects, a rising `workflow.task.failed`,
 and a quarantined count that grows without operator action.

@@ -1,15 +1,15 @@
 # Configurable PostgreSQL Schema — Design & Change List
 
 Status: **Implemented.** `WithSchema` is available on both Postgres
-constructors (`backend/postgres/options.go`); schema creation and `search_path`
-pinning live in `backend/postgres/postgres.go`.
+constructors (`postgres/options.go`); schema creation and `search_path`
+pinning live in `postgres/postgres.go`.
 
 ## Problem
 
 The backend currently assumes the default schema resolution of the connecting
 user. Concretely:
 
-1. `NewPostgresBackend` builds a fixed DSN with no way to pin a schema:
+1. `New` builds a fixed DSN with no way to pin a schema:
 
    ```
    host=%s port=%d user=%s password=%s dbname=%s sslmode=disable
@@ -35,7 +35,7 @@ user. Concretely:
 Allow callers to target a specific, named schema cleanly:
 
 ```go
-b := postgres.NewPostgresBackend(host, port, user, pass, db,
+b := postgres.New(host, port, user, pass, db,
     postgres.WithSchema("workflows"))
 ```
 
@@ -58,13 +58,13 @@ diff with no advantage over A.
 
 ## Change list (as implemented)
 
-### 1. `backend/postgres/options.go`
+### 1. `postgres/options.go`
 - Add a `Schema string` field to the `options` struct.
 - Add `func WithSchema(schema string) option`.
 - Validate the schema name (identifier allowlist: `^[A-Za-z_][A-Za-z0-9_]*$`)
   to avoid injection, since schema names cannot be passed as query parameters.
 
-### 2. `backend/postgres/postgres.go` — `NewPostgresBackend`
+### 2. `postgres/postgres.go` — `New`
 - When `Schema` is set, append `search_path` to the DSN:
   ```
   ... dbname=%s sslmode=disable search_path=%s
@@ -78,14 +78,14 @@ diff with no advantage over A.
   Executed with the validated, quoted identifier.
 - Store `Schema` on the `postgresBackend` struct for reuse by `Migrate()`.
 
-### 3. `backend/postgres/postgres.go` — `NewPostgresBackendWithDB`
+### 3. `postgres/postgres.go` — `NewWithDB`
 - Document that when passing your own `*sql.DB`, you are responsible for setting
   `search_path` on that pool (via DSN or an `AfterConnect` hook), OR
 - If `WithSchema` is provided here too, run `CREATE SCHEMA IF NOT EXISTS` and
   `SET search_path` — but note a shared pool may reset it per connection, so the
   DSN-level approach is preferred. Decide and document one behavior.
 
-### 4. `backend/postgres/postgres.go` — `Migrate()`
+### 4. `postgres/postgres.go` — `Migrate()`
 - Pass schema config to golang-migrate's postgres driver via
   `postgres.Config{ SchemaName: <schema>, MigrationsTable: "schema_migrations" }`
   so both the DDL target and the bookkeeping table live in the chosen schema.
@@ -98,7 +98,7 @@ diff with no advantage over A.
 - Confirm the `down` migration also works within a non-public schema (it only
   drops unqualified tables, so it is fine).
 
-### 6. Tests — `backend/postgres/postgres_test.go`
+### 6. Tests — `postgres/postgres_test.go`
 - Add a test that creates a database, then a non-`public` schema (e.g. `wf_test`),
   constructs the backend with `WithSchema("wf_test")`, runs migrations, and
   asserts the tables exist **in that schema**:
@@ -130,7 +130,7 @@ diff with no advantage over A.
 ## Verification plan
 
 1. `go build ./...`
-2. `go test -run TestPostgres -v ./backend/postgres` against a running Postgres
+2. `go test -run TestPostgres -v ./postgres` against a running Postgres
    (docker compose up -d) including the new non-public-schema test.
 3. Manually: create a role whose default schema is not `public`, run a sample
    with `WithSchema`, confirm no manual table creation is needed.

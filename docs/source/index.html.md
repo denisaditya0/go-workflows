@@ -81,7 +81,7 @@ Activities receive a plain `context.Context` as their first argument. Activities
 ## Worker
 
 ```go
-func runWorker(ctx context.Context, mb backend.Backend) {
+func runWorker(ctx context.Context, mb engine.Backend) {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)
@@ -102,7 +102,7 @@ Backends support multiple worker processes, so you can scale out horizontially.
 ## Backend
 
 ```go
-b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+b := postgres.New("localhost", 5432, "user", "password", "workflows")
 ```
 
 The backend is responsible for persisting the workflow events. This fork uses a single [PostgreSQL](https://www.postgresql.org) backend. See [backends](#backends) for more information.
@@ -113,7 +113,7 @@ The backend is responsible for persisting the workflow events. This fork uses a 
 func main() {
 	ctx := context.Background()
 
-	b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+	b := postgres.New("localhost", 5432, "user", "password", "workflows")
 
 	go runWorker(ctx, b)
 
@@ -136,9 +136,11 @@ To finish the example, we create the backend, start a worker in a separate go-ro
 
 We do not have to start the workflow from the same process the worker runs in, we could create the client from another process and create/wait for/cancel/... workflow instances from there.
 
-## Using the WorkflowOrchestrator
+## Composing a worker and client in one process
 
-For simpler scenarios where you don't need the separation between client and worker, you can use the `WorkflowOrchestrator` which combines both:
+There is no combined type in v2: a single-process app creates a `worker` for execution and a
+`client` for writes over the same backend. Registration happens on the worker; the client only
+creates instances and reads results.
 
 ```go
 func MyWorkflow(ctx workflow.Context, input string) (string, error) {
@@ -166,31 +168,32 @@ func FormatResult(ctx context.Context, input string, value int) (string, error) 
 func main() {
 	ctx := context.Background()
 
-	b := postgres.NewPostgresBackend("localhost", 5432, "user", "password", "workflows")
+	b := postgres.New("localhost", 5432, "user", "password", "workflows")
 
-	// Create orchestrator instead of separate client and worker
-	orchestrator := worker.NewWorkflowOrchestrator(b, nil)
-
-	// Register workflows and activities explicitly
-	orchestrator.RegisterWorkflow(MyWorkflow)
-	orchestrator.RegisterActivity(Activity1)
-	orchestrator.RegisterActivity(FormatResult)
-
-	// Start the orchestrator
-	if err := orchestrator.Start(ctx); err != nil {
-		panic("could not start orchestrator")
+	w := worker.New(b, nil)
+	if err := w.RegisterWorkflow(MyWorkflow); err != nil {
+		panic("could not register workflow: " + err.Error())
+	}
+	if err := w.RegisterActivity(Activity1); err != nil {
+		panic("could not register activity: " + err.Error())
+	}
+	if err := w.RegisterActivity(FormatResult); err != nil {
+		panic("could not register activity: " + err.Error())
 	}
 
-	// Create workflow instance
-	wf, err := orchestrator.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
+	if err := w.Start(ctx); err != nil {
+		panic("could not start worker: " + err.Error())
+	}
+
+	c := client.New(b)
+	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
 		InstanceID: uuid.NewString(),
 	}, MyWorkflow, "input-for-workflow")
 	if err != nil {
-		panic("could not start workflow")
+		panic("could not start workflow: " + err.Error())
 	}
 
-	// Get result directly
-	result, err := client.GetWorkflowResult[string](ctx, orchestrator.Client, wf, 5*time.Second)
+	result, err := client.GetWorkflowResult[string](ctx, c, wf, 5*time.Second)
 	if err != nil {
 		panic("error getting workflow result: " + err.Error())
 	}
@@ -199,4 +202,5 @@ func main() {
 }
 ```
 
-The `WorkflowOrchestrator` provides a unified API for workflow creation and execution in a single component, combining both client and worker functionality. You need to explicitly register workflows and activities before starting the orchestrator, ensuring proper registration before any workflow or activity tasks are processed.
+The worker runs both workflow and activity tasks; the client only writes. Register workflows and
+activities before `Start`, so the first claimed task can resolve every function.

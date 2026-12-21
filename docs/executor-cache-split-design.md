@@ -16,7 +16,7 @@ Verified external references:
 
 | Symbol | Used by | Is it a real extension point? |
 |---|---|---|
-| `executor.Cache` (interface) | `worker/options.go` (the `WorkflowExecutorCache` option), a sample, backend/test, workerengine | **Yes** — users plug in a custom cache. A sample implements a no-op cache. |
+| `executor.Cache` (interface) | `worker/options.go` (the `WorkflowExecutorCache` option), a sample, internal/backendtest, workerengine | **Yes** — users plug in a custom cache. A sample implements a no-op cache. |
 | `executor.WorkflowExecutor` (interface) | needed to implement `Cache` (its methods take/return it), tester | **Yes** — transitively public via `Cache`. |
 | `executor.ExecutionResult` | workerengine (internal) | No — internal plumbing. |
 | `executor.NewExecutor` | tester, cache tests | Mostly internal; tester uses it. |
@@ -57,7 +57,7 @@ activity/worker loop.
 - The LRU default (`cache` package) depends on the public contract, not the engine.
 
 Churn: touches **public API** (import paths for `Cache`/`WorkflowExecutor` change
-for the sample, backend/test, tester, worker options). It is **more than a move** —
+for the sample, internal/backendtest, tester, worker options). It is **more than a move** —
 it reshapes a public package. Needs each external user updated + verified.
 
 ### Option C — half-measure (rejected)
@@ -86,7 +86,7 @@ deliberate public-API revision (note it for the rebase bridge).
 2. Define `Cache` + `WorkflowExecutor` in a public home (`workflow/executorcache`
    or on `worker`), re-export or alias so `worker.Options.WorkflowExecutorCache`
    keeps its type.
-3. Update external impls: `backend/test/e2e.go`, `tester`
+3. Update external impls: `internal/backendtest/e2e.go`, `tester`
    (`samples/tracing` no longer exists — tracing was removed in the fork's
    OTel removal, `dd3d91f`).
 4. `go build ./...` + `go vet` + full short tests vs baseline after each step.

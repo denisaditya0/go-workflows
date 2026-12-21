@@ -118,7 +118,7 @@ run a worker against the same database (or queue) for the created instances.
 - `NextRunAt` is stored as an absolute UTC timestamp; the time zone only affects
   cron evaluation.
 - An idle loop sleeps until the next due schedule or lease expiry
-  (`backend.ScheduleDueReporter`), capped at one hour; a schedule create, update
+  (`engine.ScheduleDueReporter`), capped at one hour; a schedule create, update
   or trigger signals work-ready and wakes it immediately. Without the hint it
   falls back to `ScheduleOptions.PollInterval`.
 - A fire creates an instance with ID `<scheduleID>-<base36(unixNano)>`, so the
@@ -153,7 +153,7 @@ sched, err := worker.NewScheduler(b, &worker.ScheduleOptions{
 
 `schedules` is created by migration `000006_schedules`. The worker task and
 schedule claim loops both use `FOR UPDATE SKIP LOCKED`-style leases so multiple
-processes are safe. The backend exposes this via `backend.ScheduleStore`.
+processes are safe. The backend exposes this via `engine.ScheduleStore`.
 `client.Schedules()` returns `client.ErrSchedulesNotSupported` and
 `worker.NewScheduler` returns `worker.ErrSchedulesNotSupported` for backends that
 do not implement it.

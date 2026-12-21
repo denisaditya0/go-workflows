@@ -20,7 +20,7 @@ var ErrLeaseLost = engine.ErrActivityLeaseLost
 // loop; calls inside the throttle window return nil without a backend write.
 //
 // Heartbeat is a no-op (returns nil) when the backend does not persist
-// heartbeats, for example in activitytester.
+// heartbeats, for example via tester.WithActivityTestState.
 func Heartbeat(ctx context.Context, details any) error {
 	return activityengine.GetActivityState(ctx).RecordHeartbeat(ctx, details)
 }

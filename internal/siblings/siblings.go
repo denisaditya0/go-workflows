@@ -35,13 +35,13 @@ var Rows = []Row{
 	{
 		Contract: "Workflow task claim (batch CTE, limit 1)",
 		Implementations: []Implementation{
-			{Name: "Postgres backend", Test: "backend/postgres Test_PostgresBackend_ClaimParity"},
+			{Name: "Postgres backend", Test: "postgres Test_PostgresBackend_ClaimParity"},
 		},
 	},
 	{
 		Contract: "Activity task claim (batch CTE, limit 1)",
 		Implementations: []Implementation{
-			{Name: "Postgres backend", Test: "backend/postgres Test_PostgresBackend_ActivityClaimParity"},
+			{Name: "Postgres backend", Test: "postgres Test_PostgresBackend_ActivityClaimParity"},
 		},
 	},
 	{
@@ -62,7 +62,7 @@ var Rows = []Row{
 		Implementations: []Implementation{
 			{Name: "task poll loops", Test: "internal/pollwait + workerengine TestIdle*"},
 			{Name: "schedule loop", Test: "internal/schedulerengine NextDue tests"},
-			{Name: "listener and chain retries", Test: "internal/backoff + notify/chain tests"},
+			{Name: "listener and chain retries", Test: "internal/backoff + notify/middleware/chain tests"},
 		},
 	},
 	{
@@ -82,13 +82,13 @@ var Rows = []Row{
 		Contract: "Automatic deletion",
 		Implementations: []Implementation{
 			{Name: "retention worker", Test: "workerengine TestRetentionWorker*"},
-			{Name: "single and bulk removal", Test: "backend/postgres Test_PostgresBackend_RemoveDeletesAllInstanceRows"},
+			{Name: "single and bulk removal", Test: "postgres Test_PostgresBackend_RemoveDeletesAllInstanceRows"},
 		},
 	},
 	{
 		Contract: "Metrics key contract",
 		Implementations: []Implementation{
-			{Name: "all emitted keys", Test: "backend/metrics/keys TestCatalogIsWellFormed"},
+			{Name: "all emitted keys", Test: "engine/metrics/keys TestCatalogIsWellFormed"},
 		},
 	},
 }

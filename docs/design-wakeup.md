@@ -10,8 +10,8 @@ for work again?* Today four mechanisms answer parts of it:
 
 | Mechanism | Where | Answers |
 |---|---|---|
-| `pg_notify` trigger + LISTEN fan-out | migration `000011`/`000017`, `backend/postgres/notify.go` | "work is claimable right now" |
-| next-due hint | `backend/postgres/due.go` | "work becomes claimable at T" |
+| `pg_notify` trigger + LISTEN fan-out | migration `000011`/`000017`, `postgres/notify.go` | "work is claimable right now" |
+| next-due hint | `postgres/due.go` | "work becomes claimable at T" |
 | rate-limit token wait | `internal/workerengine/ratelimit.go` | "a throttled queue can start at T" |
 | adaptive backoff | `internal/workerengine/worker.go` | "how often to rescan when nothing is known" |
 
@@ -130,7 +130,7 @@ type TaskClaim[T any] struct {
 
 `postgres.ClaimWorkflowTasks` / `ClaimActivityTasks` claim and, only when the
 claim came back empty, compute `NextDue` with the query that already shares the
-claim's predicate. `backend.WorkflowTaskDueReporter` /
+claim's predicate. `engine.WorkflowTaskDueReporter` /
 `ActivityTaskDueReporter` are gone; `internal/workerengine` remembers the
 `NextDue` from the last claim and feeds it to `awaitIdle`. A backend without the
 optional claim path still works: it returns no hint and the rescan budget takes
@@ -144,7 +144,7 @@ it is index-backed by `idx_pending_events_inid_exid_visible_at_schedule_event_id
 ### Phase 2b (implemented): the schedule loop gets the same hint
 
 The schedule engine used a fixed ticker. It now asks
-`backend.ScheduleDueReporter.NextScheduleDue`, which returns the earliest of:
+`engine.ScheduleDueReporter.NextScheduleDue`, which returns the earliest of:
 
 - the next `next_run_at` among enabled schedules that are not currently leased,
   and

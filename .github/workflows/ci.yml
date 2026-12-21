@@ -114,10 +114,10 @@ jobs:
 
       - name: Analyze repository workflows
         # Excluded on purpose:
-        # - backend/test uses wall-clock sleeps to exercise timing races.
+        # - internal/backendtest uses wall-clock sleeps to exercise timing races.
         # - samples/retries uses a package-level counter to simulate transient
         #   workflow failures; that is itself a determinism hazard the rule flags.
-        run: ./goworkflows $(go list ./... | grep -v -e '/backend/test' -e '/samples/retries')
+        run: ./goworkflows $(go list ./... | grep -v -e '/internal/backendtest' -e '/samples/retries')
 
   test_postgres:
     name: Postgres Backend Tests
@@ -155,4 +155,4 @@ jobs:
           # because it is an ephemeral, runner-local database.
           POSTGRES_PASSWORD: root
         # Each Postgres test creates and migrates its own database; the suite is IO-bound and takes several minutes on a busy runner.
-        run: go test -timeout 900s -race -count 1 ./backend/postgres/...
+        run: go test -timeout 900s -race -count 1 ./postgres/...

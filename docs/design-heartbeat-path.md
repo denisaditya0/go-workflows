@@ -79,7 +79,7 @@ locks or write several tables. They stay as they are.
 1. Existing semantics tests must pass unchanged:
    `activity_heartbeat_test.go` (heartbeat renews; stale owner gets
    `ErrActivityLeaseLost`), `terminal_test.go`, `history_page_test.go`,
-   `backend/test/e2e_stats.go`.
+   `internal/backendtest/e2e_stats.go`.
 2. Add: `ExtendActivityTask` / `ExtendWorkflowTask` succeed on a live lease,
    return zero-rows error after completion, and on an expired lease owned by
    another worker.

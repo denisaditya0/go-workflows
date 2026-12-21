@@ -12,20 +12,20 @@ processing tasks), and all control flows *downward* into the backend.
 
 | Component | Package | Role |
 |---|---|---|
-| **Backend** | `backend` (impl: `backend/postgres`) | Persistence **and** task queues. The single source of truth. Everything else talks to it. |
+| **Backend** | `engine` (impl: `postgres`) | Persistence **and** task queues. The single source of truth. Everything else talks to it. |
 | **Client** | `client` | Control plane. External entry point: create/signal/cancel workflows, read results. Only reads/writes via the backend. |
 | **Worker** | `worker` (loop in `internal/workerengine`) | Execution plane. Polls backend queues and runs code. Internally = a *workflow worker* + an *activity worker*. |
 | **Registry** | `registry` | Name → Go function lookup, so the worker knows which function a task refers to. |
 | **Workflow executor** | `internal/workflowengine` (contract: `workflow/executor`) | The engine that replays history and advances a workflow function deterministically. The package under `internal/` is the implementation; `workflow/executor` holds the public `WorkflowExecutor`/`ExecutionResult`/`Cache` contract. |
-| **Orchestrator** | `worker.WorkflowOrchestrator` | Convenience combo of Worker + Client + shared Registry for single-process use. |
 | **Scheduler** | `client` (definitions) + `internal/schedulerengine` (firing) | Durable cron/interval triggers. `client.Schedules()` manages definitions; the firing loop claims due rows and creates instances. Runs embedded in a worker or standalone via `worker.NewScheduler`. |
 | **Dashboard** | `dashboard` | Optional HTTP/JSON control plane: instance inspection/actions and schedule management. Not wired in; mount it behind auth like `diag`. |
 | **Authoring: workflow** | `workflow` | Deterministic primitives for *workflow* code (channels, futures, timers, select, …). |
 | **Authoring: activity** | `activity` | Minimal helpers (`Logger`, `Attempt`) for *activity* code, which is ordinary Go. |
 
-Supporting packages: `core` (shared domain types: `WorkflowInstance`, `Queue`,
-state), `backend/history` / `backend/metadata` / `backend/converter` (data
-types), `diag` (introspection UI), everything under `internal/` (private engine).
+Supporting packages: `engine/core` (shared domain types: `WorkflowInstance`, `Queue`,
+state; re-exported by `engine`), `engine/history` / `engine/payload` / `engine/converter` /
+`engine/metrics` (data types and the metric contract), `diag` (introspection UI), everything
+under `internal/` (private engine).
 
 **Where is the "queue"?** It is *inside the backend*. There is no separate queue
 component. In Postgres the queues are tables (`pending_events` for workflow tasks,
@@ -112,7 +112,7 @@ nobody.**
 ```
 your code / REST API
   └─> client.CreateWorkflowInstance(ctx, opts, Workflow, args...)
-        └─> backend.CreateWorkflowInstance(...)
+        └─> engine.CreateWorkflowInstance(...)
               └─> INSERT instance row
               └─> INSERT WorkflowExecutionStarted event into pending_events
   ── returns immediately; NOTHING has executed yet ──
@@ -163,7 +163,7 @@ step is.* The two detailed cases below are specializations of this one loop.
 ```
 worker.Start()
   └─> (internal/workerengine) poll loop
-        └─> backend.GetWorkflowTask(queues)          // pull instance + new events
+        └─> engine.GetWorkflowTask(queues)          // pull instance + new events
               └─> workflow/executor.ExecuteTask(task)
                     ├─ catchupOnHistory / replayHistory   // rebuild in-memory state
                     ├─ executeEvent(...) for each new event:
@@ -173,7 +173,7 @@ worker.Start()
                     │       *commands* (ExecuteActivity, Sleep, …)
                     └─ collect commands → ExecutionResult { events, activityEvents,
                                                             timerEvents, workflowEvents }
-        └─> backend.CompleteWorkflowTask(result)     // ONE transaction:
+        └─> engine.CompleteWorkflowTask(result)     // ONE transaction:
               • append executed events to history
               • enqueue scheduled activities (activities table)
               • schedule timers (future pending_events)
@@ -184,10 +184,10 @@ worker.Start()
 ```
 worker.Start()
   └─> (internal/workerengine) poll loop
-        └─> backend.GetActivityTask(queues)          // pull one activity
+        └─> engine.GetActivityTask(queues)          // pull one activity
               └─> internal/activityengine runs YOUR activity func (plain Go,
                   may be non-deterministic, uses real context/time/network)
-        └─> backend.CompleteActivityTask(result)     // write ActivityCompleted/Failed
+        └─> engine.CompleteActivityTask(result)     // write ActivityCompleted/Failed
               event into the workflow instance's pending_events
 ```
 
@@ -210,11 +210,11 @@ A/B above like any other workflow.
 
 ```
  scheduler (embedded in a worker, or its own process)
-   └─> backend.ClaimDueSchedules(now, leaseUntil, batch)   // FOR UPDATE SKIP LOCKED
+   └─> engine.ClaimDueSchedules(now, leaseUntil, batch)   // FOR UPDATE SKIP LOCKED
          └─> returns due schedules, now leased
    └─> client.CreateWorkflowInstance(...)                  // the same write path as Flow A
          └─> INSERT instance + WorkflowExecutionStarted event
-   └─> backend.AdvanceSchedule(id, expectedNextRunAt, ...) // CAS on next_run_at
+   └─> engine.AdvanceSchedule(id, expectedNextRunAt, ...) // CAS on next_run_at
 ```
 
 - **Lease** makes it safe to run many scheduler processes: only the process that
@@ -313,7 +313,7 @@ func Add(ctx context.Context, a, b int) (int, error) { return a + b, nil }
 # | Actor                 | Action                                          | Backend state after
 --+-----------------------+-------------------------------------------------+---------------------------------
 1 | client                | CreateWorkflowInstance(Workflow1, 5)            | instances: [W1 active]
-  |                        | → backend.CreateWorkflowInstance                | history:   []
+  |                        | → engine.CreateWorkflowInstance                | history:   []
   |                        |                                                 | WF queue:  [W1: ExecutionStarted]
   |                        | returns immediately                             | ACT queue: []
 --+-----------------------+-------------------------------------------------+---------------------------------
@@ -440,7 +440,7 @@ model different relationships, and picking the wrong one causes real bugs.
 
 - Records a `SubWorkflowScheduled` (7) event on the **parent's** history and emits
   a `WorkflowExecutionStarted` (1) to the child.
-- The child is a `core.NewSubWorkflowInstance(id, exec, parent, scheduleEventID)` —
+- The child is a `engine.NewSubWorkflowInstance(id, exec, parent, scheduleEventID)` —
   it carries a **parent link**, and the parent **tracks a future** for it.
 - The parent can **await the child's result**; parent completion/cancellation
   propagates to the child.

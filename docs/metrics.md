@@ -1,16 +1,16 @@
 # Metrics
 
-The engine emits metrics through `backend/metrics.Client`; there is no built-in
+The engine emits metrics through `engine/metrics.Client`; there is no built-in
 exporter. The backend defaults to a no-op client, so metrics cost one interface
 call until you pass an implementation:
 
 ```go
-b := postgres.NewPostgresBackend(..., postgres.WithBackendOptions(
-    backend.WithMetrics(myClient), // nil keeps the no-op client
+b := postgres.New(..., postgres.WithBackendOptions(
+    engine.WithMetrics(myClient), // nil keeps the no-op client
 ))
 ```
 
-`backend/metrics/keys` is the contract: it declares every emitted name, its
+`engine/metrics/keys` is the contract: it declares every emitted name, its
 kind, unit and allowed tags. Emit through those constants.
 
 ## Kinds and units

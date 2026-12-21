@@ -1,7 +1,7 @@
 # Design: replay cost on executor cache miss
 
 Status: implemented (option 1). The executor is pinned until its next due task:
-`backend.WorkflowTaskDueForInstance` + `executor.Pinner`, window
+`engine.WorkflowTaskDueForInstance` + `executor.Pinner`, window
 `WorkflowExecutorCachePinWindow` (default 1h, negative disables). Options 2-4
 below remain rejected/optional as described.
 
@@ -30,7 +30,7 @@ how often a miss happens.
 ### 1. Pin an executor until its next due task (recommended)
 
 The engine now already knows when the next task for an execution may arrive:
-`backend.TaskClaim.NextDue` and the per-instance variant of that query (a single
+`engine.TaskClaim.NextDue` and the per-instance variant of that query (a single
 indexed lookup on `pending_events(instance_id, execution_id, visible_at)` plus
 the instance's lease window).
 

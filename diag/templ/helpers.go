@@ -4,7 +4,7 @@
 //
 // The UI renders the same data exposed by engine.Visibility (instance list, instance
 // detail + history, sub-workflow tree, and stats); the data layer in
-// backend/postgres is untouched. This file holds the small, pure helpers used by
+// postgres is untouched. This file holds the small, pure helpers used by
 // the templates (payload decoding, state/event/schedule-id coloring) wired into
 // the template FuncMap.
 package templ

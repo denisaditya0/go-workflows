@@ -72,9 +72,10 @@ Demonstrates sub-workflow and activity retries.
 
 Shows how to queue workflows and activities to different queues and how to create workers that only listen for specific queues or specific tasks (workflows or activities).
 
-## Orchestrator
+## Single process
 
-Uses `worker.NewWorkflowOrchestrator` to combine a worker and client in a single component for simple, single-process scenarios.
+Composes `worker.New` and `client.New` over one backend: the worker executes workflow and activity
+tasks while the client creates instances and reads results.
 
 ## Scheduler
 
