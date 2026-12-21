@@ -29,6 +29,7 @@ type backendTest struct {
 }
 
 func EndToEndBackendTest(t *testing.T, setup func(options ...backend.BackendOption) TestBackend, teardown func(b TestBackend)) {
+	//nolint:prealloc // the base table stays a literal; the appended groups are counted separately
 	tests := []backendTest{
 		{
 			name: "SimpleWorkflow",
@@ -341,7 +342,7 @@ func EndToEndBackendTest(t *testing.T, setup func(options ...backend.BackendOpti
 				ch := make(chan struct{}, 10)
 
 				wf := func(ctx workflow.Context) (int, error) {
-					swfs := make([]workflow.Future[int], 0)
+					swfs := make([]workflow.Future[int], 0, 2)
 
 					swfs = append(swfs, workflow.CreateSubWorkflowInstance[int](ctx, workflow.DefaultSubWorkflowOptions, swf, 1))
 					swfs = append(swfs, workflow.CreateSubWorkflowInstance[int](ctx, workflow.DefaultSubWorkflowOptions, swf, 2))

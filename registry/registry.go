@@ -85,7 +85,7 @@ func (r *Registry) RegisterActivity(activity any, opts ...RegisterOption) error 
 	t := reflect.TypeOf(activity)
 
 	// Activities on struct
-	if t.Kind() == reflect.Ptr && t.Elem().Kind() == reflect.Struct {
+	if t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Struct {
 		return r.registerActivitiesFromStruct(activity)
 	}
 

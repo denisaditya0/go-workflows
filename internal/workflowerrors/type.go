@@ -5,7 +5,7 @@ import "reflect"
 // getErrorType returns the name of the given error type, returns "" for the built-in error type
 func getErrorType(err error) string {
 	t := reflect.TypeOf(err)
-	for t.Kind() == reflect.Ptr {
+	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 

@@ -155,7 +155,8 @@ func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*e
 	}
 
 	// Always add a WorkflowTaskStarted event before executing new tasks
-	toExecute := []*history.Event{e.createNewEvent(history.EventType_WorkflowTaskStarted, &history.WorkflowTaskStartedAttributes{})}
+	toExecute := make([]*history.Event, 0, 1+len(t.NewEvents))
+	toExecute = append(toExecute, e.createNewEvent(history.EventType_WorkflowTaskStarted, &history.WorkflowTaskStartedAttributes{}))
 	executedEvents := toExecute
 
 	toExecute = append(toExecute, t.NewEvents...)

@@ -140,15 +140,15 @@ the workflow; making it retryable (with a cap) is a possible robustness follow-u
 
 ## Roadmap: deferred improvements (captured, not started)
 
-- **Workflow determinism analysis (golangci-lint plugin path).** The
+- **Workflow determinism analysis (standalone analyzer).** The
   `analyzer/` package (custom Go analyzer for workflow non-determinism:
   `time.Now`, `rand`, `map` iteration, goroutines, `select` in workflow code)
   is active: CI builds the `goworkflows` binary and runs it over the
-  repository on every push. What is not available everywhere is the
-  golangci-lint *plugin* path — `make lint` builds it via `make custom-gcl`
-  (`golangci-lint custom`), which requires golangci-lint v2.4.0 installed and
-  a platform with Go plugin support (`buildmode=plugin` does not run on
-  Windows). Motivation: non-determinism in a
+  repository on every push, and `make test-analyzer` runs its tests. The
+  golangci-lint *plugin* path was retired in v1.31.0: `golangci-lint custom`
+  clones the linter source, which CI runners cannot do, and `buildmode=plugin`
+  does not run on Windows. Standalone execution is the single supported path.
+  Motivation: non-determinism in a
   workflow makes replay fail, and the symptom is nasty — the worker process stays up
   and keeps polling, but the affected workflow never advances (task fails to complete
   on every attempt), so the app silently stalls while looking healthy.

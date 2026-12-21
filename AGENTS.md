@@ -42,38 +42,39 @@ go test -timeout 120s -race -count 1 -v ./... 2>&1 | go-junit-report -set-exit-c
 
 ### Linting
 
-The project uses golangci-lint v2 with a custom analyzer plugin for workflow code validation. There are multiple ways to run the linter:
+The project uses golangci-lint v2 for Go linting. Workflow-specific determinism rules live in the separate `analyzer/` module and run as their own CI job; they are not a golangci-lint plugin, so no custom linter build is needed.
 
 #### Recommended: Using Makefile (Preferred)
 ```bash
-# Run the full linter suite with custom analyzer - Takes ~12-15 seconds.
+# Run the configured linter suite - Takes ~12-15 seconds.
 make lint
 ```
 
-This will:
-- Check if golangci-lint is installed
-- Build the custom analyzer plugin
-- Run all configured linters from `.golangci.yml`
+This runs `golangci-lint run` with the settings in `.golangci.yml`.
 
 #### Manual Setup
 If you need to install golangci-lint or run it manually:
 
 ```bash
 # Install golangci-lint v2 (required for this project)
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-# Run the full linter configuration - Takes ~12-15 seconds.
+# Run the configured linter suite - Takes ~12-15 seconds.
 golangci-lint run --timeout=5m
 ```
 
-**Note:** The project uses golangci-lint v2.4.0 configuration. Version v1.x will not work with the `.golangci.yml` configuration file.
+**Note:** The project uses golangci-lint v2.16.0 with the Go 1.27 toolchain. Older v2 releases (for example v2.4.0) cannot decode Go 1.27 export data, and v1.x does not understand the `.golangci.yml` format.
 
-#### Workaround: Basic Linting (If golangci-lint Cannot Build the Plugin)
-If the custom analyzer plugin cannot be built in your environment:
+#### Workflow Analyzer
+The `analyzer/` module validates workflow/activity determinism rules. It is a separate Go module and runs standalone:
 
 ```bash
-# Run basic linting without custom analyzer - Takes ~12 seconds.
-golangci-lint run --disable-all --enable=gofmt,govet,ineffassign,misspell --timeout=5m
+# Run the analyzer's own tests
+make test-analyzer
+
+# Validate this repository (same invocation as CI)
+cd analyzer && go build -o ../goworkflows ./cmd/goworkflows && cd ..
+./goworkflows $(go list ./... | grep -v -e '/backend/test' -e '/samples/retries')
 ```
 
 #### Available Linters
@@ -82,7 +83,8 @@ The `.golangci.yml` configuration enables multiple linters including:
 - **Bug Detection**: govet, makezero, prealloc, predeclared
 - **Style & Formatting**: gofmt, whitespace, tagalign
 - **Testing**: testifylint, tparallel
-- **Custom**: goworkflows (workflow-specific validation; enabled and built via `make custom-gcl`)
+
+The workflow analyzer (`goworkflows`) is run separately, as described above.
 
 ### Sample Applications
 ```bash
@@ -162,7 +164,7 @@ Execute these scenarios to verify workflow functionality:
 ### Build and Configuration Files
 - **`go.mod`** - Go module definition with all dependencies
 - **`docker-compose.yml`** - Development dependencies (PostgreSQL)
-- **`.golangci.yml`** - Linting configuration (includes custom analyzer)
+- **`.golangci.yml`** - Linting configuration (standard linters)
 - **`.github/workflows/ci.yml`** - CI pipeline definition
 
 ### Development Dependencies
@@ -199,8 +201,8 @@ docker compose down
 
 ### Custom Analyzer Rules
 1. Modify `analyzer/analyzer.go`
-2. Rebuild the lint plugin: `make custom-gcl` (builds the analyzer as a golangci-lint custom plugin, then `golangci-lint custom`)
-3. Test with `make lint`
+2. Run `make test-analyzer`
+3. Validate the repository with the standalone binary: `cd analyzer && go build -o ../goworkflows ./cmd/goworkflows && cd ..`, then `./goworkflows $(go list ./... | grep -v -e '/backend/test' -e '/samples/retries')`
 
 ## Performance and Timing
 
@@ -213,8 +215,7 @@ docker compose down
 | `go test -short` | ~45 seconds | Quick test suite |
 | `go test` (full) | ~2.5 minutes | Complete test suite |
 | `docker compose up -d` | ~13 seconds | Start services |
-| Plugin build | ~8 seconds | Custom analyzer |
-| Linting | ~12 seconds | Basic linting rules |
+| Linting | ~12 seconds | `make lint` (standard linters) |
 
 **Important:** Allow sufficient time for build and test operations to complete. Interrupting these operations can lead to incomplete or corrupted builds.
 
@@ -231,10 +232,10 @@ docker compose down
 ## CI/CD Pipeline
 
 The GitHub Actions workflow (`.github/workflows/ci.yml`) performs:
-1. Build validation across Go versions
-2. Short tests on main branch
+1. Build, vet, formatting, and the short test suite
+2. Lint (`make lint`, standard linters)
 3. PostgreSQL backend integration tests
-4. Test reporting with summaries
+4. Vulnerability and workflow-analyzer checks
 
 Ensure local changes pass the same validation steps that CI runs.
 

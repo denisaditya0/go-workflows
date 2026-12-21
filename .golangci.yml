@@ -24,18 +24,6 @@ linters:
     - wastedassign
     - whitespace
     - unused
-    - goworkflows
-  exclusions:
-    rules:
-      # The timer race test intentionally uses a real time.Sleep.
-      - path: backend/test
-        linters:
-          - goworkflows
-      # This sample deliberately uses a package-level counter to demonstrate
-      # retry behaviour.
-      - path: samples/retries
-        linters:
-          - goworkflows
   disable:
     - errname
     - errcheck
@@ -49,11 +37,10 @@ linters:
         - "-ST1012"
         - "-ST1020"
         - "-SA5010"
-    custom:
-      goworkflows:
-        type: "module"
-        original-url: "github.com/denisaditya0/go-workflows/analyzer"
 
+# The workflow-specific analyzer (goworkflows) is a separate module under
+# analyzer/ and runs as its own CI job, not as a golangci-lint plugin: building
+# a custom linter clones the golangci-lint source, which CI cannot do.
 
 formatters:
   enable:

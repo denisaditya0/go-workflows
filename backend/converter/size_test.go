@@ -44,10 +44,10 @@ func TestWithMaxSize_RejectsLargePayloadOnRead(t *testing.T) {
 }
 
 func TestWithMaxSize_Disabled(t *testing.T) {
-	for _, max := range []int64{0, -1} {
-		c := WithMaxSize(DefaultConverter, max)
+	for _, limit := range []int64{0, -1} {
+		c := WithMaxSize(DefaultConverter, limit)
 		if _, err := c.To("0123456789"); err != nil {
-			t.Fatalf("max=%d should disable the limit, got %v", max, err)
+			t.Fatalf("limit=%d should disable the limit, got %v", limit, err)
 		}
 	}
 }

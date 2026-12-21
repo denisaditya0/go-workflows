@@ -9,7 +9,6 @@ GOGET=$(GOCMD) get
 GOMOD=$(GOCMD) mod
 GOFMT=gofmt
 GOLINT=golangci-lint
-CUSTOM_GOLINT=./custom-gcl
 
 # Test parameters
 TEST_TIMEOUT=240s
@@ -50,16 +49,10 @@ test-postgres:
 # Run all backend tests
 test-backends: test-postgres
 
-custom-gcl:
-	@echo "Checking if golangci-lint is installed..."
-	@which $(GOLINT) > /dev/null || (echo "golangci-lint is not installed. Please install it first." && exit 1)
-	@echo "Building custom linter plugin..."
-	$(GOLINT) custom
-
 # Lint the code
-lint: custom-gcl
+lint:
 	@echo "Running linter..."
-	$(CUSTOM_GOLINT) run
+	$(GOLINT) run --timeout=5m
 
 # Format the code
 fmt:
