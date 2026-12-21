@@ -10,7 +10,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/samples"
 
@@ -24,9 +23,9 @@ func main() {
 
 	b := samples.GetBackend("web", true)
 
-	db, ok := b.(diag.Backend)
+	db, ok := b.(backend.Visibility)
 	if !ok {
-		panic("backend does not implement diag.Backend")
+		panic("backend does not implement backend.Visibility")
 	}
 
 	// Serve the server-rendered templ diagnostics UI at http://localhost:3001/diag/.

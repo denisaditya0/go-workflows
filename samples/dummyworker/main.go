@@ -8,13 +8,13 @@ import (
 	"os/signal"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
-	"uuid"
 )
 
 func main() {
@@ -25,9 +25,9 @@ func main() {
 	// SourcePropagator like the real worker does, so metadata carries "source".
 	b := samples.GetBackend("dummyworker", true, backend.WithContextPropagator(&SourcePropagator{}))
 
-	db, ok := b.(diag.Backend)
+	db, ok := b.(backend.Visibility)
 	if !ok {
-		panic("backend does not implement diag.Backend")
+		panic("backend does not implement backend.Visibility")
 	}
 
 	// Serve the server-rendered diagnostics UI.

@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
 )
 
@@ -23,7 +22,7 @@ type WorkflowTask struct {
 	WorkflowInstanceState core.WorkflowInstanceState
 
 	// Metadata is the metadata of the workflow instance
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 
 	// LastSequenceID is the sequence ID of the newest event in the workflow instances's history
 	LastSequenceID int64

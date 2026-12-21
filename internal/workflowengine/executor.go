@@ -22,7 +22,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/command"
@@ -79,7 +78,7 @@ func NewExecutor(
 	propagators []wf.ContextPropagator,
 	historyProvider executorapi.WorkflowHistoryProvider,
 	instance *core.WorkflowInstance,
-	metadata *metadata.WorkflowMetadata,
+	metadata *core.WorkflowMetadata,
 	clock clock.Clock,
 	maxHistorySize int64,
 	maxHistoryBytes int64,

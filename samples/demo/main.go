@@ -23,7 +23,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/chain"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/middleware"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
@@ -41,9 +40,9 @@ func main() {
 		backend.WithWorkerName("demo-worker"),
 	)
 
-	db, ok := b.(diag.Backend)
+	db, ok := b.(backend.Visibility)
 	if !ok {
-		panic("backend does not implement diag.Backend")
+		panic("backend does not implement backend.Visibility")
 	}
 
 	c := client.New(b)

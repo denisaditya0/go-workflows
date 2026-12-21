@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
 )
 
@@ -13,7 +12,7 @@ type (
 	Instance = core.WorkflowInstance
 
 	// Metadata represents the metadata of a workflow instance.
-	Metadata = metadata.WorkflowMetadata
+	Metadata = core.WorkflowMetadata
 
 	Workflow = interface{}
 

@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
-func createAgedInstance(t *testing.T, b *postgresBackend, createdAt time.Time) *diag.WorkflowInstanceRef {
+func createAgedInstance(t *testing.T, b *postgresBackend, createdAt time.Time) *backend.InstanceRef {
 	t.Helper()
 
 	instance := core.NewWorkflowInstance("cursor-"+uuid.New().String(), uuid.New().String())
@@ -28,7 +28,7 @@ func createAgedInstance(t *testing.T, b *postgresBackend, createdAt time.Time) *
 		createdAt, instance.InstanceID, instance.ExecutionID)
 	require.NoError(t, err)
 
-	return &diag.WorkflowInstanceRef{Instance: instance, CreatedAt: createdAt}
+	return &backend.InstanceRef{Instance: instance, CreatedAt: createdAt}
 }
 
 // Test_PostgresBackend_InstanceCursorSurvivesDeletedRow verifies the cursor form
@@ -52,13 +52,13 @@ func Test_PostgresBackend_InstanceCursorSurvivesDeletedRow(t *testing.T) {
 	oldest := createAgedInstance(t, b, now.Add(-3*time.Second))
 	_ = oldest
 
-	first, err := b.GetWorkflowInstancesAfter(ctx, diag.InstanceFilter{}, nil, 2)
+	first, err := b.GetWorkflowInstancesAfter(ctx, backend.InstanceFilter{}, nil, 2)
 	require.NoError(t, err)
 	require.Len(t, first, 2)
 	require.Equal(t, newest.Instance.InstanceID, first[0].Instance.InstanceID)
 	require.Equal(t, middle.Instance.InstanceID, first[1].Instance.InstanceID)
 
-	cursor := &diag.InstanceCursor{
+	cursor := &backend.InstanceCursor{
 		CreatedAt:   first[1].CreatedAt,
 		InstanceID:  first[1].Instance.InstanceID,
 		ExecutionID: first[1].Instance.ExecutionID,
@@ -69,7 +69,7 @@ func Test_PostgresBackend_InstanceCursorSurvivesDeletedRow(t *testing.T) {
 		middle.Instance.InstanceID, middle.Instance.ExecutionID)
 	require.NoError(t, err)
 
-	next, err := b.GetWorkflowInstancesAfter(ctx, diag.InstanceFilter{}, cursor, 2)
+	next, err := b.GetWorkflowInstancesAfter(ctx, backend.InstanceFilter{}, cursor, 2)
 	require.NoError(t, err)
 	require.Len(t, next, 1, "paging must continue after a deleted cursor row")
 	require.Equal(t, oldest.Instance.InstanceID, next[0].Instance.InstanceID)

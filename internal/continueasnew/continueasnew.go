@@ -1,12 +1,12 @@
 package continueasnew
 
 import (
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
+	"github.com/denisaditya0/go-workflows/core"
 )
 
 type Error struct {
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 	Inputs   []payload.Payload
 }
 
@@ -16,7 +16,7 @@ func (e *Error) Error() string {
 	return "ContinueAsNew"
 }
 
-func NewError(metadata *metadata.WorkflowMetadata, inputs []payload.Payload) error {
+func NewError(metadata *core.WorkflowMetadata, inputs []payload.Payload) error {
 	return &Error{
 		Metadata: metadata,
 		Inputs:   inputs,

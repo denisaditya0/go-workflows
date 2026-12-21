@@ -14,18 +14,17 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 )
 
 // Reader is the read side of the backend. The PostgreSQL backend implements it.
 type Reader interface {
 	GetStats(ctx context.Context) (*backend.Stats, error)
-	GetWorkflowInstancesFiltered(ctx context.Context, filter diag.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*diag.WorkflowInstanceRef, error)
-	GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceRef, error)
+	GetWorkflowInstancesFiltered(ctx context.Context, filter backend.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*backend.InstanceRef, error)
+	GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceRef, error)
 	GetWorkflowInstancePayloads(ctx context.Context, instance *core.WorkflowInstance) (input, result, errPayload []byte, err error)
 	GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error)
-	GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*diag.WorkflowInstanceTree, error)
+	GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceTree, error)
 }
 
 // WorkflowControl is the write side, satisfied by *client.Client.
@@ -64,7 +63,7 @@ type ScheduleManager interface {
 
 // Options configures the dashboard mux.
 type Options struct {
-	// Reader is required. Pass the backend (it implements diag.Backend).
+	// Reader is required. Pass the backend (it implements backend.Visibility).
 	Reader Reader
 
 	// Client is required. Pass client.New(backend).

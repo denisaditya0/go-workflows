@@ -9,13 +9,13 @@ import (
 	"log"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/samples"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"uuid"
 )
 
 func Cleanup(ctx workflow.Context) error {
@@ -53,7 +53,7 @@ func main() {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		instances, err := c.ListWorkflowInstances(ctx, diag.InstanceFilter{}, "", "", 10)
+		instances, err := c.ListWorkflowInstances(ctx, backend.InstanceFilter{}, "", "", 10)
 		if err != nil {
 			panic(err)
 		}

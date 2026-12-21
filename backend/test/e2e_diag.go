@@ -4,21 +4,22 @@ import (
 	"context"
 	"testing"
 
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 var e2eDiagTests = []backendTest{
 	{
 		name: "Diag/Paging",
 		f: func(t *testing.T, ctx context.Context, c *client.Client, w *worker.Worker, b TestBackend) {
-			diagBackend, ok := b.(diag.Backend)
+			diagBackend, ok := b.(backend.Visibility)
 			if !ok {
-				t.Skip("Backend does not implement diag.Backend")
+				t.Skip("Backend does not implement backend.Visibility")
 			}
 
 			wf := func(ctx workflow.Context) (bool, error) {
@@ -54,9 +55,9 @@ var e2eDiagTests = []backendTest{
 	{
 		name: "Diag/GetWorkflowInstance_ReturnsQueue",
 		f: func(t *testing.T, ctx context.Context, c *client.Client, w *worker.Worker, b TestBackend) {
-			diagBackend, ok := b.(diag.Backend)
+			diagBackend, ok := b.(backend.Visibility)
 			if !ok {
-				t.Skip("Backend does not implement diag.Backend")
+				t.Skip("Backend does not implement backend.Visibility")
 			}
 
 			wf := func(ctx workflow.Context) (bool, error) {

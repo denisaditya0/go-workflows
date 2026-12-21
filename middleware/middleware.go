@@ -64,7 +64,6 @@ import (
 	"errors"
 
 	"github.com/denisaditya0/go-workflows/backend"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
@@ -137,7 +136,7 @@ type CreateWorkflowInstanceParams struct {
 
 	// Metadata is the initial workflow metadata, including anything injected by
 	// the configured context propagators.
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 }
 
 // SignalWorkflowParams carries the inputs of a signal call.

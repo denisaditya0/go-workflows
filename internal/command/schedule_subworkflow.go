@@ -1,12 +1,12 @@
 package command
 
 import (
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"uuid"
 )
 
 type ScheduleSubWorkflowCommand struct {
@@ -14,7 +14,7 @@ type ScheduleSubWorkflowCommand struct {
 
 	Queue    core.Queue
 	Instance *core.WorkflowInstance
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 
 	Name   string
 	Inputs []payload.Payload
@@ -24,7 +24,7 @@ var _ CancelableCommand = (*ScheduleSubWorkflowCommand)(nil)
 
 func NewScheduleSubWorkflowCommand(
 	id int64, parentInstance *core.WorkflowInstance, subWorkflowQueue core.Queue, subWorkflowInstanceID,
-	name string, inputs []payload.Payload, metadata *metadata.WorkflowMetadata,
+	name string, inputs []payload.Payload, metadata *core.WorkflowMetadata,
 ) *ScheduleSubWorkflowCommand {
 	if subWorkflowInstanceID == "" {
 		subWorkflowInstanceID = uuid.New().String()

@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/activityengine"
@@ -30,7 +31,6 @@ import (
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/denisaditya0/go-workflows/workflow/executor"
 	"github.com/stretchr/testify/mock"
-	"uuid"
 )
 
 type testHistoryProvider struct {
@@ -68,7 +68,7 @@ func (tt *testTimer) fire() *history.WorkflowEvent {
 
 type testWorkflow struct {
 	instance      *core.WorkflowInstance
-	metadata      *metadata.WorkflowMetadata
+	metadata      *core.WorkflowMetadata
 	history       []*history.Event
 	pendingEvents []*history.Event
 	executor      executor.WorkflowExecutor
@@ -139,7 +139,7 @@ type workflowTester[TResult any] struct {
 	// Workflow under test
 	wf  interface{}
 	wfi *core.WorkflowInstance
-	wfm *metadata.WorkflowMetadata
+	wfm *core.WorkflowMetadata
 
 	// Workflows
 	mtw                       sync.RWMutex
@@ -216,7 +216,7 @@ func NewWorkflowTester[TResult any](workflow workflow.Workflow, opts ...Workflow
 
 		wf:       workflow,
 		wfi:      wfi,
-		wfm:      &metadata.WorkflowMetadata{},
+		wfm:      &core.WorkflowMetadata{},
 		registry: registry,
 
 		testWorkflows:             make([]*testWorkflow, 0),
@@ -657,7 +657,7 @@ func (wt *workflowTester[TResult]) AssertExpectations(t *testing.T) {
 	wt.ma.AssertExpectations(t)
 }
 
-func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, wfm *metadata.WorkflowMetadata, event *history.Event) {
+func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, wfm *core.WorkflowMetadata, event *history.Event) {
 	e := event.Attributes.(*history.ActivityScheduledAttributes)
 
 	atomic.AddInt32(&wt.runningActivities, 1)
@@ -815,7 +815,7 @@ func (wt *workflowTester[TResult]) getWorkflow(instance *core.WorkflowInstance) 
 	return wt.testWorkflowsByInstanceID[instance.InstanceID]
 }
 
-func (wt *workflowTester[TResult]) addWorkflow(instance *core.WorkflowInstance, metadata *metadata.WorkflowMetadata, initialEvent *history.Event) *testWorkflow {
+func (wt *workflowTester[TResult]) addWorkflow(instance *core.WorkflowInstance, metadata *core.WorkflowMetadata, initialEvent *history.Event) *testWorkflow {
 	wt.mtw.Lock()
 	defer wt.mtw.Unlock()
 
@@ -915,7 +915,7 @@ func (wt *workflowTester[TResult]) getInitialEvent(wf interface{}, a []interface
 		history.EventType_WorkflowExecutionStarted,
 		&history.ExecutionStartedAttributes{
 			Name:     name,
-			Metadata: &metadata.WorkflowMetadata{},
+			Metadata: &core.WorkflowMetadata{},
 			Inputs:   inputs,
 		},
 	)
@@ -929,7 +929,7 @@ func getNextWorkflowTask(wfi *core.WorkflowInstance, history []*history.Event, n
 
 	return &backend.WorkflowTask{
 		WorkflowInstance: wfi,
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		LastSequenceID:   lastSequenceID,
 		NewEvents:        newEvents,
 	}

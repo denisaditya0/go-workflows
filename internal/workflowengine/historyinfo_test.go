@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/common/fn"
@@ -16,7 +17,6 @@ import (
 	"github.com/denisaditya0/go-workflows/registry"
 	wf "github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func Test_InstanceExecutionDetails_SimpleWorkflow(t *testing.T) {
@@ -79,7 +79,7 @@ func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 	task := &backend.WorkflowTask{
 		ID:               "taskID",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(
 				time.Now(),
@@ -130,7 +130,7 @@ func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 	task2 := &backend.WorkflowTask{
 		ID:               "taskID2",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(
 				time.Now(),
@@ -229,7 +229,7 @@ func Test_InstanceExecutionDetails_DuringReplay(t *testing.T) {
 	task := &backend.WorkflowTask{
 		ID:               "taskID",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		LastSequenceID:   5,
 	}
 

@@ -8,15 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"uuid"
 )
 
 func (d *dashboard) handleStats(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +44,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 		count = n
 	}
 
-	filter := diag.InstanceFilter{
+	filter := backend.InstanceFilter{
 		Queue:        q.Get("queue"),
 		WorkflowName: q.Get("name"),
 	}
@@ -88,13 +88,13 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var (
-		items []*diag.WorkflowInstanceRef
+		items []*backend.InstanceRef
 		err   error
 	)
 
 	// Prefer the cursor form: it carries created_at, so paging still works when
 	// the cursor row has been deleted (retention, ContinueAsNew cleanup).
-	if pager, ok := d.opts.Reader.(diag.InstanceCursorPager); ok && q.Get("after_created_at") != "" {
+	if pager, ok := d.opts.Reader.(backend.InstanceCursorPager); ok && q.Get("after_created_at") != "" {
 		var createdAt time.Time
 		createdAt, err = time.Parse(time.RFC3339Nano, q.Get("after_created_at"))
 		if err != nil {
@@ -102,7 +102,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 
-		items, err = pager.GetWorkflowInstancesAfter(r.Context(), filter, &diag.InstanceCursor{
+		items, err = pager.GetWorkflowInstancesAfter(r.Context(), filter, &backend.InstanceCursor{
 			CreatedAt:   createdAt,
 			InstanceID:  q.Get("after_instance"),
 			ExecutionID: q.Get("after_execution"),
@@ -116,7 +116,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if items == nil {
-		items = []*diag.WorkflowInstanceRef{}
+		items = []*backend.InstanceRef{}
 	}
 
 	resp := map[string]any{"items": items}

@@ -3,7 +3,6 @@ package history
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 )
@@ -15,7 +14,7 @@ type ActivityScheduledAttributes struct {
 
 	Inputs []payload.Payload `json:"inputs,omitempty"`
 
-	Metadata *metadata.WorkflowMetadata `json:"metadata,omitempty"`
+	Metadata *core.WorkflowMetadata `json:"metadata,omitempty"`
 
 	Queue core.Queue `json:"queue,omitempty"`
 

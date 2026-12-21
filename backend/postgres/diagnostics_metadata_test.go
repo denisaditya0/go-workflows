@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 // Test_PostgresBackend_InstanceFilterMetadata verifies migration 000012's jsonb
@@ -28,7 +28,7 @@ func Test_PostgresBackend_InstanceFilterMetadata(t *testing.T) {
 		t.Helper()
 
 		instance := core.NewWorkflowInstance("meta-"+uuid.New().String(), uuid.New().String())
-		md := metadata.WorkflowMetadata{"source": source}
+		md := core.WorkflowMetadata{"source": source}
 		if typ != "" {
 			md["type"] = typ
 		}
@@ -48,7 +48,7 @@ func Test_PostgresBackend_InstanceFilterMetadata(t *testing.T) {
 	requireFilter := func(filter map[string]string, wantIDs ...string) {
 		t.Helper()
 
-		got, err := b.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{Metadata: filter}, "", "", 10)
+		got, err := b.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{Metadata: filter}, "", "", 10)
 		require.NoError(t, err)
 
 		gotIDs := make([]string, 0, len(got))

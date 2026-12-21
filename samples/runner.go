@@ -10,7 +10,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/postgres"
-	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/internal/pgenv"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -35,9 +34,9 @@ var validDatabaseName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
 	b := NewBackend(name, recreate, opt...)
 
-	db, ok := b.(diag.Backend)
+	db, ok := b.(backend.Visibility)
 	if !ok {
-		panic("samples: backend does not implement diag.Backend")
+		panic("samples: backend does not implement backend.Visibility")
 	}
 
 	// Start diagnostic server under /diag. Bound to loopback: the UI exposes

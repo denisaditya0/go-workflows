@@ -5,7 +5,6 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 )
@@ -16,7 +15,7 @@ type ScheduleActivityCommand struct {
 	Name     string
 	Inputs   []payload.Payload
 	Attempt  int
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 	Queue    core.Queue
 
 	StartToCloseTimeout    time.Duration
@@ -31,7 +30,7 @@ func NewScheduleActivityCommand(
 	name string,
 	inputs []payload.Payload,
 	attempt int,
-	metadata *metadata.WorkflowMetadata,
+	metadata *core.WorkflowMetadata,
 	queue core.Queue,
 	startToCloseTimeout, scheduleToCloseTimeout, scheduleToStartTimeout time.Duration,
 ) *ScheduleActivityCommand {

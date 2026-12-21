@@ -6,16 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) TestBackend, teardown func(b TestBackend)) {
@@ -309,7 +308,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 					Queue:    workflow.QueueDefault,
 					Name:     "some-workflow",
 					Inputs:   []payload.Payload{},
-					Metadata: &metadata.WorkflowMetadata{},
+					Metadata: &core.WorkflowMetadata{},
 				})
 
 				wfi := core.NewWorkflowInstance(uuid.New().String(), uuid.New().String())
@@ -340,7 +339,7 @@ func BackendTest(t *testing.T, setup func(options ...backend.BackendOption) Test
 
 				time.Sleep(time.Second)
 
-				db := b.(diag.Backend)
+				db := b.(backend.Visibility)
 				s, err := db.GetWorkflowInstance(ctx, wfi)
 				require.NoError(t, err)
 				require.Equal(t, core.WorkflowInstanceStateFinished, s.State)

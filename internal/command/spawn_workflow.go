@@ -1,12 +1,12 @@
 package command
 
 import (
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"uuid"
 )
 
 // SpawnWorkflowCommand launches a new, detached, top-level workflow instance from
@@ -21,7 +21,7 @@ type SpawnWorkflowCommand struct {
 
 	Queue    core.Queue
 	Instance *core.WorkflowInstance
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 
 	Name   string
 	Inputs []payload.Payload
@@ -34,7 +34,7 @@ var _ Command = (*SpawnWorkflowCommand)(nil)
 // public workflow.SpawnWorkflow API before this command is created.
 func NewSpawnWorkflowCommand(
 	id int64, spawnQueue core.Queue, instanceID string,
-	name string, inputs []payload.Payload, metadata *metadata.WorkflowMetadata,
+	name string, inputs []payload.Payload, metadata *core.WorkflowMetadata,
 ) *SpawnWorkflowCommand {
 	return &SpawnWorkflowCommand{
 		command: command{

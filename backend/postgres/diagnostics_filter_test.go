@@ -4,12 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
-	"uuid"
 )
 
 // filterWfAlpha and filterWfBeta are two distinctly-named workflows so the
@@ -52,7 +53,7 @@ func Test_Diag_GetWorkflowInstancesFiltered(t *testing.T) {
 	}
 
 	// Filter by workflow name substring "Alpha" -> exactly the 2 alpha instances.
-	byName, err := b.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{WorkflowName: "Alpha"}, "", "", 100)
+	byName, err := b.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{WorkflowName: "Alpha"}, "", "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func Test_Diag_GetWorkflowInstancesFiltered(t *testing.T) {
 	}
 
 	// Filter by queue "custom-q" -> exactly the 1 beta instance.
-	byQueue, err := b.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{Queue: "custom-q"}, "", "", 100)
+	byQueue, err := b.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{Queue: "custom-q"}, "", "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func Test_Diag_GetWorkflowInstancesFiltered(t *testing.T) {
 	// state. Workflows here finish near-instantly, so we don't assert a count
 	// (avoids a race with the worker); we assert the state constraint holds.
 	active := core.WorkflowInstanceStateActive
-	byState, err := b.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{State: &active}, "", "", 100)
+	byState, err := b.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{State: &active}, "", "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func Test_Diag_GetWorkflowInstancesFiltered(t *testing.T) {
 	}
 
 	// Empty filter behaves like the unfiltered call.
-	all, err := b.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{}, "", "", 100)
+	all, err := b.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{}, "", "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}

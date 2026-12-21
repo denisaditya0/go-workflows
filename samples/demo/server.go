@@ -18,7 +18,6 @@ import (
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/dashboard"
-	"github.com/denisaditya0/go-workflows/diag"
 	diagtempl "github.com/denisaditya0/go-workflows/diag/templ"
 	"github.com/denisaditya0/go-workflows/worker"
 	"github.com/denisaditya0/go-workflows/workflow"
@@ -27,7 +26,7 @@ import (
 // demo holds the dependencies the landing page and its action endpoints need.
 type demo struct {
 	b      backend.Backend
-	db     diag.Backend
+	db     backend.Visibility
 	c      *client.Client
 	w      *worker.Worker
 	sched  *client.ScheduleClient
@@ -105,7 +104,7 @@ type pageData struct {
 	Stats           *backend.Stats
 	Queues          []queueView
 	Schedules       []*backend.Schedule
-	SignalInstances []*diag.WorkflowInstanceRef
+	SignalInstances []*backend.InstanceRef
 	Workflows       []string
 	Activities      []string
 	Scenarios       []scenarioView
@@ -154,7 +153,7 @@ func (d *demo) pageData(ctx context.Context) pageData {
 	}
 
 	active := core.WorkflowInstanceStateActive
-	if instances, err := d.db.GetWorkflowInstancesFiltered(ctx, diag.InstanceFilter{
+	if instances, err := d.db.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{
 		State:        &active,
 		WorkflowName: "SignalWorkflow",
 	}, "", "", 20); err == nil {

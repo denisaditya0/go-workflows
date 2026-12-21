@@ -18,7 +18,6 @@ import (
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/client"
 	"github.com/denisaditya0/go-workflows/core"
-	"github.com/denisaditya0/go-workflows/diag"
 	"github.com/denisaditya0/go-workflows/workflow"
 	"github.com/stretchr/testify/require"
 )
@@ -26,10 +25,10 @@ import (
 // --- fakes ---
 
 type fakeReader struct {
-	instances  []*diag.WorkflowInstanceRef
+	instances  []*backend.InstanceRef
 	statsCalls int
-	lastFilter diag.InstanceFilter
-	lastCursor *diag.InstanceCursor
+	lastFilter backend.InstanceFilter
+	lastCursor *backend.InstanceCursor
 }
 
 func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
@@ -37,18 +36,18 @@ func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
 	return &backend.Stats{ActiveWorkflowInstances: int64(len(f.instances))}, nil
 }
 
-func (f *fakeReader) GetWorkflowInstancesAfter(_ context.Context, filter diag.InstanceFilter, cursor *diag.InstanceCursor, _ int) ([]*diag.WorkflowInstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstancesAfter(_ context.Context, filter backend.InstanceFilter, cursor *backend.InstanceCursor, _ int) ([]*backend.InstanceRef, error) {
 	f.lastFilter = filter
 	f.lastCursor = cursor
 	return f.instances, nil
 }
 
-func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter diag.InstanceFilter, _, _ string, _ int) ([]*diag.WorkflowInstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter backend.InstanceFilter, _, _ string, _ int) ([]*backend.InstanceRef, error) {
 	f.lastFilter = filter
 	return f.instances, nil
 }
 
-func (f *fakeReader) GetWorkflowInstance(context.Context, *core.WorkflowInstance) (*diag.WorkflowInstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstance(context.Context, *core.WorkflowInstance) (*backend.InstanceRef, error) {
 	if len(f.instances) == 0 {
 		return nil, nil
 	}
@@ -63,11 +62,11 @@ func (f *fakeReader) GetWorkflowInstanceHistory(context.Context, *workflow.Insta
 	return nil, nil
 }
 
-func (f *fakeReader) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*diag.WorkflowInstanceTree, error) {
+func (f *fakeReader) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*backend.InstanceTree, error) {
 	if len(f.instances) == 0 {
 		return nil, nil
 	}
-	return &diag.WorkflowInstanceTree{InstanceRef: f.instances[0]}, nil
+	return &backend.InstanceTree{InstanceRef: f.instances[0]}, nil
 }
 
 type fakeControl struct {
@@ -244,12 +243,12 @@ func do(mux http.Handler, method, path, body string) *httptest.ResponseRecorder 
 }
 
 func TestDashboard_ListInstances(t *testing.T) {
-	ref := &diag.WorkflowInstanceRef{
+	ref := &backend.InstanceRef{
 		Instance:     core.NewWorkflowInstance("i1", "e1"),
 		WorkflowName: "TestWorkflow",
 		State:        core.WorkflowInstanceStateActive,
 	}
-	mux := NewServeMux(Options{Reader: &fakeReader{instances: []*diag.WorkflowInstanceRef{ref}}, Client: &fakeControl{}})
+	mux := NewServeMux(Options{Reader: &fakeReader{instances: []*backend.InstanceRef{ref}}, Client: &fakeControl{}})
 
 	rec := do(mux, http.MethodGet, "/api/instances?state=active", "")
 	if rec.Code != http.StatusOK {
@@ -272,7 +271,7 @@ func TestDashboard_ListInstances(t *testing.T) {
 
 func TestDashboard_ListInstancesCursor(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	reader := &fakeReader{instances: []*diag.WorkflowInstanceRef{{
+	reader := &fakeReader{instances: []*backend.InstanceRef{{
 		Instance:     core.NewWorkflowInstance("i1", "e1"),
 		WorkflowName: "W",
 		CreatedAt:    created,

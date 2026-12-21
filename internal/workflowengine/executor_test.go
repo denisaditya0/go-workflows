@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/converter"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/args"
@@ -23,7 +24,6 @@ import (
 	executorapi "github.com/denisaditya0/go-workflows/workflow/executor"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
-	"uuid"
 )
 
 type testHistoryProvider struct {
@@ -37,7 +37,7 @@ func (t *testHistoryProvider) GetWorkflowInstanceHistory(ctx context.Context, in
 func newExecutor(r *registry.Registry, i *core.WorkflowInstance, historyProvider executorapi.WorkflowHistoryProvider) (*executor, error) {
 	logger := slog.Default()
 
-	e, err := NewExecutor(logger, r, converter.DefaultConverter, []wf.ContextPropagator{}, historyProvider, i, &metadata.WorkflowMetadata{}, clock.New(), 10_000, 0)
+	e, err := NewExecutor(logger, r, converter.DefaultConverter, []wf.ContextPropagator{}, historyProvider, i, &core.WorkflowMetadata{}, clock.New(), 10_000, 0)
 
 	return e.(*executor), err
 }
@@ -93,7 +93,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewHistoryEvent(
 							1,
@@ -142,7 +142,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					LastSequenceID:   3,
 				}
 
@@ -210,7 +210,7 @@ func Test_Executor(t *testing.T) {
 				oldTask := &backend.WorkflowTask{
 					ID:               "oldtaskid",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewPendingEvent(
 							time.Now(),
@@ -242,7 +242,7 @@ func Test_Executor(t *testing.T) {
 				newTask := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: oldTask.WorkflowInstance,
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewHistoryEvent(
 							1,
@@ -301,7 +301,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewHistoryEvent(
 							1,
@@ -347,7 +347,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewHistoryEvent(
 							1,
@@ -429,7 +429,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewPendingEvent(
 							time.Now(),
@@ -470,7 +470,7 @@ func Test_Executor(t *testing.T) {
 				task1 := &backend.WorkflowTask{
 					ID:               "taskid",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewPendingEvent(
 							time.Now(),
@@ -727,7 +727,7 @@ func Test_Executor(t *testing.T) {
 				task := &backend.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
-					Metadata:         &metadata.WorkflowMetadata{},
+					Metadata:         &core.WorkflowMetadata{},
 					NewEvents: []*history.Event{
 						history.NewHistoryEvent(
 							1,
@@ -788,7 +788,7 @@ func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...
 	return &backend.WorkflowTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(
 				time.Now(),
@@ -806,7 +806,7 @@ func continueTask(instanceID string, newEvents []*history.Event, lastSequenceID 
 	return &backend.WorkflowTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
-		Metadata:         &metadata.WorkflowMetadata{},
+		Metadata:         &core.WorkflowMetadata{},
 		NewEvents:        newEvents,
 		LastSequenceID:   lastSequenceID,
 	}

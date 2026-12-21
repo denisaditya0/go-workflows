@@ -11,7 +11,6 @@ import (
 
 	"github.com/denisaditya0/go-workflows/backend"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/core"
 	"github.com/denisaditya0/go-workflows/internal/workflowerrors"
 )
@@ -295,7 +294,7 @@ func (pb *postgresBackend) getWorkflowTasksBatch(ctx context.Context, queues []c
 			wfi = core.NewWorkflowInstance(c.instanceID, c.executionID)
 		}
 
-		var md *metadata.WorkflowMetadata
+		var md *core.WorkflowMetadata
 		if c.metadataJSON.Valid {
 			if err := json.Unmarshal([]byte(c.metadataJSON.String), &md); err != nil {
 				return nil, fmt.Errorf("parsing workflow metadata: %w", err)

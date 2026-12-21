@@ -1,12 +1,12 @@
 package command
 
 import (
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/denisaditya0/go-workflows/backend/history"
-	"github.com/denisaditya0/go-workflows/backend/metadata"
 	"github.com/denisaditya0/go-workflows/backend/payload"
 	"github.com/denisaditya0/go-workflows/core"
-	"uuid"
 )
 
 type ContinueAsNewCommand struct {
@@ -14,7 +14,7 @@ type ContinueAsNewCommand struct {
 
 	Instance *core.WorkflowInstance
 	Name     string
-	Metadata *metadata.WorkflowMetadata
+	Metadata *core.WorkflowMetadata
 	Inputs   []payload.Payload
 	Result   payload.Payload
 
@@ -23,7 +23,7 @@ type ContinueAsNewCommand struct {
 
 var _ Command = (*ContinueAsNewCommand)(nil)
 
-func NewContinueAsNewCommand(id int64, instance *core.WorkflowInstance, result payload.Payload, name string, metadata *metadata.WorkflowMetadata, inputs []payload.Payload) *ContinueAsNewCommand {
+func NewContinueAsNewCommand(id int64, instance *core.WorkflowInstance, result payload.Payload, name string, metadata *core.WorkflowMetadata, inputs []payload.Payload) *ContinueAsNewCommand {
 	return &ContinueAsNewCommand{
 		command: command{
 			id:    id,
