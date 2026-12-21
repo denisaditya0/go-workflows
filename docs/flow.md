@@ -4,6 +4,57 @@ The package graph is part of the design. This page is the map; `internal/archtes
 enforces it, so a change that reaches the wrong way fails `go test ./...` instead
 of being found in the next audit.
 
+## The 60-second model
+
+This is a long-running orchestration engine, not a request/response app. The flow
+is a loop (`poll -> claim -> execute -> commit -> notify`), so the shape is ports
+and adapters rather than MVC:
+
+```
+nouns      core
+contracts  backend · propagation · registry · middleware · workflow/executor
+surfaces   client (writes) · worker (runs) · workflow + activity (authoring) · tester
+adapters   backend/postgres · dashboard · diag · chain
+tooling    samples · bench
+fenced     internal/*  (engines, kernels, state)
+```
+
+Three rules hold it together:
+
+1. **Dependencies point toward the nouns.** Adapters sit at the edges; nothing
+   reaches up into a surface.
+2. **Writes and runs meet only at the backend.** `client` and `worker` never call
+   each other; signals and timers are rows, not calls.
+3. **`internal` is a fence, not a layer.** Engines stay behind it; `backend/postgres`
+   is public because you choose it, not because it is a surface.
+
+## Public roles
+
+"Public" means "outside `internal/`", but not every public package is a surface you
+program against. The distinction is a change policy, not just documentation:
+
+| Role | Packages | Why it is public | Consumers |
+|---|---|---|---|
+| **Surface** | `client`, `worker`, `workflow`, `activity`, `tester`, `activitytester` | entry points and the authoring/test DSL | apps, samples |
+| **Vocabulary** | `core` | nouns that appear in every signature (`Queue`, `WorkflowInstance`, `Metadata`, state, limits) | backend, workflow, client, worker, tester, engines |
+| **Contract** | `backend` (+ `history`, `payload`, `metadata`, `converter`, `metrics`, `metrics/keys`), `middleware`, `propagation`, `registry`, `workflow/executor` | interfaces and types that let surfaces compose without importing each other; the implementable ports | client, worker, engines, postgres, adapters |
+| **Adapter / presentation** | `backend/postgres`, `backend/test`, `chain`, `dashboard`, `diag` (+ `diag/templ`) | a feature or harness you choose, not the engine | apps, tests |
+| **Tooling** | `samples`, `bench` (`analyzer` is a separate module) | runnable examples and CI helpers | humans, CI |
+| **Fenced** | `internal/*` | implementation details | module only |
+
+Consequences:
+
+- `core` is public because its nouns cross every public boundary, not because apps
+  should start there. `workflow` re-exports the common ones (`workflow.Queue`,
+  `workflow.Instance`, `workflow.Metadata`) so authoring code rarely imports `core`.
+- `backend` is the storage/queue **port**. If it lived under `internal/`, no one
+  could implement a backend or even name the parameter of `client.New`.
+- The role sets the change policy: surfaces and adapters take normal semver;
+  vocabulary and contracts change additively; a type that is public only because it
+  leaked into a signature is still a contract until that signature moves.
+- `internal/archtest` fails when a top-level package has no role here, so a new
+  helper package cannot become public API by accident.
+
 ## The layers
 
 ```

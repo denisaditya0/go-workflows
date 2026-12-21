@@ -152,6 +152,10 @@ type duePollWorker struct {
 	due   time.Time
 }
 
+// duePollWorker must satisfy the optional claimer seam the worker asserts for
+// due-time wakeups; referencing it keeps the method from being reported unused.
+var _ taskClaimer[testTask] = (*duePollWorker)(nil)
+
 func (w *duePollWorker) claim(context.Context, []core.Queue, int) ([]*testTask, time.Time, error) {
 	w.polls.Add(1)
 	return nil, w.due, nil

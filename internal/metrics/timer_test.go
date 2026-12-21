@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"testing"
+	"time"
 
 	"github.com/denisaditya0/go-workflows/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/internal/metricstest"
@@ -20,5 +21,5 @@ func TestTimerRecordsOnceAsTiming(t *testing.T) {
 
 	events := rec.Events()
 	require.Len(t, events, 1)
-	require.False(t, events[0].Duration < 0)
+	require.GreaterOrEqual(t, events[0].Duration, time.Duration(0))
 }

@@ -55,7 +55,6 @@ func TestDefaultOptionsBounded(t *testing.T) {
 // backend cannot notify (otherwise the engine's 30s default applies), while an
 // explicit cap or a negative opt-out passes through unchanged.
 func TestResolvePollingInterval(t *testing.T) {
-
 	cases := []struct {
 		name          string
 		in            time.Duration

@@ -143,6 +143,63 @@ func TestImportBoundaries(t *testing.T) {
 	}
 }
 
+// topLevelRoles classifies each public top-level package by role. "Public" means
+// "outside internal/", but not every public package is a surface: core is shared
+// vocabulary, backend is the port, and presentation/extension packages are
+// optional. A new top-level package must be added here (and to the role table in
+// docs/flow.md), so public API never arrives by accident.
+var topLevelRoles = map[string]string{
+	"activity":       "surface",
+	"activitytester": "surface",
+	"backend":        "contract",
+	"bench":          "tooling",
+	"chain":          "adapter",
+	"client":         "surface",
+	"core":           "vocabulary",
+	"dashboard":      "adapter",
+	"diag":           "adapter",
+	"middleware":     "contract",
+	"propagation":    "contract",
+	"registry":       "contract",
+	"samples":        "tooling",
+	"tester":         "surface",
+	"worker":         "surface",
+	"workflow":       "surface",
+}
+
+// TestTopLevelPackagesAreClassified fails when a top-level package has no role, or
+// when a role outlives its package, so the public surface stays a choice.
+func TestTopLevelPackagesAreClassified(t *testing.T) {
+	pkgs := listPackages(t, moduleRoot(t))
+
+	seen := make(map[string]bool, len(topLevelRoles))
+	var unclassified []string
+
+	for _, p := range pkgs {
+		name := strings.TrimPrefix(p.path, modulePath+"/")
+		if name == p.path || strings.Contains(name, "/") {
+			continue // the module root or a nested package
+		}
+
+		seen[name] = true
+		if _, ok := topLevelRoles[name]; !ok {
+			unclassified = append(unclassified, name)
+		}
+	}
+
+	for name := range topLevelRoles {
+		if !seen[name] {
+			unclassified = append(unclassified, name+" (role listed but package not found)")
+		}
+	}
+
+	if len(unclassified) > 0 {
+		sort.Strings(unclassified)
+		t.Fatalf("top-level packages need a role in internal/archtest and docs/flow.md:\n  %s",
+			strings.Join(unclassified, "\n  "))
+	}
+}
+
 func forbiddenImports(importer string) []string {
 	if list, ok := rules[importer]; ok {
 		return list
@@ -176,7 +233,7 @@ func listPackages(t *testing.T, root string) []listedPackage {
 		t.Fatalf("go list ./...: %v", err)
 	}
 
-	var pkgs []listedPackage
+	var pkgs = make([]listedPackage, 0, strings.Count(string(out), "\n")+1)
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 4 {

@@ -7,13 +7,13 @@ Postgres-only fork's layout. For *how execution works* (the flow/replay model), 
 ## The layering rule (one direction)
 
 ```
-public API        workflow/  activity/  client/  worker/  scheduler/  (+ workflow/executor contract)
+public API        workflow/  activity/  client/  worker/  (+ workflow/executor contract)
    │ depends on
 internal engine   internal/{workflowengine, activityengine, workerengine, systemworkflows,
    │                        command, workflowstate, sync, contextvalue,
    │                        continueasnew, signals, args, metrics, workflowerrors}
    │ depends on
-shared leaf       internal/common/{fn, log, metrickeys}   and   core/   (domain types)
+shared leaf       internal/common/{fn, log}   and   core/   (domain types)   and backend/metrics/keys
 ```
 
 Rules:
@@ -49,10 +49,10 @@ Rules:
 | `internal/contextvalue` | Typed context keys (converter, registry, propagators). |
 | `internal/workflowerrors` | Serializable error envelope (`FromError`/`ToError`, retryability). |
 | `internal/args`, `internal/common/fn` | Reflection helpers for function args/names. |
-| `internal/common/log`, `internal/common/metrickeys`, `internal/metrics` | Logging keys, metric names, metrics client. |
+| `internal/common/log`, `backend/metrics/keys`, `internal/metrics` | Logging keys, public metric names, metrics client. |
 | `diag` | Diagnostics/introspection (+ web UI). |
 
-The `schedules` table is created by migration `000006_schedules`; its persistence lives in `backend/postgres/schedules.go` and the runtime/management API in `scheduler/`.
+The `schedules` table is created by migration `000006_schedules`; its persistence lives in `backend/postgres/schedules.go`, the definition/management API in `client.Schedules()`, and the firing loop in `internal/schedulerengine` (started by `worker.NewScheduler` or the worker).
 
 ## Where to add X
 
@@ -84,7 +84,7 @@ update `backend/mock_Backend.go`, and add a conformance test in `backend/test`.
 (`WorkflowWorkerOptions`/`ActivityWorkerOptions`), thread it into
 `internal/workerengine` via `WorkerOptions`.
 
-**Metrics / log fields**: add constants in `internal/common/metrickeys` /
+**Metrics / log fields**: add constants in `backend/metrics/keys` /
 `internal/common/log`.
 
 ## Conventions established in this fork

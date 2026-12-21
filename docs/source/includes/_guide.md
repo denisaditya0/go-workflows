@@ -109,11 +109,11 @@ if err != nil {
 ## Listing workflow instances
 
 `ListWorkflowInstances` pages through instances newest-first and supports filters. It
-requires a backend that implements `diag.Backend` (PostgreSQL does).
+requires a backend that implements `backend.Visibility` (PostgreSQL does).
 
 ```go
 active := core.WorkflowInstanceStateActive
-instances, err := c.ListWorkflowInstances(ctx, diag.InstanceFilter{
+instances, err := c.ListWorkflowInstances(ctx, backend.InstanceFilter{
 	State:    &active,                             // active / continued / finished
 	Queue:    "default",
 	Metadata: map[string]string{"source": "batch"}, // JSONB containment
@@ -1137,7 +1137,7 @@ m.Handle("/diag/", http.StripPrefix("/diag", templ.NewServeMux(b)))
 go http.ListenAndServe("127.0.0.1:3000", m)
 ```
 
-For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `diag.Backend`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
+For investigating workflows, the package includes a server-rendered diagnostic web UI, served via `diag/templ.NewServeMux`. It reads directly from a `backend.Visibility`. If you need the underlying JSON API instead, `diag.NewServeMux` exposes it under `/api/`.
 
 > **Security note:** the diagnostics UI and JSON API expose workflow inputs,
 > results, and error payloads, and the UI can cancel/terminate/remove

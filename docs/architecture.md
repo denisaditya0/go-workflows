@@ -16,9 +16,9 @@ processing tasks), and all control flows *downward* into the backend.
 | **Client** | `client` | Control plane. External entry point: create/signal/cancel workflows, read results. Only reads/writes via the backend. |
 | **Worker** | `worker` (loop in `internal/workerengine`) | Execution plane. Polls backend queues and runs code. Internally = a *workflow worker* + an *activity worker*. |
 | **Registry** | `registry` | Name → Go function lookup, so the worker knows which function a task refers to. |
-| **Workflow executor** | `workflow/executor` | The engine that replays history and advances a workflow function deterministically. |
+| **Workflow executor** | `internal/workflowengine` (contract: `workflow/executor`) | The engine that replays history and advances a workflow function deterministically. The package under `internal/` is the implementation; `workflow/executor` holds the public `WorkflowExecutor`/`ExecutionResult`/`Cache` contract. |
 | **Orchestrator** | `worker.WorkflowOrchestrator` | Convenience combo of Worker + Client + shared Registry for single-process use. |
-| **Scheduler** | `scheduler` | Durable cron/interval triggers. Polls the `schedules` table, and creates workflow instances when due. Can run embedded in a worker or standalone. |
+| **Scheduler** | `client` (definitions) + `internal/schedulerengine` (firing) | Durable cron/interval triggers. `client.Schedules()` manages definitions; the firing loop claims due rows and creates instances. Runs embedded in a worker or standalone via `worker.NewScheduler`. |
 | **Dashboard** | `dashboard` | Optional HTTP/JSON control plane: instance inspection/actions and schedule management. Not wired in; mount it behind auth like `diag`. |
 | **Authoring: workflow** | `workflow` | Deterministic primitives for *workflow* code (channels, futures, timers, select, …). |
 | **Authoring: activity** | `activity` | Minimal helpers (`Logger`, `Attempt`) for *activity* code, which is ordinary Go. |

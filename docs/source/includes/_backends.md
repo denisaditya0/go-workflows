@@ -74,7 +74,7 @@ Lifecycle columns on `instances`: promoted `workflow_name` / `input` / `result` 
 `previous_execution_id` (ContinueAsNew lineage), and the quarantine counters
 `task_failure_count` / `task_rescue_count` plus the `quarantined` flag. `metadata` is
 `jsonb` with a GIN index (migration `000012`) backing containment filters
-(`client.ListWorkflowInstances` / `diag.InstanceFilter.Metadata`). Migration `000011`
+(`client.ListWorkflowInstances` / `backend.InstanceFilter.Metadata`). Migration `000011`
 adds `pg_notify` triggers on `pending_events` and `activities` used by opt-in task
 notifications; `000007` indexes the paginated instance list. `000013` adds the
 batch-claim/stats indexes (`idx_instances_claim`, `idx_activities_claim`,
