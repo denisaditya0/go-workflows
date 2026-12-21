@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/go-workflows/backend"
@@ -18,10 +19,12 @@ type options struct {
 	ApplyMigrations bool
 
 	// SSLMode is the libpq/pgx sslmode used when building the connection DSN.
-	// Empty defaults to "prefer" (try TLS, fall back to non-TLS — the libpq
-	// standard default), so connections are encrypted whenever the server
-	// supports it. Pass "disable" for the pre-v1.18 behavior, or "verify-full"
-	// (with a CA) for full certificate verification.
+	// Empty chooses a safe default by host: loopback (localhost, 127.0.0.1, ::1)
+	// uses "prefer" so a local development database without TLS still connects;
+	// any other host uses "require", so a remote connection is encrypted rather
+	// than silently downgraded. Pass "disable" explicitly when the network path is
+	// already protected (private network/VPN) or "verify-full" (with a CA) for full
+	// certificate verification.
 	SSLMode string
 
 	// Schema is the Postgres schema to use for all tables. If empty, the role's
@@ -60,8 +63,10 @@ var validSSLModes = map[string]struct{}{
 
 // WithSSLMode sets the sslmode used when building the connection DSN.
 // Supported values: disable, allow, prefer, require, verify-ca, verify-full.
-// The default is "prefer" (try TLS, fall back to non-TLS). Use "disable" for
-// plaintext-only connections, or "verify-full" (with a CA) for full verification.
+// When unset, loopback hosts default to "prefer" (local servers often have no
+// TLS) and remote hosts to "require", so a remote connection is never silently
+// downgraded. Use "disable" only when the network path is already protected
+// (private network/VPN), or "verify-full" (with a CA) for full verification.
 func WithSSLMode(mode string) option {
 	return func(o *options) {
 		o.SSLMode = mode
@@ -211,15 +216,34 @@ func (o *options) validatePool() error {
 	return nil
 }
 
-// sslMode returns the configured sslmode, defaulting to "prefer" (try TLS, fall
-// back to non-TLS): the libpq standard default, so connections are encrypted
-// whenever the server supports it. Pass WithSSLMode("disable") for the
-// pre-v1.18 plaintext-only behavior.
-func (o *options) sslMode() string {
-	if o.SSLMode == "" {
+// sslMode returns the configured sslmode. When unset it is host-aware: "prefer"
+// for loopback (try TLS, fall back to non-TLS, so a local server without TLS
+// still connects) and "require" elsewhere, so remote connections are encrypted
+// rather than silently downgraded. Pass WithSSLMode("disable") explicitly when
+// the network path is already protected.
+func (o *options) sslMode(host string) string {
+	if o.SSLMode != "" {
+		return o.SSLMode
+	}
+
+	if isLoopbackHost(host) {
 		return "prefer"
 	}
-	return o.SSLMode
+
+	return "require"
+}
+
+// isLoopbackHost reports whether host is the local machine. Loopback connections
+// keep the libpq-compatible "prefer" default so a local Postgres without TLS is
+// still usable; remote hosts default to "require".
+func isLoopbackHost(host string) bool {
+	switch host {
+	case "localhost", "127.0.0.1", "::1", "[::1]":
+		return true
+	}
+
+	// 127.0.0.0/8 is all loopback; accept the common textual forms.
+	return strings.HasPrefix(host, "127.")
 }
 
 // validateSchema returns an error if the configured schema name is not a valid identifier.

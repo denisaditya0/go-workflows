@@ -27,6 +27,10 @@ type Config struct {
 	// Callers decide what to do about that: executables use MustLoad to fail
 	// fast with setup instructions, tests may fall back to legacy defaults.
 	Password string
+	// SSLMode is the resolved libpq sslmode. Empty means the caller should use the
+	// same host-aware default as the Postgres backend: prefer for loopback, require
+	// for remote hosts. Set POSTGRES_SSLMODE=disable for a local/trusted network.
+	SSLMode string
 }
 
 // Load resolves the configuration. It never fails: invalid or missing values
@@ -56,6 +60,7 @@ func Load() Config {
 		Port:     port,
 		User:     get("POSTGRES_USER", "root"),
 		Password: get("POSTGRES_PASSWORD", ""),
+		SSLMode:  get("POSTGRES_SSLMODE", ""),
 	}
 }
 
@@ -75,12 +80,34 @@ func MustLoad() Config {
 	return c
 }
 
-// DSN returns a pgx keyword/value DSN for the given database. The local dev
-// database is reached over loopback; sslmode=prefer matches the backend
-// default (try TLS, fall back to non-TLS).
+// DSN returns a pgx keyword/value DSN for the given database. The sslmode is
+// POSTGRES_SSLMODE when set; otherwise it follows the backend default: prefer
+// for loopback (local Postgres often has no TLS) and require for remote hosts.
+// Use POSTGRES_SSLMODE=disable explicitly when the network is already protected.
 func (c Config) DSN(dbname string) string {
-	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=prefer",
-		c.Host, c.Port, c.User, c.Password, dbname)
+	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
+		c.Host, c.Port, c.User, c.Password, dbname, c.sslMode())
+}
+
+func (c Config) sslMode() string {
+	if c.SSLMode != "" {
+		return c.SSLMode
+	}
+
+	if isLoopback(c.Host) {
+		return "prefer"
+	}
+
+	return "require"
+}
+
+func isLoopback(host string) bool {
+	switch host {
+	case "localhost", "127.0.0.1", "::1", "[::1]":
+		return true
+	}
+
+	return strings.HasPrefix(host, "127.")
 }
 
 // loadDotEnv reads the nearest .env file by walking up from the current

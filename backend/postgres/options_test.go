@@ -126,12 +126,17 @@ func TestOptions_SSLMode(t *testing.T) {
 	}
 
 	o := &options{}
-	if got := o.sslMode(); got != "prefer" {
-		t.Errorf("default sslmode = %q, want prefer", got)
+	if got := o.sslMode("localhost"); got != "prefer" {
+		t.Errorf("loopback sslmode = %q, want prefer", got)
+	}
+
+	o = &options{}
+	if got := o.sslMode("db.internal"); got != "require" {
+		t.Errorf("remote sslmode = %q, want require", got)
 	}
 
 	o = &options{SSLMode: "disable"}
-	if got := o.sslMode(); got != "disable" {
+	if got := o.sslMode("db.internal"); got != "disable" {
 		t.Errorf("configured sslmode = %q, want disable", got)
 	}
 

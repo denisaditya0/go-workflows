@@ -23,6 +23,15 @@ func TestWithMetricsNilKeepsNoop(t *testing.T) {
 	opts.Metrics.Counter("workflows.test", nil, 1)
 }
 
+func TestDefaultMaxHistoryBytes(t *testing.T) {
+	opts := ApplyOptions()
+	require.Equal(t, int64(64<<20), opts.MaxHistoryBytes,
+		"a count-only history bound still permits unbounded bytes")
+
+	disabled := ApplyOptions(WithMaxHistoryBytes(0))
+	require.Zero(t, disabled.MaxHistoryBytes)
+}
+
 func TestWithActivityLockTimeout(t *testing.T) {
 	timeout := 3 * time.Minute
 	option := WithActivityLockTimeout(timeout)

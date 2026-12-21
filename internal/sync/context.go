@@ -234,38 +234,51 @@ func (c *cancelCtx) propagateCancel(parent Context, child canceler) {
 		return // parent is never canceled
 	}
 
-	Select(
-		parent,
-		Receive(done, func(ctx Context, _ struct{}, _ bool) {
-			// Parent is already canceled
-			child.cancel(false, parent.Err(), Cause(parent))
-		}),
-		Default(func(_ Context) {
-			// Ignore
-		}),
-	)
-
 	if p, ok := parentCancelCtx(parent); ok {
 		if p.err != nil {
 			// parent has already been canceled
 			child.cancel(false, p.err, p.cause)
-		} else {
-			if p.children == nil {
-				p.children = make(map[canceler]struct{})
-			}
-			p.children[child] = struct{}{}
+			return
 		}
-	} else {
-		panic("not implemented")
-		// go func() {
-		// 	s := NewSelector()
-		// 	s.AddChannelReceive(parent.Done(), func(ctx Context, c Channel) {
-		// 		child.cancel(false, parent.Err())
-		// 	})
-		// 	s.AddChannelReceive(child.Done(), func(ctx Context, c Channel) {})
-		// 	s.Select(parent)
-		// }()
+		if p.children == nil {
+			p.children = make(map[canceler]struct{})
+		}
+		p.children[child] = struct{}{}
+		return
 	}
+
+	// The parent is a foreign Context, or one that wraps Done in its own channel,
+	// so there is no children map to join. Subscribe to Done instead: the callback
+	// runs when the channel closes and never blocks a coroutine.
+	internal, ok := done.(ChannelInternal[struct{}])
+	if !ok {
+		// A Channel implementation from outside this package cannot be
+		// subscribed to without blocking. The child still honors its own
+		// CancelFunc; it just does not inherit this parent.
+		return
+	}
+
+	if internal.Closed() {
+		child.cancel(false, canceledError(parent), Cause(parent))
+		return
+	}
+
+	cb := &Receiver[struct{}]{
+		Receive: func(struct{}, bool) {
+			child.cancel(false, canceledError(parent), Cause(parent))
+		},
+	}
+	internal.AddReceiveCallback(cb)
+	c.removeParentCallback = func() { internal.RemoveReceiveCallback(cb) }
+}
+
+// canceledError returns the parent's cancellation error, or Canceled when a
+// foreign implementation closed Done without setting Err.
+func canceledError(parent Context) error {
+	if err := parent.Err(); err != nil {
+		return err
+	}
+	return Canceled
 }
 
 // &cancelCtxKey is the key that a cancelCtx returns itself for.
@@ -326,6 +339,10 @@ type cancelCtx struct {
 	children map[canceler]struct{} // set to nil by the first cancel call
 	err      error                 // set to non-nil by the first cancel call
 	cause    error                 // set to non-nil by the first cancel call
+
+	// removeParentCallback detaches the Done subscription installed for a foreign
+	// parent (see propagateCancel). Nil when the parent's children map is used.
+	removeParentCallback func()
 }
 
 var (
@@ -363,6 +380,10 @@ func (c *cancelCtx) cancel(removeFromParent bool, err, cause error) {
 	}
 	c.err = err
 	c.cause = cause
+	if c.removeParentCallback != nil {
+		c.removeParentCallback()
+		c.removeParentCallback = nil
+	}
 	if c.done == nil {
 		c.done = closedchan
 	} else {

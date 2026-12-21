@@ -139,6 +139,10 @@ var DefaultOptions Options = Options{
 
 	MaxHistorySize: 10_000,
 
+	// Bound the estimated serialized history size. Count-only limits still allow a
+	// few huge payloads to pin unbounded memory; 0 disables this check.
+	MaxHistoryBytes: 64 << 20, // 64 MiB
+
 	// Bound single payloads so a runaway producer cannot exhaust storage or
 	// memory. 0 (opt-out via WithMaxPayloadSize(0)) disables the check.
 	MaxPayloadSize: 1 << 20, // 1 MiB

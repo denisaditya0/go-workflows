@@ -70,7 +70,7 @@ func NewPostgresBackend(host string, port int, user, password, database string, 
 		dsnURL.User = url.User(user)
 	}
 	q := dsnURL.Query()
-	q.Set("sslmode", options.sslMode())
+	q.Set("sslmode", options.sslMode(host))
 	if options.Schema != "" {
 		// Applied per physical connection so it survives pool churn.
 		q.Set("search_path", options.Schema)
