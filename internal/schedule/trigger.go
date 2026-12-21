@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 )
 
 // Trigger is the scheduling part of a schedule definition.
@@ -91,10 +91,10 @@ func (r *Resolver) FirstRun(t Trigger, now time.Time) (time.Time, error) {
 
 // NextRun computes the next fire time after fireTime, honouring the catch-up
 // policy relative to now.
-func (r *Resolver) NextRun(t Trigger, fireTime, now time.Time, catchup backend.ScheduleCatchupPolicy) (time.Time, error) {
+func (r *Resolver) NextRun(t Trigger, fireTime, now time.Time, catchup engine.ScheduleCatchupPolicy) (time.Time, error) {
 	if t.Interval > 0 {
 		next := fireTime.Add(t.Interval)
-		if catchup == backend.ScheduleCatchupNone && !next.After(now) {
+		if catchup == engine.ScheduleCatchupNone && !next.After(now) {
 			next = fastForward(next, now, t.Interval)
 		}
 		return next.UTC(), nil
@@ -114,7 +114,7 @@ func (r *Resolver) NextRun(t Trigger, fireTime, now time.Time, catchup backend.S
 	// step from now instead of walking every missed occurrence (a seconds-granular
 	// cron from the distant past would otherwise iterate ~10^9 times).
 	base := fireTime
-	if catchup == backend.ScheduleCatchupNone && !fireTime.After(now) {
+	if catchup == engine.ScheduleCatchupNone && !fireTime.After(now) {
 		base = now
 	}
 

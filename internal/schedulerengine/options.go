@@ -6,7 +6,7 @@ import (
 )
 
 // ErrSchedulesNotSupported is returned when the backend does not implement
-// backend.ScheduleStore.
+// engine.ScheduleStore.
 var ErrSchedulesNotSupported = errors.New("backend does not support schedules")
 
 // Options configures the schedule firing loop.

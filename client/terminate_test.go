@@ -4,16 +4,18 @@ import (
 	"context"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/stretchr/testify/require"
 )
 
 func Test_Client_TerminateUnsupported(t *testing.T) {
-	c := New(&backend.MockBackend{})
+	c := New(&mockbackend.MockBackend{})
 
 	err := c.TerminateWorkflowInstance(context.Background(), core.NewWorkflowInstance("instance", "execution"), "reason")
 
-	var notSupported backend.ErrNotSupported
+	var notSupported engine.ErrNotSupported
 	require.ErrorAs(t, err, &notSupported)
 }

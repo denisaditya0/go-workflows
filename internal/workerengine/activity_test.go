@@ -6,11 +6,13 @@ import (
 	"testing"
 	"time"
 
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
@@ -23,13 +25,13 @@ import (
 // TestActivityTaskWorker_CompleteReturnsError verifies activity completion failures
 // are surfaced to the worker rather than being swallowed as success.
 func TestActivityTaskWorker_CompleteReturnsError(t *testing.T) {
-	opts := backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default()))
-	b := &backend.MockBackend{}
+	opts := engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default()))
+	b := &mockbackend.MockBackend{}
 	b.On("Options").Return(opts)
 	b.On("CompleteActivityTask", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError)
 
 	atw := &ActivityTaskWorker{backend: b}
-	task := &backend.ActivityTask{
+	task := &engine.ActivityTask{
 		ActivityID:       "act",
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 	}
@@ -42,8 +44,8 @@ func TestActivityTaskWorker_CompleteReturnsError(t *testing.T) {
 // TestActivityTaskWorker_ExecuteCanceledContextReturnsCanceled verifies a canceled
 // task context aborts without producing a spurious ActivityFailed event.
 func TestActivityTaskWorker_ExecuteCanceledContextReturnsCanceled(t *testing.T) {
-	opts := backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default()))
-	b := &backend.MockBackend{}
+	opts := engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default()))
+	b := &mockbackend.MockBackend{}
 	b.On("Metrics").Return(opts.Metrics)
 
 	r := registry.New()
@@ -55,7 +57,7 @@ func TestActivityTaskWorker_ExecuteCanceledContextReturnsCanceled(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	task := &backend.ActivityTask{
+	task := &engine.ActivityTask{
 		ID:               "id",
 		ActivityID:       "id",
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),

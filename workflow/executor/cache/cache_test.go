@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowengine"
 	"github.com/denisaditya0/go-workflows/v2/registry"

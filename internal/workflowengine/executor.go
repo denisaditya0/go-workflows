@@ -19,11 +19,11 @@ import (
 	"testing"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/command"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/log"
 	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"
@@ -124,7 +124,7 @@ func NewExecutor(
 	}, nil
 }
 
-func (e *executor) ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*executorapi.ExecutionResult, error) {
+func (e *executor) ExecuteTask(ctx context.Context, t *engine.WorkflowTask) (*executorapi.ExecutionResult, error) {
 	logger := e.logger.With(
 		log.TaskIDKey, t.ID,
 	)
@@ -256,7 +256,7 @@ func eventSize(event *history.Event) int64 {
 	return int64(len(attrs)) + 64
 }
 
-func (e *executor) catchupOnHistory(ctx context.Context, t *backend.WorkflowTask, logger *slog.Logger) (bool, error) {
+func (e *executor) catchupOnHistory(ctx context.Context, t *engine.WorkflowTask, logger *slog.Logger) (bool, error) {
 	if t.LastSequenceID < e.lastSequenceID {
 		return false, fmt.Errorf("task has older history than current state, cannot execute")
 	}

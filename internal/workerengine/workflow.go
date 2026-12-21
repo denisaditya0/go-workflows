@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/log"
 	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowengine"
@@ -41,10 +41,10 @@ type WorkflowWorkerOptions struct {
 }
 
 func NewWorkflowWorker(
-	b backend.Backend,
+	b engine.Backend,
 	registry *registry.Registry,
 	options WorkflowWorkerOptions,
-) *Worker[backend.WorkflowTask, executor.ExecutionResult] {
+) *Worker[engine.WorkflowTask, executor.ExecutionResult] {
 	if options.WorkflowExecutorCache == nil {
 		options.WorkflowExecutorCache = cache.NewWorkflowExecutorLRUCache(b.Metrics(), options.WorkflowExecutorCacheSize, options.WorkflowExecutorCacheTTL)
 	}
@@ -63,7 +63,7 @@ func NewWorkflowWorker(
 }
 
 type WorkflowTaskWorker struct {
-	backend     backend.Backend
+	backend     engine.Backend
 	registry    *registry.Registry
 	cache       executor.Cache
 	logger      *slog.Logger
@@ -99,7 +99,7 @@ func (wtw *WorkflowTaskWorker) evictCachedExecutor(ctx context.Context, instance
 }
 
 // Complete implements TaskWorker.
-func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.ExecutionResult, t *backend.WorkflowTask) error {
+func (wtw *WorkflowTaskWorker) Complete(ctx context.Context, result *executor.ExecutionResult, t *engine.WorkflowTask) error {
 	logger := wtw.logger.With(
 		slog.String(log.TaskIDKey, t.ID),
 		slog.String(log.InstanceIDKey, t.WorkflowInstance.InstanceID),
@@ -174,7 +174,7 @@ func (wtw *WorkflowTaskWorker) pinExecutorUntilNextTask(ctx context.Context, ins
 		return
 	}
 
-	dueSource, ok := wtw.backend.(backend.WorkflowTaskDueForInstance)
+	dueSource, ok := wtw.backend.(engine.WorkflowTaskDueForInstance)
 	if !ok {
 		return
 	}
@@ -198,7 +198,7 @@ func (wtw *WorkflowTaskWorker) pinExecutorUntilNextTask(ctx context.Context, ins
 	}
 }
 
-func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowTask) (*executor.ExecutionResult, error) {
+func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *engine.WorkflowTask) (*executor.ExecutionResult, error) {
 	// The backend may have already decided to quarantine this task: its lease expired
 	// without completing too many times (a hard-crash loop that never returns an error).
 	// Fail it without running the workflow code so the loop is broken.
@@ -311,12 +311,12 @@ func (wtw *WorkflowTaskWorker) Execute(ctx context.Context, t *backend.WorkflowT
 // recordTaskFailure increments the instance's consecutive task-failure count when the
 // backend supports it, and reports whether the instance has reached the quarantine
 // threshold. It is a no-op when quarantining is disabled (MaxWorkflowTaskAttempts <= 0).
-func (wtw *WorkflowTaskWorker) recordTaskFailure(ctx context.Context, t *backend.WorkflowTask) (bool, error) {
+func (wtw *WorkflowTaskWorker) recordTaskFailure(ctx context.Context, t *engine.WorkflowTask) (bool, error) {
 	if wtw.backend.Options().MaxWorkflowTaskAttempts <= 0 {
 		return false, nil
 	}
 
-	recorder, ok := wtw.backend.(backend.WorkflowTaskFailureRecorder)
+	recorder, ok := wtw.backend.(engine.WorkflowTaskFailureRecorder)
 	if !ok {
 		return false, nil
 	}
@@ -327,7 +327,7 @@ func (wtw *WorkflowTaskWorker) recordTaskFailure(ctx context.Context, t *backend
 // terminalFailureEvent builds the WorkflowExecutionFinished event used to quarantine
 // an instance. The sequence id continues from the task's last sequence id because no
 // events are executed on this failure path.
-func terminalFailureEvent(t *backend.WorkflowTask, cause error) *history.Event {
+func terminalFailureEvent(t *engine.WorkflowTask, cause error) *history.Event {
 	return history.NewHistoryEvent(
 		t.LastSequenceID+1,
 		time.Now(),
@@ -338,7 +338,7 @@ func terminalFailureEvent(t *backend.WorkflowTask, cause error) *history.Event {
 	)
 }
 
-func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *backend.WorkflowTask) error {
+func (wtw *WorkflowTaskWorker) Extend(ctx context.Context, t *engine.WorkflowTask) error {
 	return wtw.backend.ExtendWorkflowTask(ctx, t)
 }
 
@@ -349,8 +349,8 @@ func (wtw *WorkflowTaskWorker) claim(
 	ctx context.Context,
 	queues []core.Queue,
 	limit int,
-) ([]*backend.WorkflowTask, time.Time, error) {
-	if c, ok := wtw.backend.(backend.WorkflowTaskClaimer); ok {
+) ([]*engine.WorkflowTask, time.Time, error) {
+	if c, ok := wtw.backend.(engine.WorkflowTaskClaimer); ok {
 		claim, err := c.ClaimWorkflowTasks(ctx, queues, limit)
 		return claim.Tasks, claim.NextDue, err
 	}
@@ -365,10 +365,10 @@ func (wtw *WorkflowTaskWorker) claim(
 		return nil, time.Time{}, err
 	}
 
-	return []*backend.WorkflowTask{task}, time.Time{}, err
+	return []*engine.WorkflowTask{task}, time.Time{}, err
 }
 
-func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.WorkflowTask, error) {
+func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*engine.WorkflowTask, error) {
 	t, err := wtw.backend.GetWorkflowTask(ctx, queues)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -383,8 +383,8 @@ func (wtw *WorkflowTaskWorker) Get(ctx context.Context, queues []core.Queue) (*b
 
 // GetBatch claims up to limit workflow tasks in one round-trip when the backend
 // supports batching, otherwise it falls back to claiming one at a time.
-func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.WorkflowTask, error) {
-	if bg, ok := wtw.backend.(backend.WorkflowTaskBatchGetter); ok {
+func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*engine.WorkflowTask, error) {
+	if bg, ok := wtw.backend.(engine.WorkflowTaskBatchGetter); ok {
 		tasks, err := bg.GetWorkflowTasks(ctx, queues, limit)
 		if err != nil && errors.Is(err, context.DeadlineExceeded) {
 			return nil, nil
@@ -392,7 +392,7 @@ func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue
 		return tasks, err
 	}
 
-	tasks := make([]*backend.WorkflowTask, 0, limit)
+	tasks := make([]*engine.WorkflowTask, 0, limit)
 	for len(tasks) < limit {
 		t, err := wtw.Get(ctx, queues)
 		if err != nil {
@@ -406,7 +406,7 @@ func (wtw *WorkflowTaskWorker) GetBatch(ctx context.Context, queues []core.Queue
 	return tasks, nil
 }
 
-func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *backend.WorkflowTask) (executor.WorkflowExecutor, func(), error) {
+func (wtw *WorkflowTaskWorker) getExecutor(ctx context.Context, t *engine.WorkflowTask) (executor.WorkflowExecutor, func(), error) {
 	create := func() (executor.WorkflowExecutor, error) {
 		return workflowengine.NewExecutor(
 			wtw.logger.With(

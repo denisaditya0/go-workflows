@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 )
 
@@ -33,7 +33,7 @@ func TestMiddlewares_Order(t *testing.T) {
 		&traceMiddleware{name: "b", trace: &trace},
 	}
 
-	err := chain.ExecuteActivity(context.Background(), &middleware.ActivityTaskParams{Task: &backend.ActivityTask{}}, func(context.Context) error {
+	err := chain.ExecuteActivity(context.Background(), &middleware.ActivityTaskParams{Task: &engine.ActivityTask{}}, func(context.Context) error {
 		trace = append(trace, "inner")
 		return nil
 	})

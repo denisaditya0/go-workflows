@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/require"
 )
@@ -25,29 +25,29 @@ import (
 // --- fakes ---
 
 type fakeReader struct {
-	instances  []*backend.InstanceRef
+	instances  []*engine.InstanceRef
 	statsCalls int
-	lastFilter backend.InstanceFilter
-	lastCursor *backend.InstanceCursor
+	lastFilter engine.InstanceFilter
+	lastCursor *engine.InstanceCursor
 }
 
-func (f *fakeReader) GetStats(context.Context) (*backend.Stats, error) {
+func (f *fakeReader) GetStats(context.Context) (*engine.Stats, error) {
 	f.statsCalls++
-	return &backend.Stats{ActiveWorkflowInstances: int64(len(f.instances))}, nil
+	return &engine.Stats{ActiveWorkflowInstances: int64(len(f.instances))}, nil
 }
 
-func (f *fakeReader) GetWorkflowInstancesAfter(_ context.Context, filter backend.InstanceFilter, cursor *backend.InstanceCursor, _ int) ([]*backend.InstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstancesAfter(_ context.Context, filter engine.InstanceFilter, cursor *engine.InstanceCursor, _ int) ([]*engine.InstanceRef, error) {
 	f.lastFilter = filter
 	f.lastCursor = cursor
 	return f.instances, nil
 }
 
-func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter backend.InstanceFilter, _, _ string, _ int) ([]*backend.InstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstancesFiltered(_ context.Context, filter engine.InstanceFilter, _, _ string, _ int) ([]*engine.InstanceRef, error) {
 	f.lastFilter = filter
 	return f.instances, nil
 }
 
-func (f *fakeReader) GetWorkflowInstance(context.Context, *core.WorkflowInstance) (*backend.InstanceRef, error) {
+func (f *fakeReader) GetWorkflowInstance(context.Context, *core.WorkflowInstance) (*engine.InstanceRef, error) {
 	if len(f.instances) == 0 {
 		return nil, nil
 	}
@@ -62,11 +62,11 @@ func (f *fakeReader) GetWorkflowInstanceHistory(context.Context, *workflow.Insta
 	return nil, nil
 }
 
-func (f *fakeReader) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*backend.InstanceTree, error) {
+func (f *fakeReader) GetWorkflowTree(context.Context, *core.WorkflowInstance) (*engine.InstanceTree, error) {
 	if len(f.instances) == 0 {
 		return nil, nil
 	}
-	return &backend.InstanceTree{InstanceRef: f.instances[0]}, nil
+	return &engine.InstanceTree{InstanceRef: f.instances[0]}, nil
 }
 
 type fakeControl struct {
@@ -107,16 +107,16 @@ func (f *fakeControl) RemoveWorkflowInstance(context.Context, *core.WorkflowInst
 }
 
 type fakeScheduler struct {
-	schedules map[string]*backend.Schedule
+	schedules map[string]*engine.Schedule
 	updates   int
 	createErr error
 }
 
 func newFakeScheduler() *fakeScheduler {
-	return &fakeScheduler{schedules: map[string]*backend.Schedule{}}
+	return &fakeScheduler{schedules: map[string]*engine.Schedule{}}
 }
 
-func (f *fakeScheduler) Create(_ context.Context, spec client.ScheduleSpec) (*backend.Schedule, error) {
+func (f *fakeScheduler) Create(_ context.Context, spec client.ScheduleSpec) (*engine.Schedule, error) {
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
@@ -127,7 +127,7 @@ func (f *fakeScheduler) Create(_ context.Context, spec client.ScheduleSpec) (*ba
 	if spec.Enabled != nil {
 		enabled = *spec.Enabled
 	}
-	s := &backend.Schedule{
+	s := &engine.Schedule{
 		ID:           spec.ID,
 		WorkflowName: fmt.Sprint(spec.Workflow),
 		Cron:         spec.Cron,
@@ -140,10 +140,10 @@ func (f *fakeScheduler) Create(_ context.Context, spec client.ScheduleSpec) (*ba
 	return s, nil
 }
 
-func (f *fakeScheduler) Update(_ context.Context, spec client.ScheduleSpec) (*backend.Schedule, error) {
+func (f *fakeScheduler) Update(_ context.Context, spec client.ScheduleSpec) (*engine.Schedule, error) {
 	s, ok := f.schedules[spec.ID]
 	if !ok {
-		return nil, backend.ErrScheduleNotFound
+		return nil, engine.ErrScheduleNotFound
 	}
 	s.WorkflowName = fmt.Sprint(spec.Workflow)
 	s.Cron = spec.Cron
@@ -158,36 +158,36 @@ func (f *fakeScheduler) Update(_ context.Context, spec client.ScheduleSpec) (*ba
 
 func (f *fakeScheduler) Delete(_ context.Context, id string) error {
 	if _, ok := f.schedules[id]; !ok {
-		return backend.ErrScheduleNotFound
+		return engine.ErrScheduleNotFound
 	}
 	delete(f.schedules, id)
 	return nil
 }
 
-func (f *fakeScheduler) Get(_ context.Context, id string) (*backend.Schedule, error) {
+func (f *fakeScheduler) Get(_ context.Context, id string) (*engine.Schedule, error) {
 	s, ok := f.schedules[id]
 	if !ok {
-		return nil, backend.ErrScheduleNotFound
+		return nil, engine.ErrScheduleNotFound
 	}
 	return s, nil
 }
 
-func (f *fakeScheduler) List(context.Context) ([]*backend.Schedule, error) {
-	out := make([]*backend.Schedule, 0, len(f.schedules))
+func (f *fakeScheduler) List(context.Context) ([]*engine.Schedule, error) {
+	out := make([]*engine.Schedule, 0, len(f.schedules))
 	for _, s := range f.schedules {
 		out = append(out, s)
 	}
 	return out, nil
 }
 
-func (f *fakeScheduler) ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+func (f *fakeScheduler) ListPage(ctx context.Context, limit int, afterID string) ([]*engine.Schedule, error) {
 	all, err := f.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 
-	out := make([]*backend.Schedule, 0, limit)
+	out := make([]*engine.Schedule, 0, limit)
 	for _, s := range all {
 		if afterID != "" && s.ID <= afterID {
 			continue
@@ -203,7 +203,7 @@ func (f *fakeScheduler) ListPage(ctx context.Context, limit int, afterID string)
 func (f *fakeScheduler) Pause(_ context.Context, id string) error {
 	s, ok := f.schedules[id]
 	if !ok {
-		return backend.ErrScheduleNotFound
+		return engine.ErrScheduleNotFound
 	}
 	s.Enabled = false
 	return nil
@@ -212,7 +212,7 @@ func (f *fakeScheduler) Pause(_ context.Context, id string) error {
 func (f *fakeScheduler) Resume(_ context.Context, id string) error {
 	s, ok := f.schedules[id]
 	if !ok {
-		return backend.ErrScheduleNotFound
+		return engine.ErrScheduleNotFound
 	}
 	s.Enabled = true
 	return nil
@@ -221,7 +221,7 @@ func (f *fakeScheduler) Resume(_ context.Context, id string) error {
 func (f *fakeScheduler) Trigger(_ context.Context, id string) error {
 	s, ok := f.schedules[id]
 	if !ok {
-		return backend.ErrScheduleNotFound
+		return engine.ErrScheduleNotFound
 	}
 	s.NextRunAt = time.Now().UTC()
 	return nil
@@ -243,12 +243,12 @@ func do(mux http.Handler, method, path, body string) *httptest.ResponseRecorder 
 }
 
 func TestDashboard_ListInstances(t *testing.T) {
-	ref := &backend.InstanceRef{
+	ref := &engine.InstanceRef{
 		Instance:     core.NewWorkflowInstance("i1", "e1"),
 		WorkflowName: "TestWorkflow",
 		State:        core.WorkflowInstanceStateActive,
 	}
-	mux := NewServeMux(Options{Reader: &fakeReader{instances: []*backend.InstanceRef{ref}}, Client: &fakeControl{}})
+	mux := NewServeMux(Options{Reader: &fakeReader{instances: []*engine.InstanceRef{ref}}, Client: &fakeControl{}})
 
 	rec := do(mux, http.MethodGet, "/api/instances?state=active", "")
 	if rec.Code != http.StatusOK {
@@ -271,7 +271,7 @@ func TestDashboard_ListInstances(t *testing.T) {
 
 func TestDashboard_ListInstancesCursor(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	reader := &fakeReader{instances: []*backend.InstanceRef{{
+	reader := &fakeReader{instances: []*engine.InstanceRef{{
 		Instance:     core.NewWorkflowInstance("i1", "e1"),
 		WorkflowName: "W",
 		CreatedAt:    created,
@@ -451,9 +451,9 @@ func TestDashboard_ListInstancesMetadataFilter(t *testing.T) {
 
 func TestDashboard_SchedulePagination(t *testing.T) {
 	sched := newFakeScheduler()
-	sched.schedules["s1"] = &backend.Schedule{ID: "s1"}
-	sched.schedules["s2"] = &backend.Schedule{ID: "s2"}
-	sched.schedules["s3"] = &backend.Schedule{ID: "s3"}
+	sched.schedules["s1"] = &engine.Schedule{ID: "s1"}
+	sched.schedules["s2"] = &engine.Schedule{ID: "s2"}
+	sched.schedules["s3"] = &engine.Schedule{ID: "s3"}
 
 	mux := NewServeMux(Options{Reader: &fakeReader{}, Client: &fakeControl{}, Scheduler: sched})
 

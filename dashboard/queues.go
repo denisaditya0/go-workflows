@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 

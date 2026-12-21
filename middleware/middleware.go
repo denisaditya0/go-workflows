@@ -63,9 +63,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 )
 
@@ -154,7 +154,7 @@ type SignalWorkflowParams struct {
 // WorkflowTaskParams carries a workflow task and its execution result.
 type WorkflowTaskParams struct {
 	// Task is the workflow task being executed.
-	Task *backend.WorkflowTask
+	Task *engine.WorkflowTask
 
 	// Err is the execution error reported by next. It is nil while the
 	// middleware runs before next and is set after next returns. A non-nil Err
@@ -169,7 +169,7 @@ type WorkflowTaskParams struct {
 // ActivityTaskParams carries an activity task and its execution result.
 type ActivityTaskParams struct {
 	// Task is the activity task being executed.
-	Task *backend.ActivityTask
+	Task *engine.ActivityTask
 
 	// Err is the execution error reported by next, set together with Result.
 	// A nil Err with a nil Result means next has not run (or the activity
@@ -199,7 +199,7 @@ type RemoveWorkflowInstanceParams struct {
 // RemoveWorkflowInstancesParams carries the inputs of a bulk remove call.
 type RemoveWorkflowInstancesParams struct {
 	// Options selects which finished instances are removed.
-	Options []backend.RemovalOption
+	Options []engine.RemovalOption
 }
 
 // MiddlewareBase is an embeddable no-op Middleware. Embed it in your own struct

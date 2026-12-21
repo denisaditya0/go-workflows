@@ -4,15 +4,17 @@ import (
 	"context"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/stretchr/testify/require"
 )
 
 func Test_Client_ListUnsupported(t *testing.T) {
-	c := New(&backend.MockBackend{})
+	c := New(&mockbackend.MockBackend{})
 
-	_, err := c.ListWorkflowInstances(context.Background(), backend.InstanceFilter{}, "", "", 10)
+	_, err := c.ListWorkflowInstances(context.Background(), engine.InstanceFilter{}, "", "", 10)
 
-	var notSupported backend.ErrNotSupported
+	var notSupported engine.ErrNotSupported
 	require.ErrorAs(t, err, &notSupported)
 }

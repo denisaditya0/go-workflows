@@ -14,11 +14,11 @@ import (
 	"uuid"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 	"github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/command"
@@ -580,7 +580,7 @@ func (wt *workflowTester[TResult]) CancelWorkflow() {
 // CancelWorkflowInstance cancels the given workflow instance.
 func (wt *workflowTester[TResult]) CancelWorkflowInstance(wfi *core.WorkflowInstance) error {
 	if wt.getWorkflow(wfi) == nil {
-		return backend.ErrInstanceNotFound
+		return engine.ErrInstanceNotFound
 	}
 
 	wt.callbacks <- func() *history.WorkflowEvent {
@@ -607,7 +607,7 @@ func (wt *workflowTester[TResult]) SignalWorkflow(name string, value any) {
 // SignalWorkflowInstance sends a signal to the given workflow instance.
 func (wt *workflowTester[TResult]) SignalWorkflowInstance(wfi *core.WorkflowInstance, name string, value any) error {
 	if wt.getWorkflow(wfi) == nil {
-		return backend.ErrInstanceNotFound
+		return engine.ErrInstanceNotFound
 	}
 
 	arg, err := wt.converter.To(value)
@@ -723,7 +723,7 @@ func (wt *workflowTester[TResult]) scheduleActivity(wfi *core.WorkflowInstance, 
 			}
 		} else {
 			executor := activityengine.NewExecutor(wt.logger, wt.converter, wt.propagators, wt.registry, nil)
-			activityResult, activityErr = executor.ExecuteActivity(context.Background(), &backend.ActivityTask{
+			activityResult, activityErr = executor.ExecuteActivity(context.Background(), &engine.ActivityTask{
 				ID:               uuid.New().String(),
 				WorkflowInstance: wfi,
 				Event:            event,
@@ -921,13 +921,13 @@ func (wt *workflowTester[TResult]) getInitialEvent(wf interface{}, a []interface
 	)
 }
 
-func getNextWorkflowTask(wfi *core.WorkflowInstance, history []*history.Event, newEvents []*history.Event) *backend.WorkflowTask {
+func getNextWorkflowTask(wfi *core.WorkflowInstance, history []*history.Event, newEvents []*history.Event) *engine.WorkflowTask {
 	var lastSequenceID int64
 	if len(history) > 0 {
 		lastSequenceID = history[len(history)-1].SequenceID
 	}
 
-	return &backend.WorkflowTask{
+	return &engine.WorkflowTask{
 		WorkflowInstance: wfi,
 		Metadata:         &core.WorkflowMetadata{},
 		LastSequenceID:   lastSequenceID,

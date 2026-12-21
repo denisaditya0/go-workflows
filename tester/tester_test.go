@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/mock"
@@ -216,13 +216,13 @@ func Test_SignalSubWorkflowBeforeScheduling(t *testing.T) {
 
 	require.True(t, tester.WorkflowFinished())
 	wfR, wfErr := tester.WorkflowResult()
-	require.EqualError(t, wfErr, backend.ErrInstanceNotFound.Error())
+	require.EqualError(t, wfErr, engine.ErrInstanceNotFound.Error())
 	require.IsType(t, "", wfR)
 }
 
 func workflowSubWorkFlowsAndSignals(ctx workflow.Context) (string, error) {
 	_, err := workflow.SignalWorkflow(ctx, "subworkflow", "test", "").Get(ctx)
-	if err != backend.ErrInstanceNotFound {
+	if err != engine.ErrInstanceNotFound {
 		return "", err
 	}
 

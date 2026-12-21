@@ -7,23 +7,25 @@ import (
 	"testing"
 	"time"
 
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeScheduleStore struct {
-	schedules map[string]*backend.Schedule
-	updated   *backend.Schedule
+	schedules map[string]*engine.Schedule
+	updated   *engine.Schedule
 }
 
-func (f *fakeScheduleStore) CreateSchedule(_ context.Context, s *backend.Schedule) error {
+func (f *fakeScheduleStore) CreateSchedule(_ context.Context, s *engine.Schedule) error {
 	f.schedules[s.ID] = s
 	return nil
 }
 
-func (f *fakeScheduleStore) UpdateSchedule(_ context.Context, s *backend.Schedule) error {
+func (f *fakeScheduleStore) UpdateSchedule(_ context.Context, s *engine.Schedule) error {
 	f.updated = s
 	f.schedules[s.ID] = s
 	return nil
@@ -34,30 +36,30 @@ func (f *fakeScheduleStore) DeleteSchedule(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeScheduleStore) GetSchedule(_ context.Context, id string) (*backend.Schedule, error) {
+func (f *fakeScheduleStore) GetSchedule(_ context.Context, id string) (*engine.Schedule, error) {
 	s, ok := f.schedules[id]
 	if !ok {
-		return nil, backend.ErrScheduleNotFound
+		return nil, engine.ErrScheduleNotFound
 	}
 	return s, nil
 }
 
-func (f *fakeScheduleStore) ListSchedules(context.Context) ([]*backend.Schedule, error) {
-	out := make([]*backend.Schedule, 0, len(f.schedules))
+func (f *fakeScheduleStore) ListSchedules(context.Context) ([]*engine.Schedule, error) {
+	out := make([]*engine.Schedule, 0, len(f.schedules))
 	for _, s := range f.schedules {
 		out = append(out, s)
 	}
 	return out, nil
 }
 
-func (f *fakeScheduleStore) ListSchedulesPage(_ context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
-	all := make([]*backend.Schedule, 0, len(f.schedules))
+func (f *fakeScheduleStore) ListSchedulesPage(_ context.Context, limit int, afterID string) ([]*engine.Schedule, error) {
+	all := make([]*engine.Schedule, 0, len(f.schedules))
 	for _, s := range f.schedules {
 		all = append(all, s)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 
-	out := make([]*backend.Schedule, 0, len(all))
+	out := make([]*engine.Schedule, 0, len(all))
 	for _, s := range all {
 		if afterID != "" && s.ID <= afterID {
 			continue
@@ -70,7 +72,7 @@ func (f *fakeScheduleStore) ListSchedulesPage(_ context.Context, limit int, afte
 	return out, nil
 }
 
-func (f *fakeScheduleStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*backend.Schedule, error) {
+func (f *fakeScheduleStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*engine.Schedule, error) {
 	return nil, nil
 }
 
@@ -83,8 +85,8 @@ func (f *fakeScheduleStore) ReleaseSchedule(context.Context, string) error {
 }
 
 func newTestScheduleClient(store *fakeScheduleStore) *ScheduleClient {
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions())
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions())
 
 	return &ScheduleClient{
 		backend:  b,
@@ -98,7 +100,7 @@ func newTestScheduleClient(store *fakeScheduleStore) *ScheduleClient {
 func TestScheduleClientUpdatePreservesState(t *testing.T) {
 	next := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	created := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	existing := &backend.Schedule{
+	existing := &engine.Schedule{
 		ID:              "s1",
 		WorkflowName:    "WF",
 		Cron:            "0 0 * * *",
@@ -110,7 +112,7 @@ func TestScheduleClientUpdatePreservesState(t *testing.T) {
 		NumFired:        4,
 		CreatedAt:       created,
 	}
-	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	store := &fakeScheduleStore{schedules: map[string]*engine.Schedule{"s1": existing}}
 	s := newTestScheduleClient(store)
 
 	updated, err := s.Update(context.Background(), ScheduleSpec{
@@ -131,7 +133,7 @@ func TestScheduleClientUpdatePreservesState(t *testing.T) {
 }
 
 func TestScheduleClientCreateRejectsSubMillisecondInterval(t *testing.T) {
-	s := newTestScheduleClient(&fakeScheduleStore{schedules: map[string]*backend.Schedule{}})
+	s := newTestScheduleClient(&fakeScheduleStore{schedules: map[string]*engine.Schedule{}})
 	ctx := context.Background()
 
 	_, err := s.Create(ctx, ScheduleSpec{
@@ -152,7 +154,7 @@ func TestScheduleClientCreateRejectsSubMillisecondInterval(t *testing.T) {
 }
 
 func TestScheduleClientUpdateRecomputesChangedTrigger(t *testing.T) {
-	existing := &backend.Schedule{
+	existing := &engine.Schedule{
 		ID:           "s1",
 		WorkflowName: "WF",
 		Cron:         "0 0 * * *",
@@ -160,7 +162,7 @@ func TestScheduleClientUpdateRecomputesChangedTrigger(t *testing.T) {
 		Enabled:      true,
 		NextRunAt:    time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
-	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	store := &fakeScheduleStore{schedules: map[string]*engine.Schedule{"s1": existing}}
 	s := newTestScheduleClient(store)
 
 	updated, err := s.Update(context.Background(), ScheduleSpec{
@@ -175,14 +177,14 @@ func TestScheduleClientUpdateRecomputesChangedTrigger(t *testing.T) {
 }
 
 func TestScheduleClientUpdateEnablesDisabled(t *testing.T) {
-	existing := &backend.Schedule{
+	existing := &engine.Schedule{
 		ID:        "s1",
 		Cron:      "0 0 * * *",
 		TimeZone:  "UTC",
 		Enabled:   false,
 		NextRunAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
-	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{"s1": existing}}
+	store := &fakeScheduleStore{schedules: map[string]*engine.Schedule{"s1": existing}}
 	s := newTestScheduleClient(store)
 
 	enabled := true
@@ -199,15 +201,15 @@ func TestScheduleClientUpdateEnablesDisabled(t *testing.T) {
 }
 
 func TestScheduleClientUpdateNotFound(t *testing.T) {
-	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
+	store := &fakeScheduleStore{schedules: map[string]*engine.Schedule{}}
 	s := newTestScheduleClient(store)
 
 	_, err := s.Update(context.Background(), ScheduleSpec{ID: "missing", Workflow: "WF", Cron: "* * * * *"})
-	require.ErrorIs(t, err, backend.ErrScheduleNotFound)
+	require.ErrorIs(t, err, engine.ErrScheduleNotFound)
 }
 
 func TestScheduleClientSync(t *testing.T) {
-	store := &fakeScheduleStore{schedules: map[string]*backend.Schedule{}}
+	store := &fakeScheduleStore{schedules: map[string]*engine.Schedule{}}
 	s := newTestScheduleClient(store)
 	ctx := context.Background()
 
@@ -235,8 +237,8 @@ func TestScheduleClientSync(t *testing.T) {
 	require.ElementsMatch(t, []string{"app-b"}, result.Updated)
 
 	// Prefixed schedules not declared are removed; others are preserved.
-	store.schedules["app-stray"] = &backend.Schedule{ID: "app-stray", WorkflowName: "X", Cron: "* * * * *", TimeZone: "UTC"}
-	store.schedules["manual"] = &backend.Schedule{ID: "manual", WorkflowName: "Y", Cron: "* * * * *", TimeZone: "UTC"}
+	store.schedules["app-stray"] = &engine.Schedule{ID: "app-stray", WorkflowName: "X", Cron: "* * * * *", TimeZone: "UTC"}
+	store.schedules["manual"] = &engine.Schedule{ID: "manual", WorkflowName: "Y", Cron: "* * * * *", TimeZone: "UTC"}
 
 	result, err = s.Sync(ctx, specs, &SyncOptions{DeleteMissing: true, Prefix: "app-"})
 	require.NoError(t, err)

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
@@ -28,7 +28,7 @@ const MaxScheduleIDLength = core.MaxScheduleIDLength
 const MinScheduleInterval = time.Millisecond
 
 // ErrSchedulesNotSupported is returned when the backend does not implement
-// backend.ScheduleStore.
+// engine.ScheduleStore.
 var ErrSchedulesNotSupported = errors.New("backend does not support schedules")
 
 // ScheduleSpec is a convenient, user-facing description of a schedule. Args are
@@ -66,8 +66,8 @@ type ScheduleSpec struct {
 	// Enabled defaults to true when nil.
 	Enabled *bool
 
-	Overlap backend.ScheduleOverlapPolicy
-	Catchup backend.ScheduleCatchupPolicy
+	Overlap engine.ScheduleOverlapPolicy
+	Catchup engine.ScheduleCatchupPolicy
 }
 
 // SyncOptions controls Sync's deletion behavior.
@@ -89,8 +89,8 @@ type SyncResult struct {
 // ScheduleClient manages durable schedule definitions. The worker (or a
 // dedicated process) fires them; this type only writes the schedules table.
 type ScheduleClient struct {
-	backend  backend.Backend
-	store    backend.ScheduleStore
+	backend  engine.Backend
+	store    engine.ScheduleStore
 	clock    clock.Clock
 	logger   *slog.Logger
 	resolver *sched.Resolver
@@ -100,7 +100,7 @@ type ScheduleClient struct {
 // call repeatedly; each client owns its own parse caches. Methods return
 // ErrSchedulesNotSupported when the backend cannot store schedules.
 func (c *Client) Schedules() *ScheduleClient {
-	store, _ := c.backend.(backend.ScheduleStore)
+	store, _ := c.backend.(engine.ScheduleStore)
 
 	logger := c.backend.Options().Logger
 	if logger == nil {
@@ -117,7 +117,7 @@ func (c *Client) Schedules() *ScheduleClient {
 }
 
 // Create validates and persists a new schedule, computing its first run time.
-func (sc *ScheduleClient) Create(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+func (sc *ScheduleClient) Create(ctx context.Context, spec ScheduleSpec) (*engine.Schedule, error) {
 	schedule, err := sc.buildSchedule(ctx, spec)
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ func (sc *ScheduleClient) Create(ctx context.Context, spec ScheduleSpec) (*backe
 	return schedule, nil
 }
 
-func (sc *ScheduleClient) buildSchedule(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+func (sc *ScheduleClient) buildSchedule(ctx context.Context, spec ScheduleSpec) (*engine.Schedule, error) {
 	if err := sc.validate(); err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (sc *ScheduleClient) buildSchedule(ctx context.Context, spec ScheduleSpec) 
 		enabled = *spec.Enabled
 	}
 
-	return &backend.Schedule{
+	return &engine.Schedule{
 		ID:           spec.ID,
 		WorkflowName: workflowName,
 		Queue:        queue,
@@ -215,7 +215,7 @@ func (sc *ScheduleClient) buildSchedule(ctx context.Context, spec ScheduleSpec) 
 // (cron/interval, timezone, start/end) is re-evaluated from now when it changes;
 // run metadata and the current next-run are preserved otherwise. When spec.Enabled
 // is nil the existing enabled state is kept.
-func (sc *ScheduleClient) Update(ctx context.Context, spec ScheduleSpec) (*backend.Schedule, error) {
+func (sc *ScheduleClient) Update(ctx context.Context, spec ScheduleSpec) (*engine.Schedule, error) {
 	if err := sc.validate(); err != nil {
 		return nil, err
 	}
@@ -281,7 +281,7 @@ func (sc *ScheduleClient) Sync(ctx context.Context, specs []ScheduleSpec, opts *
 
 		existing, err := sc.store.GetSchedule(ctx, spec.ID)
 		if err != nil {
-			if !errors.Is(err, backend.ErrScheduleNotFound) {
+			if !errors.Is(err, engine.ErrScheduleNotFound) {
 				return nil, fmt.Errorf("getting schedule %q: %w", spec.ID, err)
 			}
 			if _, err := sc.Create(ctx, spec); err != nil {
@@ -346,7 +346,7 @@ func (sc *ScheduleClient) Sync(ctx context.Context, specs []ScheduleSpec, opts *
 
 // scheduleChanged reports whether spec differs in any managed field. An unset
 // spec.Enabled means "leave as-is".
-func (sc *ScheduleClient) scheduleChanged(ctx context.Context, existing *backend.Schedule, spec ScheduleSpec) (bool, error) {
+func (sc *ScheduleClient) scheduleChanged(ctx context.Context, existing *engine.Schedule, spec ScheduleSpec) (bool, error) {
 	desired, err := sc.buildSchedule(ctx, spec)
 	if err != nil {
 		return false, fmt.Errorf("validating schedule %q: %w", spec.ID, err)
@@ -392,7 +392,7 @@ func (sc *ScheduleClient) Delete(ctx context.Context, id string) error {
 }
 
 // Get returns a schedule by ID.
-func (sc *ScheduleClient) Get(ctx context.Context, id string) (*backend.Schedule, error) {
+func (sc *ScheduleClient) Get(ctx context.Context, id string) (*engine.Schedule, error) {
 	if err := sc.validate(); err != nil {
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func (sc *ScheduleClient) Get(ctx context.Context, id string) (*backend.Schedule
 }
 
 // List returns all schedules.
-func (sc *ScheduleClient) List(ctx context.Context) ([]*backend.Schedule, error) {
+func (sc *ScheduleClient) List(ctx context.Context) ([]*engine.Schedule, error) {
 	if err := sc.validate(); err != nil {
 		return nil, err
 	}
@@ -410,12 +410,12 @@ func (sc *ScheduleClient) List(ctx context.Context) ([]*backend.Schedule, error)
 // ListPage returns up to limit schedules ordered by ID, starting after afterID.
 // A non-positive limit returns all schedules. It uses the backend's paginated
 // query when available and falls back to filtering List in memory otherwise.
-func (sc *ScheduleClient) ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error) {
+func (sc *ScheduleClient) ListPage(ctx context.Context, limit int, afterID string) ([]*engine.Schedule, error) {
 	if err := sc.validate(); err != nil {
 		return nil, err
 	}
 
-	if pager, ok := sc.store.(backend.SchedulePager); ok {
+	if pager, ok := sc.store.(engine.SchedulePager); ok {
 		return pager.ListSchedulesPage(ctx, limit, afterID)
 	}
 
@@ -425,7 +425,7 @@ func (sc *ScheduleClient) ListPage(ctx context.Context, limit int, afterID strin
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 
-	out := make([]*backend.Schedule, 0, len(all))
+	out := make([]*engine.Schedule, 0, len(all))
 	for _, schedule := range all {
 		if afterID != "" && schedule.ID <= afterID {
 			continue

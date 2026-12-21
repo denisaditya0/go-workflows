@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/internal/pollwait"
 )
 
@@ -17,7 +17,7 @@ import (
 // it early.
 
 // taskClaimer is implemented by task workers whose backend can return the next
-// due time with the claim (backend.TaskClaim). It is optional: workers without
+// due time with the claim (engine.TaskClaim). It is optional: workers without
 // it fall back to the plain claim and the rescan budget.
 type taskClaimer[Task any] interface {
 	claim(ctx context.Context, queues []core.Queue, limit int) (tasks []*Task, nextDue time.Time, err error)

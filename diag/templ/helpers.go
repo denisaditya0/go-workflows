@@ -2,7 +2,7 @@
 // standard html/template and real .html template files (embedded via go:embed).
 // diag.NewServeMux only exposes the JSON API; this package provides the UI.
 //
-// The UI renders the same data exposed by backend.Visibility (instance list, instance
+// The UI renders the same data exposed by engine.Visibility (instance list, instance
 // detail + history, sub-workflow tree, and stats); the data layer in
 // backend/postgres is untouched. This file holds the small, pure helpers used by
 // the templates (payload decoding, state/event/schedule-id coloring) wired into
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 )
 
 // StateBadge describes how a workflow instance state is rendered as a badge.

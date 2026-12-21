@@ -4,9 +4,9 @@ import (
 	"uuid"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 )
 
 type ScheduleSubWorkflowCommand struct {

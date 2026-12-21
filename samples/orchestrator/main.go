@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
@@ -18,7 +18,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	backend := samples.GetBackend("orchestrator", true, backend.WithWorkerName("orchestrator-worker"))
+	backend := samples.GetBackend("orchestrator", true, engine.WithWorkerName("orchestrator-worker"))
 
 	orchestrator := worker.NewWorkflowOrchestrator(
 		backend,

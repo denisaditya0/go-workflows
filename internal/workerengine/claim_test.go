@@ -5,29 +5,31 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 // claimingBackend is a MockBackend that also implements the optional claim path.
 type claimingBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
-	workflowClaim backend.TaskClaim[backend.WorkflowTask]
-	activityClaim backend.TaskClaim[backend.ActivityTask]
+	workflowClaim engine.TaskClaim[engine.WorkflowTask]
+	activityClaim engine.TaskClaim[engine.ActivityTask]
 }
 
 func (b *claimingBackend) ClaimWorkflowTasks(
 	context.Context, []centralQueue, int,
-) (backend.TaskClaim[backend.WorkflowTask], error) {
+) (engine.TaskClaim[engine.WorkflowTask], error) {
 	return b.workflowClaim, nil
 }
 
 func (b *claimingBackend) ClaimActivityTasks(
 	context.Context, []centralQueue, int,
-) (backend.TaskClaim[backend.ActivityTask], error) {
+) (engine.TaskClaim[engine.ActivityTask], error) {
 	return b.activityClaim, nil
 }
 
@@ -37,8 +39,8 @@ type centralQueue = core.Queue
 func TestWorkflowTaskWorker_ClaimCarriesNextDue(t *testing.T) {
 	due := time.Now().Add(time.Minute)
 	b := &claimingBackend{
-		MockBackend:   &backend.MockBackend{},
-		workflowClaim: backend.TaskClaim[backend.WorkflowTask]{Tasks: []*backend.WorkflowTask{{ID: "task"}}, NextDue: due},
+		MockBackend:   &mockbackend.MockBackend{},
+		workflowClaim: engine.TaskClaim[engine.WorkflowTask]{Tasks: []*engine.WorkflowTask{{ID: "task"}}, NextDue: due},
 	}
 
 	worker := &WorkflowTaskWorker{backend: b}
@@ -52,8 +54,8 @@ func TestWorkflowTaskWorker_ClaimCarriesNextDue(t *testing.T) {
 func TestActivityTaskWorker_ClaimCarriesNextDue(t *testing.T) {
 	due := time.Now().Add(time.Minute)
 	b := &claimingBackend{
-		MockBackend:   &backend.MockBackend{},
-		activityClaim: backend.TaskClaim[backend.ActivityTask]{Tasks: []*backend.ActivityTask{{ID: "task"}}, NextDue: due},
+		MockBackend:   &mockbackend.MockBackend{},
+		activityClaim: engine.TaskClaim[engine.ActivityTask]{Tasks: []*engine.ActivityTask{{ID: "task"}}, NextDue: due},
 	}
 
 	worker := &ActivityTaskWorker{backend: b}
@@ -67,8 +69,8 @@ func TestActivityTaskWorker_ClaimCarriesNextDue(t *testing.T) {
 // TestWorkflowTaskWorker_ClaimFallsBackWithoutHint verifies backends without the
 // claim path still work, with no hint (the rescan budget then applies).
 func TestWorkflowTaskWorker_ClaimFallsBackWithoutHint(t *testing.T) {
-	task := &backend.WorkflowTask{ID: "task"}
-	mb := &backend.MockBackend{}
+	task := &engine.WorkflowTask{ID: "task"}
+	mb := &mockbackend.MockBackend{}
 	mb.On("GetWorkflowTask", mock.Anything, []centralQueue{core.QueueDefault}).Return(task, nil)
 
 	worker := &WorkflowTaskWorker{backend: mb}

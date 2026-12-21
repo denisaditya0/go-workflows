@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
@@ -22,13 +22,13 @@ import (
 )
 
 func NewActivityWorker(
-	b backend.Backend,
+	b engine.Backend,
 	registry *registry.Registry,
 	clock clock.Clock,
 	options WorkerOptions,
-) *Worker[backend.ActivityTask, history.Event] {
-	var hb backend.ActivityHeartbeatRecorder
-	if r, ok := b.(backend.ActivityHeartbeatRecorder); ok {
+) *Worker[engine.ActivityTask, history.Event] {
+	var hb engine.ActivityHeartbeatRecorder
+	if r, ok := b.(engine.ActivityHeartbeatRecorder); ok {
 		hb = r
 	}
 
@@ -54,7 +54,7 @@ func NewActivityWorker(
 }
 
 type ActivityTaskWorker struct {
-	backend              backend.Backend
+	backend              engine.Backend
 	activityTaskExecutor *activityengine.Executor
 	clock                clock.Clock
 	logger               *slog.Logger
@@ -62,7 +62,7 @@ type ActivityTaskWorker struct {
 	rateLimiter          *rateLimiter
 }
 
-func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Event, task *backend.ActivityTask) error {
+func (atw *ActivityTaskWorker) Complete(ctx context.Context, result *history.Event, task *engine.ActivityTask) error {
 	if err := atw.backend.CompleteActivityTask(ctx, task, result); err != nil {
 		atw.backend.Options().Logger.Error("completing activity task", "error", err)
 		return fmt.Errorf("completing activity task: %w", err)
@@ -79,7 +79,7 @@ func (atw *ActivityTaskWorker) Start(ctx context.Context, queues []core.Queue) e
 	return nil
 }
 
-func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *backend.ActivityTask) (*history.Event, error) {
+func (atw *ActivityTaskWorker) Execute(ctx context.Context, task *engine.ActivityTask) (*history.Event, error) {
 	a := task.Event.Attributes.(*history.ActivityScheduledAttributes)
 	ametrics := atw.backend.Metrics().WithTags(metrics.Tags{metrickeys.ActivityName: a.Name})
 
@@ -127,8 +127,8 @@ func (atw *ActivityTaskWorker) claim(
 	ctx context.Context,
 	queues []core.Queue,
 	limit int,
-) ([]*backend.ActivityTask, time.Time, error) {
-	if c, ok := atw.backend.(backend.ActivityTaskClaimer); ok {
+) ([]*engine.ActivityTask, time.Time, error) {
+	if c, ok := atw.backend.(engine.ActivityTaskClaimer); ok {
 		if atw.rateLimiter == nil {
 			claim, err := c.ClaimActivityTasks(ctx, queues, limit)
 			return claim.Tasks, claim.NextDue, err
@@ -175,7 +175,7 @@ func (atw *ActivityTaskWorker) claim(
 		return nil, time.Time{}, err
 	}
 
-	return []*backend.ActivityTask{task}, time.Time{}, err
+	return []*engine.ActivityTask{task}, time.Time{}, err
 }
 
 // nextTokenWait implements rateLimitWaiter so an idle poller waits for the next
@@ -188,7 +188,7 @@ func (atw *ActivityTaskWorker) nextTokenWait(queues []core.Queue, now time.Time)
 	return atw.rateLimiter.nextTokenWait(queues, now)
 }
 
-func (atw *ActivityTaskWorker) Extend(ctx context.Context, task *backend.ActivityTask) error {
+func (atw *ActivityTaskWorker) Extend(ctx context.Context, task *engine.ActivityTask) error {
 	return atw.backend.ExtendActivityTask(ctx, task)
 }
 
@@ -209,7 +209,7 @@ func (atw *ActivityTaskWorker) GetRateLimit(queue core.Queue) (RateLimit, bool) 
 	return atw.rateLimiter.getLimit(queue)
 }
 
-func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*backend.ActivityTask, error) {
+func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*engine.ActivityTask, error) {
 	if atw.rateLimiter == nil {
 		return atw.backend.GetActivityTask(ctx, queues)
 	}
@@ -237,7 +237,7 @@ func (atw *ActivityTaskWorker) Get(ctx context.Context, queues []core.Queue) (*b
 
 // GetBatch claims up to limit activity tasks in one round-trip when the backend
 // supports batching, otherwise it falls back to claiming one at a time.
-func (atw *ActivityTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
+func (atw *ActivityTaskWorker) GetBatch(ctx context.Context, queues []core.Queue, limit int) ([]*engine.ActivityTask, error) {
 	if atw.rateLimiter != nil {
 		now := time.Now()
 
@@ -279,12 +279,12 @@ func (atw *ActivityTaskWorker) GetBatch(ctx context.Context, queues []core.Queue
 	return tasks, nil
 }
 
-func (atw *ActivityTaskWorker) claimBatch(ctx context.Context, queues []core.Queue, limit int) ([]*backend.ActivityTask, error) {
-	if bg, ok := atw.backend.(backend.ActivityTaskBatchGetter); ok {
+func (atw *ActivityTaskWorker) claimBatch(ctx context.Context, queues []core.Queue, limit int) ([]*engine.ActivityTask, error) {
+	if bg, ok := atw.backend.(engine.ActivityTaskBatchGetter); ok {
 		return bg.GetActivityTasks(ctx, queues, limit)
 	}
 
-	tasks := make([]*backend.ActivityTask, 0, limit)
+	tasks := make([]*engine.ActivityTask, 0, limit)
 	for len(tasks) < limit {
 		t, err := atw.backend.GetActivityTask(ctx, queues)
 		if err != nil {

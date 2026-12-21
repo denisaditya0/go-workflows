@@ -6,14 +6,16 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/require"
 )
 
-func newControlTestBackend() *backend.MockBackend {
-	opts := backend.ApplyOptions()
-	mb := &backend.MockBackend{}
+func newControlTestBackend() *mockbackend.MockBackend {
+	opts := engine.ApplyOptions()
+	mb := &mockbackend.MockBackend{}
 	mb.On("Options").Return(opts)
 	mb.On("Metrics").Return(opts.Metrics)
 	return mb
@@ -72,7 +74,7 @@ func TestNewWorkflowWorker_HasNoActivityRateLimitControl(t *testing.T) {
 }
 
 type poolReportingBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 	maxConns int
 }
 
@@ -95,9 +97,9 @@ func TestWorker_WarnsWhenConcurrencyExceedsPoolBudget(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 
-	mb := &backend.MockBackend{}
-	mb.On("Options").Return(backend.ApplyOptions(backend.WithLogger(logger)))
-	mb.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	mb := &mockbackend.MockBackend{}
+	mb.On("Options").Return(engine.ApplyOptions(engine.WithLogger(logger)))
+	mb.On("Metrics").Return(engine.DefaultOptions.Metrics)
 
 	w := &Worker{
 		backend: &poolReportingBackend{MockBackend: mb, maxConns: 20},
@@ -131,9 +133,9 @@ func TestWorker_WarnsWhenConcurrencyIsUnlimited(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 
-	mb := &backend.MockBackend{}
-	mb.On("Options").Return(backend.ApplyOptions(backend.WithLogger(logger)))
-	mb.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	mb := &mockbackend.MockBackend{}
+	mb.On("Options").Return(engine.ApplyOptions(engine.WithLogger(logger)))
+	mb.On("Metrics").Return(engine.DefaultOptions.Metrics)
 
 	w := &Worker{
 		backend: &poolReportingBackend{MockBackend: mb, maxConns: 20},

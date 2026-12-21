@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -144,7 +145,7 @@ func TestRateLimiter_Capacity(t *testing.T) {
 func TestActivityTaskWorker_Get_SkipsThrottledQueues(t *testing.T) {
 	// MockBackend panics on an unexpected call, so returning without error proves
 	// the throttled queue was never polled.
-	mb := &backend.MockBackend{}
+	mb := &mockbackend.MockBackend{}
 
 	now := time.Now()
 	rl := newRateLimiter(map[core.Queue]RateLimit{
@@ -162,7 +163,7 @@ func TestActivityTaskWorker_Get_SkipsThrottledQueues(t *testing.T) {
 }
 
 func TestActivityTaskWorker_Get_UnlimitedQueuePassesThrough(t *testing.T) {
-	mb := &backend.MockBackend{}
+	mb := &mockbackend.MockBackend{}
 	mb.On("GetActivityTask", mock.Anything, []core.Queue{"free"}).Return(nil, nil).Once()
 
 	rl := newRateLimiter(map[core.Queue]RateLimit{

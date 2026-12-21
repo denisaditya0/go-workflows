@@ -10,12 +10,12 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
@@ -44,7 +44,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 		count = n
 	}
 
-	filter := backend.InstanceFilter{
+	filter := engine.InstanceFilter{
 		Queue:        q.Get("queue"),
 		WorkflowName: q.Get("name"),
 	}
@@ -88,13 +88,13 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var (
-		items []*backend.InstanceRef
+		items []*engine.InstanceRef
 		err   error
 	)
 
 	// Prefer the cursor form: it carries created_at, so paging still works when
 	// the cursor row has been deleted (retention, ContinueAsNew cleanup).
-	if pager, ok := d.opts.Reader.(backend.InstanceCursorPager); ok && q.Get("after_created_at") != "" {
+	if pager, ok := d.opts.Reader.(engine.InstanceCursorPager); ok && q.Get("after_created_at") != "" {
 		var createdAt time.Time
 		createdAt, err = time.Parse(time.RFC3339Nano, q.Get("after_created_at"))
 		if err != nil {
@@ -102,7 +102,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 
-		items, err = pager.GetWorkflowInstancesAfter(r.Context(), filter, &backend.InstanceCursor{
+		items, err = pager.GetWorkflowInstancesAfter(r.Context(), filter, &engine.InstanceCursor{
 			CreatedAt:   createdAt,
 			InstanceID:  q.Get("after_instance"),
 			ExecutionID: q.Get("after_execution"),
@@ -116,7 +116,7 @@ func (d *dashboard) handleListInstances(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if items == nil {
-		items = []*backend.InstanceRef{}
+		items = []*engine.InstanceRef{}
 	}
 
 	resp := map[string]any{"items": items}
@@ -183,7 +183,7 @@ func (d *dashboard) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var hist []*history.Event
-		if pager, ok := d.opts.Reader.(backend.HistoryPager); ok {
+		if pager, ok := d.opts.Reader.(engine.HistoryPager); ok {
 			hist, err = pager.GetWorkflowInstanceHistoryPage(r.Context(), ref.Instance, after, limit)
 		} else {
 			hist, err = d.opts.Reader.GetWorkflowInstanceHistory(r.Context(), ref.Instance, nil)
@@ -259,8 +259,8 @@ func (d *dashboard) handleCreateInstance(w http.ResponseWriter, r *http.Request)
 		inputs,
 	)
 	if err != nil {
-		if errors.Is(err, backend.ErrInstanceAlreadyExists) {
-			writeError(w, http.StatusConflict, backend.ErrInstanceAlreadyExists.Error())
+		if errors.Is(err, engine.ErrInstanceAlreadyExists) {
+			writeError(w, http.StatusConflict, engine.ErrInstanceAlreadyExists.Error())
 			return
 		}
 		if isClientInputError(err) {
@@ -307,8 +307,8 @@ func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := d.opts.Client.SignalWorkflow(r.Context(), r.PathValue("instanceID"), req.Name, arg); err != nil {
-		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
+		if errors.Is(err, engine.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, engine.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "signaling workflow", err)
@@ -320,8 +320,8 @@ func (d *dashboard) handleSignal(w http.ResponseWriter, r *http.Request) {
 
 func (d *dashboard) handleCancel(w http.ResponseWriter, r *http.Request) {
 	if err := d.opts.Client.CancelWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
-		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
+		if errors.Is(err, engine.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, engine.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "canceling workflow", err)
@@ -340,13 +340,13 @@ func (d *dashboard) handleTerminate(w http.ResponseWriter, r *http.Request) {
 
 	err := d.opts.Client.TerminateWorkflowInstance(r.Context(), instanceFromPath(r), req.Reason)
 	if err != nil {
-		var notSupported backend.ErrNotSupported
+		var notSupported engine.ErrNotSupported
 		if errors.As(err, &notSupported) {
 			writeError(w, http.StatusNotImplemented, notSupported.Error())
 			return
 		}
-		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
+		if errors.Is(err, engine.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, engine.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "terminating workflow", err)
@@ -358,8 +358,8 @@ func (d *dashboard) handleTerminate(w http.ResponseWriter, r *http.Request) {
 
 func (d *dashboard) handleRemove(w http.ResponseWriter, r *http.Request) {
 	if err := d.opts.Client.RemoveWorkflowInstance(r.Context(), instanceFromPath(r)); err != nil {
-		if errors.Is(err, backend.ErrInstanceNotFound) {
-			writeError(w, http.StatusNotFound, backend.ErrInstanceNotFound.Error())
+		if errors.Is(err, engine.ErrInstanceNotFound) {
+			writeError(w, http.StatusNotFound, engine.ErrInstanceNotFound.Error())
 			return
 		}
 		d.serverError(w, r, "removing workflow", err)

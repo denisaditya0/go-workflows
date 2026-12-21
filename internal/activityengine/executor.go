@@ -8,12 +8,12 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/v2/registry"
@@ -25,7 +25,7 @@ type Executor struct {
 	converter   converter.Converter
 	propagators []wf.ContextPropagator
 	r           *registry.Registry
-	heartbeat   backend.ActivityHeartbeatRecorder
+	heartbeat   engine.ActivityHeartbeatRecorder
 	metrics     metrics.Client
 }
 
@@ -45,7 +45,7 @@ func NewExecutor(
 	converter converter.Converter,
 	propagators []wf.ContextPropagator,
 	r *registry.Registry,
-	heartbeat backend.ActivityHeartbeatRecorder,
+	heartbeat engine.ActivityHeartbeatRecorder,
 	opts ...Option,
 ) *Executor {
 	e := &Executor{
@@ -63,7 +63,7 @@ func NewExecutor(
 	return e
 }
 
-func (e *Executor) ExecuteActivity(ctx context.Context, task *backend.ActivityTask) (payload.Payload, error) {
+func (e *Executor) ExecuteActivity(ctx context.Context, task *engine.ActivityTask) (payload.Payload, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

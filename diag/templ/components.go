@@ -5,8 +5,8 @@ import (
 	"html/template"
 	"io"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 )
 
 //go:embed templates/*.html
@@ -39,8 +39,8 @@ var (
 type homeData struct {
 	Title     string
 	BasePath  string
-	Instances []*backend.InstanceRef
-	Stats     *backend.Stats
+	Instances []*engine.InstanceRef
+	Stats     *engine.Stats
 	Count     int
 	Page      int
 	NextAfter string // "instanceID:executionID" or "" if no next page
@@ -56,9 +56,9 @@ type homeData struct {
 type instanceData struct {
 	Title        string
 	BasePath     string
-	Info         *backend.InstanceInfo
-	History      []*backend.InstanceEvent
-	Tree         *backend.InstanceTree
+	Info         *engine.InstanceInfo
+	History      []*engine.InstanceEvent
+	Tree         *engine.InstanceTree
 	WorkflowName string
 	Inputs       []string // decoded payloads
 	Result       string   // decoded result payload, if any
@@ -85,7 +85,7 @@ func renderInstance(w io.Writer, d instanceData) error {
 // decodes input/result/error, mirroring Instance.tsx. It also returns the real
 // outcome (hasError) which fixes the #469 "Failed shown as Completed" gap for
 // the detail view.
-func extractInstanceDetails(h []*backend.InstanceEvent) (name string, inputs []string, result string, errJSON string, hasError bool) {
+func extractInstanceDetails(h []*engine.InstanceEvent) (name string, inputs []string, result string, errJSON string, hasError bool) {
 	for _, ev := range h {
 		switch ev.Type {
 		case history.EventType_WorkflowExecutionStarted.String():

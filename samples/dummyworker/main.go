@@ -10,9 +10,9 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
 	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 )
@@ -23,11 +23,11 @@ func main() {
 
 	// Dedicated DB "dummyworker" (dropped+recreated each run). Register the
 	// SourcePropagator like the real worker does, so metadata carries "source".
-	b := samples.GetBackend("dummyworker", true, backend.WithContextPropagator(&SourcePropagator{}))
+	b := samples.GetBackend("dummyworker", true, engine.WithContextPropagator(&SourcePropagator{}))
 
-	db, ok := b.(backend.Visibility)
+	db, ok := b.(engine.Visibility)
 	if !ok {
-		panic("backend does not implement backend.Visibility")
+		panic("backend does not implement engine.Visibility")
 	}
 
 	// Serve the server-rendered diagnostics UI.
@@ -55,7 +55,7 @@ func main() {
 	_ = w.WaitForCompletion()
 }
 
-func runWorker(ctx context.Context, b backend.Backend) *worker.Worker {
+func runWorker(ctx context.Context, b engine.Backend) *worker.Worker {
 	w := worker.New(b, nil)
 
 	w.RegisterWorkflow(RootWorkflow)

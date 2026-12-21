@@ -22,32 +22,49 @@ import (
 const modulePath = "github.com/denisaditya0/go-workflows/v2"
 
 // rules maps an importer to the packages it may not import. A key ending in "/"
-// matches the whole subtree (so "…/backend/" covers backend/postgres and
-// backend/test); every other key must match the importer exactly.
+// matches the whole subtree (so "…/engine/" covers engine/history and
+// engine/mock); every other key must match the importer exactly.
 //
 // Layering, from the bottom up:
 //
-//	core       nouns only
-//	backend    persistence + task queue contract
-//	workflow   authoring DSL
-//	internal/  execution engines
-//	client     control plane (writes)
-//	worker     execution plane (pulls and runs)
+//	engine/core   nouns only (a leaf; the port aliases them)
+//	engine/*      port subpackages: history, payload, converter, metrics
+//	engine        persistence + task-queue contract
+//	workflow      authoring DSL
+//	internal/     execution engines
+//	client        control plane (writes)
+//	worker        execution plane (pulls and runs)
+//	postgres      shipped storage adapter
 //	diag, dashboard  presentation
 //
-// Arrows point down only. Extensions (chain, middleware implementations) may use
-// the control plane; nothing may import presentation, and internal engines may
-// not import the control plane.
+// Arrows point down only. Extensions (middleware/chain, middleware implementations)
+// may use the control plane; nothing may import presentation, and internal engines
+// may not import the control plane.
 var rules = map[string][]string{
-	modulePath + "/backend": {
+	modulePath + "/engine": {
 		modulePath + "/workflow",
 		modulePath + "/client",
 		modulePath + "/worker",
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
-	modulePath + "/backend/": {
+	modulePath + "/engine/core": {
+		modulePath + "/engine",
+	},
+	modulePath + "/engine/": {
 		modulePath + "/workflow",
+		modulePath + "/client",
+		modulePath + "/worker",
+		modulePath + "/diag",
+		modulePath + "/dashboard",
+	},
+	modulePath + "/postgres": {
+		modulePath + "/client",
+		modulePath + "/worker",
+		modulePath + "/diag",
+		modulePath + "/dashboard",
+	},
+	modulePath + "/postgres/": {
 		modulePath + "/client",
 		modulePath + "/worker",
 		modulePath + "/diag",
@@ -69,12 +86,17 @@ var rules = map[string][]string{
 		modulePath + "/worker",
 		modulePath + "/dashboard",
 	},
+	modulePath + "/diag/": {
+		modulePath + "/client",
+		modulePath + "/worker",
+		modulePath + "/dashboard",
+	},
 	modulePath + "/worker": {
 		modulePath + "/diag",
 		modulePath + "/dashboard",
 	},
 	modulePath + "/workflow": {
-		modulePath + "/backend",
+		modulePath + "/engine",
 		modulePath + "/client",
 		modulePath + "/worker",
 		modulePath + "/diag",
@@ -92,7 +114,7 @@ var rules = map[string][]string{
 // harnesses are not part of a running deployment: they exist to drive a real
 // client and worker against the backend under test.
 var exemptImporters = map[string]string{
-	modulePath + "/backend/test": "e2e harness; starts a real client and worker by design",
+	modulePath + "/internal/backendtest": "e2e harness; starts a real client and worker by design",
 }
 
 // knownViolations are edges that exist today, keyed by "importer->imported" with
@@ -151,14 +173,13 @@ func TestImportBoundaries(t *testing.T) {
 var topLevelRoles = map[string]string{
 	"activity":       "surface",
 	"activitytester": "surface",
-	"backend":        "contract",
 	"bench":          "tooling",
-	"chain":          "adapter",
 	"client":         "surface",
-	"core":           "vocabulary",
 	"dashboard":      "adapter",
 	"diag":           "adapter",
+	"engine":         "contract",
 	"middleware":     "contract",
+	"postgres":       "adapter",
 	"propagation":    "contract",
 	"registry":       "contract",
 	"samples":        "tooling",

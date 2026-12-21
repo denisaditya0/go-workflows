@@ -8,9 +8,9 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
 	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 
 	"github.com/denisaditya0/go-workflows/v2/worker"
@@ -23,9 +23,9 @@ func main() {
 
 	b := samples.GetBackend("web", true)
 
-	db, ok := b.(backend.Visibility)
+	db, ok := b.(engine.Visibility)
 	if !ok {
-		panic("backend does not implement backend.Visibility")
+		panic("backend does not implement engine.Visibility")
 	}
 
 	// Serve the server-rendered templ diagnostics UI at http://localhost:3001/diag/.
@@ -95,7 +95,7 @@ func runWorkflow(ctx context.Context, c *client.Client) {
 	}()
 }
 
-func RunWorker(ctx context.Context, mb backend.Backend) *worker.Worker {
+func RunWorker(ctx context.Context, mb engine.Backend) *worker.Worker {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)

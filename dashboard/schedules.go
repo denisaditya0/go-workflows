@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
@@ -61,18 +61,18 @@ func (r scheduleRequest) toSpec(id string) (client.ScheduleSpec, error) {
 
 	switch strings.ToLower(r.Overlap) {
 	case "", "skip":
-		spec.Overlap = backend.ScheduleOverlapSkip
+		spec.Overlap = engine.ScheduleOverlapSkip
 	case "allow":
-		spec.Overlap = backend.ScheduleOverlapAllow
+		spec.Overlap = engine.ScheduleOverlapAllow
 	default:
 		return client.ScheduleSpec{}, fmt.Errorf("invalid overlap %q (want skip|allow)", r.Overlap)
 	}
 
 	switch strings.ToLower(r.Catchup) {
 	case "", "none":
-		spec.Catchup = backend.ScheduleCatchupNone
+		spec.Catchup = engine.ScheduleCatchupNone
 	case "all":
-		spec.Catchup = backend.ScheduleCatchupAll
+		spec.Catchup = engine.ScheduleCatchupAll
 	default:
 		return client.ScheduleSpec{}, fmt.Errorf("invalid catchup %q (want none|all)", r.Catchup)
 	}
@@ -90,10 +90,10 @@ func (d *dashboard) requireScheduler(w http.ResponseWriter) bool {
 
 func (d *dashboard) writeScheduleError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, backend.ErrScheduleNotFound):
-		writeError(w, http.StatusNotFound, backend.ErrScheduleNotFound.Error())
-	case errors.Is(err, backend.ErrScheduleStale):
-		writeError(w, http.StatusConflict, backend.ErrScheduleStale.Error())
+	case errors.Is(err, engine.ErrScheduleNotFound):
+		writeError(w, http.StatusNotFound, engine.ErrScheduleNotFound.Error())
+	case errors.Is(err, engine.ErrScheduleStale):
+		writeError(w, http.StatusConflict, engine.ErrScheduleStale.Error())
 	case strings.Contains(err.Error(), "already exists"):
 		writeError(w, http.StatusConflict, "schedule already exists")
 	case isScheduleValidationError(err):
@@ -154,7 +154,7 @@ func (d *dashboard) handleListSchedules(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if schedules == nil {
-		schedules = []*backend.Schedule{}
+		schedules = []*engine.Schedule{}
 	}
 
 	resp := map[string]any{"items": schedules}

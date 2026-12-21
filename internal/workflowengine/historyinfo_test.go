@@ -7,11 +7,11 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/internal/sync"
 	"github.com/denisaditya0/go-workflows/v2/registry"
@@ -76,7 +76,7 @@ func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 	inputs, _ := converter.DefaultConverter.To(42)
 	result, _ := converter.DefaultConverter.To(42)
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		ID:               "taskID",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
 		Metadata:         &core.WorkflowMetadata{},
@@ -127,7 +127,7 @@ func Test_InstanceExecutionDetails_WithActivity(t *testing.T) {
 	}
 
 	// Execute second task with activity completion
-	task2 := &backend.WorkflowTask{
+	task2 := &engine.WorkflowTask{
 		ID:               "taskID2",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
 		Metadata:         &core.WorkflowMetadata{},
@@ -226,7 +226,7 @@ func Test_InstanceExecutionDetails_DuringReplay(t *testing.T) {
 		),
 	}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		ID:               "taskID",
 		WorkflowInstance: core.NewWorkflowInstance(i.InstanceID, "executionID"),
 		Metadata:         &core.WorkflowMetadata{},

@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor/cache"
@@ -52,8 +54,8 @@ func (cancelingWorkflowMiddleware) ExecuteWorkflowTask(context.Context, *middlew
 // CompleteWorkflowTask fails the cached executor is evicted, so the retry replays
 // committed history instead of failing with "older history than current state".
 func TestWorkflowTaskWorker_CompleteEvictsCacheOnCommitError(t *testing.T) {
-	b := &backend.MockBackend{}
-	opts := backend.ApplyOptions()
+	b := &mockbackend.MockBackend{}
+	opts := engine.ApplyOptions()
 	b.On("Metrics").Return(opts.Metrics)
 	b.On("CompleteWorkflowTask",
 		mock.Anything, mock.Anything, mock.Anything,
@@ -67,7 +69,7 @@ func TestWorkflowTaskWorker_CompleteEvictsCacheOnCommitError(t *testing.T) {
 		cache:   fc,
 	}
 
-	task := &backend.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
+	task := &engine.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
 	result := &executor.ExecutionResult{State: core.WorkflowInstanceStateActive}
 
 	require.Error(t, tw.Complete(context.Background(), result, task))
@@ -78,8 +80,8 @@ func TestWorkflowTaskWorker_CompleteEvictsCacheOnCommitError(t *testing.T) {
 // TestWorkflowTaskWorker_ExecuteEvictsCacheOnError verifies that an executor which
 // may have been partially advanced by a failed execution is evicted.
 func TestWorkflowTaskWorker_ExecuteEvictsCacheOnError(t *testing.T) {
-	b := &backend.MockBackend{}
-	opts := backend.ApplyOptions()
+	b := &mockbackend.MockBackend{}
+	opts := engine.ApplyOptions()
 	b.On("Metrics").Return(opts.Metrics)
 
 	fc := &recordingCache{}
@@ -90,7 +92,7 @@ func TestWorkflowTaskWorker_ExecuteEvictsCacheOnError(t *testing.T) {
 		middlewares: middleware.Middlewares{cancelingWorkflowMiddleware{}},
 	}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(time.Now(), history.EventType_WorkflowExecutionStarted,
@@ -139,7 +141,7 @@ type releaseCheckingExecutor struct {
 	executed atomic.Bool
 }
 
-func (e *releaseCheckingExecutor) ExecuteTask(context.Context, *backend.WorkflowTask) (*executor.ExecutionResult, error) {
+func (e *releaseCheckingExecutor) ExecuteTask(context.Context, *engine.WorkflowTask) (*executor.ExecutionResult, error) {
 	e.executed.Store(true)
 	if e.released.Load() {
 		return nil, assert.AnError
@@ -152,8 +154,8 @@ func (e *releaseCheckingExecutor) Close() {}
 // TestWorkflowTaskWorker_ExecutePinsExecutor verifies the worker acquires a
 // pinned executor and only releases it after ExecuteTask returns.
 func TestWorkflowTaskWorker_ExecutePinsExecutor(t *testing.T) {
-	b := &backend.MockBackend{}
-	opts := backend.ApplyOptions()
+	b := &mockbackend.MockBackend{}
+	opts := engine.ApplyOptions()
 	b.On("Metrics").Return(opts.Metrics)
 
 	fakeExec := &releaseCheckingExecutor{}
@@ -167,7 +169,7 @@ func TestWorkflowTaskWorker_ExecutePinsExecutor(t *testing.T) {
 		middlewares: middleware.Middlewares{},
 	}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(time.Now(), history.EventType_WorkflowExecutionStarted,
@@ -216,7 +218,7 @@ func newBlockingExecutor() *blockingExecutor {
 	return &blockingExecutor{started: make(chan struct{}), unblock: make(chan struct{})}
 }
 
-func (e *blockingExecutor) ExecuteTask(context.Context, *backend.WorkflowTask) (*executor.ExecutionResult, error) {
+func (e *blockingExecutor) ExecuteTask(context.Context, *engine.WorkflowTask) (*executor.ExecutionResult, error) {
 	e.executing.Store(true)
 	close(e.started)
 	<-e.unblock
@@ -241,8 +243,8 @@ func (e *blockingExecutor) proceed() {
 // worker is inside ExecuteTask. Eviction must defer Close until the worker
 // releases the executor, because Close ends the workflow coroutine.
 func TestWorkflowTaskWorker_TTLEvictionDefersCloseWhileTaskRuns(t *testing.T) {
-	b := &backend.MockBackend{}
-	opts := backend.ApplyOptions()
+	b := &mockbackend.MockBackend{}
+	opts := engine.ApplyOptions()
 	b.On("Metrics").Return(opts.Metrics)
 
 	rec := &recordingMetrics{}
@@ -266,7 +268,7 @@ func TestWorkflowTaskWorker_TTLEvictionDefersCloseWhileTaskRuns(t *testing.T) {
 		middlewares: middleware.Middlewares{},
 	}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		WorkflowInstance: instance,
 		NewEvents: []*history.Event{
 			history.NewPendingEvent(time.Now(), history.EventType_WorkflowExecutionStarted,

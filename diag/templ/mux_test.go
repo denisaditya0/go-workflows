@@ -10,38 +10,40 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/stretchr/testify/require"
 )
 
-// fakeDiagBackend embeds the generated MockBackend (to satisfy backend.Backend)
-// and overrides the three backend.Visibility methods plus the history read used by the
+// fakeDiagBackend embeds the generated MockBackend (to satisfy engine.Backend)
+// and overrides the three engine.Visibility methods plus the history read used by the
 // instance page, serving fixed in-memory data. No database is required.
 type fakeDiagBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
-	instances []*backend.InstanceRef
+	instances []*engine.InstanceRef
 	histories map[string][]*history.Event
 	payloads  map[string][3][]byte // instanceID -> {input, result, error}
-	tree      *backend.InstanceTree
-	stats     *backend.Stats
+	tree      *engine.InstanceTree
+	stats     *engine.Stats
 }
 
-var _ backend.Visibility = (*fakeDiagBackend)(nil)
+var _ engine.Visibility = (*fakeDiagBackend)(nil)
 
-func (f *fakeDiagBackend) GetWorkflowInstances(_ context.Context, _, _ string, count int) ([]*backend.InstanceRef, error) {
+func (f *fakeDiagBackend) GetWorkflowInstances(_ context.Context, _, _ string, count int) ([]*engine.InstanceRef, error) {
 	if count < len(f.instances) {
 		return f.instances[:count], nil
 	}
 	return f.instances, nil
 }
 
-func (f *fakeDiagBackend) GetWorkflowInstancesFiltered(_ context.Context, filter backend.InstanceFilter, _, _ string, count int) ([]*backend.InstanceRef, error) {
-	out := make([]*backend.InstanceRef, 0, len(f.instances))
+func (f *fakeDiagBackend) GetWorkflowInstancesFiltered(_ context.Context, filter engine.InstanceFilter, _, _ string, count int) ([]*engine.InstanceRef, error) {
+	out := make([]*engine.InstanceRef, 0, len(f.instances))
 	for _, i := range f.instances {
 		if filter.State != nil && i.State != *filter.State {
 			continue
@@ -64,7 +66,7 @@ func (f *fakeDiagBackend) GetWorkflowInstancesFiltered(_ context.Context, filter
 	return out, nil
 }
 
-func (f *fakeDiagBackend) GetWorkflowInstance(_ context.Context, instance *core.WorkflowInstance) (*backend.InstanceRef, error) {
+func (f *fakeDiagBackend) GetWorkflowInstance(_ context.Context, instance *core.WorkflowInstance) (*engine.InstanceRef, error) {
 	for _, i := range f.instances {
 		if i.Instance.InstanceID == instance.InstanceID && i.Instance.ExecutionID == instance.ExecutionID {
 			return i, nil
@@ -73,7 +75,7 @@ func (f *fakeDiagBackend) GetWorkflowInstance(_ context.Context, instance *core.
 	return nil, nil
 }
 
-func (f *fakeDiagBackend) GetWorkflowTree(_ context.Context, _ *core.WorkflowInstance) (*backend.InstanceTree, error) {
+func (f *fakeDiagBackend) GetWorkflowTree(_ context.Context, _ *core.WorkflowInstance) (*engine.InstanceTree, error) {
 	return f.tree, nil
 }
 
@@ -88,7 +90,7 @@ func (f *fakeDiagBackend) GetWorkflowInstancePayloads(_ context.Context, instanc
 	return nil, nil, nil, nil
 }
 
-func (f *fakeDiagBackend) GetStats(_ context.Context) (*backend.Stats, error) {
+func (f *fakeDiagBackend) GetStats(_ context.Context) (*engine.Stats, error) {
 	return f.stats, nil
 }
 
@@ -102,8 +104,8 @@ func newFakeBackend() *fakeDiagBackend {
 	errPayload, _ := json.Marshal(workflowerrors.FromError(context.DeadlineExceeded))
 
 	return &fakeDiagBackend{
-		MockBackend: &backend.MockBackend{},
-		instances: []*backend.InstanceRef{
+		MockBackend: &mockbackend.MockBackend{},
+		instances: []*engine.InstanceRef{
 			// Promoted columns populated: workflow_name + (no) error for wf-1,
 			// has_error for wf-2. This exercises the #469 fix in the LIST.
 			{Instance: inst, CreatedAt: created, CompletedAt: &completed, State: core.WorkflowInstanceStateFinished, Queue: "default", WorkflowName: "MyWorkflow", HasError: false},
@@ -127,11 +129,11 @@ func newFakeBackend() *fakeDiagBackend {
 					&history.ExecutionCompletedAttributes{Error: workflowerrors.FromError(context.DeadlineExceeded)}),
 			},
 		},
-		tree: &backend.InstanceTree{
-			InstanceRef:  &backend.InstanceRef{Instance: inst, State: core.WorkflowInstanceStateFinished, WorkflowName: "MyWorkflow"},
+		tree: &engine.InstanceTree{
+			InstanceRef:  &engine.InstanceRef{Instance: inst, State: core.WorkflowInstanceStateFinished, WorkflowName: "MyWorkflow"},
 			WorkflowName: "MyWorkflow",
 		},
-		stats: &backend.Stats{
+		stats: &engine.Stats{
 			ActiveWorkflowInstances: 3,
 			PendingWorkflowTasks:    map[core.Queue]int64{"default": 2},
 			PendingActivityTasks:    map[core.Queue]int64{"default": 1},

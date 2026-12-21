@@ -11,7 +11,7 @@ import (
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
 )
 
 // Workflow demonstrates accessing workflow info including history length

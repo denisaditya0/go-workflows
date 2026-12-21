@@ -3,8 +3,8 @@ package metricstest
 import (
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/stretchr/testify/require"
 )
 

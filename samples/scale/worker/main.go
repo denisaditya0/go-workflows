@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	scale "github.com/denisaditya0/go-workflows/v2/samples/scale"
 	"github.com/denisaditya0/go-workflows/v2/worker"
@@ -31,7 +31,7 @@ func main() {
 	cancel()
 }
 
-func RunWorker(ctx context.Context, mb backend.Backend) {
+func RunWorker(ctx context.Context, mb engine.Backend) {
 	w := worker.New(mb, &worker.Options{
 		WorkflowWorkerOptions: worker.WorkflowWorkerOptions{
 			WorkflowPollers:          1,

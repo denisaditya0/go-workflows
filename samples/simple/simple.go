@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 
@@ -53,7 +53,7 @@ func runWorkflow(ctx context.Context, c *client.Client) {
 	log.Println("Workflow finished. Result:", result)
 }
 
-func RunWorker(ctx context.Context, mb backend.Backend) *worker.Worker {
+func RunWorker(ctx context.Context, mb engine.Backend) *worker.Worker {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)

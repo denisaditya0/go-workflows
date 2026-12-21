@@ -7,12 +7,13 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
-	"uuid"
 )
 
 func main() {
@@ -57,7 +58,7 @@ func startWorkflow(ctx context.Context, c *client.Client) {
 	log.Println("Signaled workflow", wf.InstanceID)
 }
 
-func RunWorker(ctx context.Context, mb backend.Backend) {
+func RunWorker(ctx context.Context, mb engine.Backend) {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)

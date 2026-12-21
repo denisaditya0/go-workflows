@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 )
 
 const defaultRetentionCleanInterval = time.Hour
@@ -17,7 +17,7 @@ const defaultRetentionCleanInterval = time.Hour
 // When the backend implements MaintenanceLocker, only the replica holding the lock
 // runs cleanup; otherwise every replica may run one (deletes are idempotent).
 type RetentionWorker struct {
-	backend  backend.Backend
+	backend  engine.Backend
 	logger   *slog.Logger
 	period   time.Duration
 	interval time.Duration
@@ -26,7 +26,7 @@ type RetentionWorker struct {
 }
 
 // NewRetentionWorker builds a RetentionWorker from the backend's options.
-func NewRetentionWorker(b backend.Backend) *RetentionWorker {
+func NewRetentionWorker(b engine.Backend) *RetentionWorker {
 	opts := b.Options()
 
 	interval := opts.RetentionCleanInterval
@@ -77,7 +77,7 @@ func (r *RetentionWorker) loop(ctx context.Context) {
 // cleanupOnce deletes instances that have been terminal for longer than the
 // retention period. Only one replica runs it when MaintenanceLocker is supported.
 func (r *RetentionWorker) cleanupOnce(ctx context.Context) {
-	if locker, ok := r.backend.(backend.MaintenanceLocker); ok {
+	if locker, ok := r.backend.(engine.MaintenanceLocker); ok {
 		unlock, acquired, err := locker.TryAcquireMaintenanceLock(ctx, "retention")
 		if err != nil {
 			r.logger.WarnContext(ctx, "retention lock acquisition failed", "error", err)
@@ -91,7 +91,7 @@ func (r *RetentionWorker) cleanupOnce(ctx context.Context) {
 	}
 
 	cutoff := time.Now().Add(-r.period)
-	if err := r.backend.RemoveWorkflowInstances(ctx, backend.RemoveFinishedBefore(cutoff)); err != nil {
+	if err := r.backend.RemoveWorkflowInstances(ctx, engine.RemoveFinishedBefore(cutoff)); err != nil {
 		r.logger.ErrorContext(ctx, "retention cleanup failed", "error", err, "finished_before", cutoff)
 	}
 }

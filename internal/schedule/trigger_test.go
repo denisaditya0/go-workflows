@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +18,7 @@ func TestNextRunCatchupNone(t *testing.T) {
 	fire := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2024, 1, 1, 0, 5, 30, 0, time.UTC)
 
-	got, err := r.NextRun(Trigger{Cron: "* * * * *", TimeZone: "UTC"}, fire, now, backend.ScheduleCatchupNone)
+	got, err := r.NextRun(Trigger{Cron: "* * * * *", TimeZone: "UTC"}, fire, now, engine.ScheduleCatchupNone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestNextRunCatchupAll(t *testing.T) {
 	fire := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2024, 1, 1, 0, 5, 30, 0, time.UTC)
 
-	got, err := r.NextRun(Trigger{Cron: "* * * * *", TimeZone: "UTC"}, fire, now, backend.ScheduleCatchupAll)
+	got, err := r.NextRun(Trigger{Cron: "* * * * *", TimeZone: "UTC"}, fire, now, engine.ScheduleCatchupAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestNextRunInterval(t *testing.T) {
 	now := time.Date(2024, 1, 1, 0, 3, 30, 0, time.UTC)
 
 	trigger := Trigger{Interval: time.Minute}
-	got, err := r.NextRun(trigger, fire, now, backend.ScheduleCatchupNone)
+	got, err := r.NextRun(trigger, fire, now, engine.ScheduleCatchupNone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestNextRunInterval(t *testing.T) {
 		t.Fatalf("none: next = %v, want %v", got, want)
 	}
 
-	got, err = r.NextRun(trigger, fire, now, backend.ScheduleCatchupAll)
+	got, err = r.NextRun(trigger, fire, now, engine.ScheduleCatchupAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestNextRunFastForwardsFarPastInterval(t *testing.T) {
 
 	done := make(chan time.Time, 1)
 	go func() {
-		got, err := r.NextRun(trigger, fire, now, backend.ScheduleCatchupNone)
+		got, err := r.NextRun(trigger, fire, now, engine.ScheduleCatchupNone)
 		if err != nil {
 			t.Error(err)
 		}
@@ -105,7 +105,7 @@ func TestNextRunFastForwardsFarPastCron(t *testing.T) {
 
 	done := make(chan time.Time, 1)
 	go func() {
-		got, err := r.NextRun(trigger, fire, now, backend.ScheduleCatchupNone)
+		got, err := r.NextRun(trigger, fire, now, engine.ScheduleCatchupNone)
 		if err != nil {
 			t.Error(err)
 		}

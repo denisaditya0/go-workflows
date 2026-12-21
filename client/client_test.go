@@ -8,17 +8,20 @@ import (
 	"testing"
 	"time"
 
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"uuid"
+
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func Test_Client_CreateWorkflowInstance_ParamMismatch(t *testing.T) {
@@ -28,7 +31,7 @@ func Test_Client_CreateWorkflowInstance_ParamMismatch(t *testing.T) {
 
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
+	b := &mockbackend.MockBackend{}
 	c := &Client{
 		backend: b,
 		clock:   clock.New(),
@@ -45,8 +48,8 @@ func Test_Client_CreateWorkflowInstance_ParamMismatch(t *testing.T) {
 func Test_Client_CreateWorkflowInstance_NameGiven(t *testing.T) {
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default())))
 	b.On("Metrics").Return(metrics.NewNoopMetricsClient())
 	b.On("CreateWorkflowInstance", mock.Anything, mock.Anything, mock.MatchedBy(func(event *history.Event) bool {
 		if event.Type != history.EventType_WorkflowExecutionStarted {
@@ -74,7 +77,7 @@ func Test_Client_CreateWorkflowInstance_NameGiven(t *testing.T) {
 func Test_Client_CreateWorkflowInstance_WorkflowNameTooLong(t *testing.T) {
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
+	b := &mockbackend.MockBackend{}
 	c := &Client{
 		backend: b,
 		clock:   clock.New(),
@@ -89,8 +92,8 @@ func Test_Client_CreateWorkflowInstance_WorkflowNameTooLong(t *testing.T) {
 func Test_Client_CreateWorkflowInstanceWithInputs_PayloadTooLarge(t *testing.T) {
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithMaxPayloadSize(4)))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithMaxPayloadSize(4)))
 	c := &Client{
 		backend: b,
 		clock:   clock.New(),
@@ -107,7 +110,7 @@ func Test_Client_GetWorkflowResultTimeout(t *testing.T) {
 
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
+	b := &mockbackend.MockBackend{}
 	b.On("GetWorkflowInstanceState", mock.Anything, instance).Return(core.WorkflowInstanceStateActive, nil)
 
 	c := &Client{
@@ -130,7 +133,7 @@ func Test_Client_GetWorkflowResultSuccess(t *testing.T) {
 
 	r, _ := converter.DefaultConverter.To(42)
 
-	b := &backend.MockBackend{}
+	b := &mockbackend.MockBackend{}
 	b.On("GetWorkflowInstanceState", mock.Anything, instance).Return(core.WorkflowInstanceStateActive, nil).Once().Run(func(args mock.Arguments) {
 		// After the first call, advance the clock to immediately go to the second call below
 		mockClock.Add(time.Second)
@@ -143,7 +146,7 @@ func Test_Client_GetWorkflowResultSuccess(t *testing.T) {
 			Error:  nil,
 		}),
 	}, nil)
-	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+	b.On("Options").Return(engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default())))
 
 	c := &Client{
 		backend: b,
@@ -161,8 +164,8 @@ func Test_Client_SignalWorkflow(t *testing.T) {
 
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default())))
 	b.On("SignalWorkflow", mock.Anything, instanceID, mock.MatchedBy(func(event *history.Event) bool {
 		return event.Type == history.EventType_SignalReceived &&
 			event.Attributes.(*history.SignalReceivedAttributes).Name == "test"
@@ -182,8 +185,8 @@ func Test_Client_SignalWorkflow(t *testing.T) {
 func Test_Client_SignalWorkflow_RejectsOverlongName(t *testing.T) {
 	ctx := context.Background()
 
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default())))
 
 	c := &Client{
 		backend: b,
@@ -204,8 +207,8 @@ func Test_Client_SignalWorkflow_WithArgs(t *testing.T) {
 
 	input, _ := converter.DefaultConverter.To(arg)
 
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithConverter(converter.DefaultConverter), backend.WithLogger(slog.Default())))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithConverter(converter.DefaultConverter), engine.WithLogger(slog.Default())))
 	b.On("SignalWorkflow", mock.Anything, instanceID, mock.MatchedBy(func(event *history.Event) bool {
 		return event.Type == history.EventType_SignalReceived &&
 			event.Attributes.(*history.SignalReceivedAttributes).Name == "test" &&

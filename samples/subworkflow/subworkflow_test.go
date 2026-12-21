@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/tester"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func Test_Workflow(t *testing.T) {

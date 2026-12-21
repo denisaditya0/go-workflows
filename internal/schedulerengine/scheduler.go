@@ -1,5 +1,5 @@
 // Package schedulerengine is the schedule firing loop: it claims due schedules
-// through backend.ScheduleStore, starts the workflow instance for each fire and
+// through engine.ScheduleStore, starts the workflow instance for each fire and
 // advances the schedule with a compare-and-set. It is a sibling of
 // internal/workerengine, not a control-plane client: definitions are managed
 // through client.Schedules().
@@ -20,11 +20,11 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/pollwait"
 	sched "github.com/denisaditya0/go-workflows/v2/internal/schedule"
 )
@@ -38,14 +38,14 @@ type StartRequest struct {
 }
 
 // Starter starts the workflow instance for one fire and returns its IDs. A
-// backend.ErrInstanceAlreadyExists error is treated as a completed fire (the
+// engine.ErrInstanceAlreadyExists error is treated as a completed fire (the
 // deterministic instance ID makes a retry idempotent).
 type Starter func(ctx context.Context, req StartRequest) (instanceID, executionID string, err error)
 
 // Engine owns the schedule firing loop.
 type Engine struct {
-	backend backend.Backend
-	store   backend.ScheduleStore
+	backend engine.Backend
+	store   engine.ScheduleStore
 	starter Starter
 
 	options  Options
@@ -59,9 +59,9 @@ type Engine struct {
 }
 
 // New creates a firing loop for backend. It returns ErrSchedulesNotSupported if
-// the backend does not implement backend.ScheduleStore, and requires a Starter.
-func New(b backend.Backend, starter Starter, options *Options) (*Engine, error) {
-	store, ok := b.(backend.ScheduleStore)
+// the backend does not implement engine.ScheduleStore, and requires a Starter.
+func New(b engine.Backend, starter Starter, options *Options) (*Engine, error) {
+	store, ok := b.(engine.ScheduleStore)
 	if !ok {
 		return nil, ErrSchedulesNotSupported
 	}
@@ -170,7 +170,7 @@ func (s *Engine) tick(ctx context.Context) (time.Time, error) {
 // nextDue asks the store when the loop should look again. A store without the
 // hint (or an error) leaves the loop on its poll interval.
 func (s *Engine) nextDue(ctx context.Context, now time.Time) time.Time {
-	reporter, ok := s.store.(backend.ScheduleDueReporter)
+	reporter, ok := s.store.(engine.ScheduleDueReporter)
 	if !ok {
 		return time.Time{}
 	}
@@ -186,15 +186,15 @@ func (s *Engine) nextDue(ctx context.Context, now time.Time) time.Time {
 
 // workReady returns the backend's work notification channel, or nil when it
 // cannot notify. Schedule writes signal the same channel.
-func workReady(b backend.Backend) <-chan struct{} {
-	if n, ok := b.(backend.TaskNotifier); ok {
+func workReady(b engine.Backend) <-chan struct{} {
+	if n, ok := b.(engine.TaskNotifier); ok {
 		return n.TaskReady()
 	}
 
 	return nil
 }
 
-func (s *Engine) fire(ctx context.Context, schedule *backend.Schedule, now time.Time) {
+func (s *Engine) fire(ctx context.Context, schedule *engine.Schedule, now time.Time) {
 	fireTime := schedule.NextRunAt
 
 	// If the schedule is past its end, disable it instead of firing.
@@ -209,7 +209,7 @@ func (s *Engine) fire(ctx context.Context, schedule *backend.Schedule, now time.
 	}
 
 	// Overlap: optionally skip this fire while the previous instance is active.
-	if schedule.Overlap == backend.ScheduleOverlapSkip && schedule.LastInstanceID != "" {
+	if schedule.Overlap == engine.ScheduleOverlapSkip && schedule.LastInstanceID != "" {
 		if s.previousActive(ctx, schedule) {
 			s.backend.Metrics().Counter(metrickeys.SchedulerSkipped, metrics.Tags{metrickeys.SchedulerReason: "overlap"}, 1)
 			s.advance(ctx, schedule, fireTime, now, "", "")
@@ -225,7 +225,7 @@ func (s *Engine) fire(ctx context.Context, schedule *backend.Schedule, now time.
 		Inputs:       schedule.Inputs,
 	})
 	if err != nil {
-		if errors.Is(err, backend.ErrInstanceAlreadyExists) {
+		if errors.Is(err, engine.ErrInstanceAlreadyExists) {
 			// A previous attempt for this exact fire time already created the
 			// instance (e.g. a retry after its lease expired). Treat as fired.
 			s.logger.WarnContext(ctx, "schedule instance already exists; treating fire as complete",
@@ -257,13 +257,13 @@ func (s *Engine) fire(ctx context.Context, schedule *backend.Schedule, now time.
 }
 
 // release clears a claim without advancing, logging a failure to do so.
-func (s *Engine) release(ctx context.Context, schedule *backend.Schedule, reason string) {
+func (s *Engine) release(ctx context.Context, schedule *engine.Schedule, reason string) {
 	if err := s.store.ReleaseSchedule(ctx, schedule.ID); err != nil {
 		s.logger.ErrorContext(ctx, "releasing schedule", "error", err, "schedule_id", schedule.ID, "reason", reason)
 	}
 }
 
-func (s *Engine) advance(ctx context.Context, schedule *backend.Schedule, fireTime, now time.Time, instanceID, executionID string) {
+func (s *Engine) advance(ctx context.Context, schedule *engine.Schedule, fireTime, now time.Time, instanceID, executionID string) {
 	next, err := s.resolver.NextRun(triggerOf(schedule), fireTime, now, schedule.Catchup)
 	if err != nil {
 		// A schedule that cannot produce a next run would otherwise spin; disable it.
@@ -279,7 +279,7 @@ func (s *Engine) advance(ctx context.Context, schedule *backend.Schedule, fireTi
 	}
 
 	if err := s.store.AdvanceSchedule(ctx, schedule.ID, fireTime, next, now, instanceID, executionID); err != nil {
-		if errors.Is(err, backend.ErrScheduleStale) {
+		if errors.Is(err, engine.ErrScheduleStale) {
 			s.logger.WarnContext(ctx, "schedule was advanced by another process", "schedule_id", schedule.ID)
 			return
 		}
@@ -289,13 +289,13 @@ func (s *Engine) advance(ctx context.Context, schedule *backend.Schedule, fireTi
 
 // previousActive reports whether the instance created by the last fire is still
 // running.
-func (s *Engine) previousActive(ctx context.Context, schedule *backend.Schedule) bool {
+func (s *Engine) previousActive(ctx context.Context, schedule *engine.Schedule) bool {
 	state, err := s.backend.GetWorkflowInstanceState(ctx, &core.WorkflowInstance{
 		InstanceID:  schedule.LastInstanceID,
 		ExecutionID: schedule.LastExecutionID,
 	})
 	if err != nil {
-		if errors.Is(err, backend.ErrInstanceNotFound) {
+		if errors.Is(err, engine.ErrInstanceNotFound) {
 			return false
 		}
 		// Be conservative: on an unknown error, assume active to avoid overlapping.
@@ -306,7 +306,7 @@ func (s *Engine) previousActive(ctx context.Context, schedule *backend.Schedule)
 	return state == core.WorkflowInstanceStateActive
 }
 
-func triggerOf(schedule *backend.Schedule) sched.Trigger {
+func triggerOf(schedule *engine.Schedule) sched.Trigger {
 	return sched.Trigger{
 		Cron:     schedule.Cron,
 		Interval: schedule.Interval,

@@ -14,19 +14,19 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
 	"github.com/denisaditya0/go-workflows/v2/dashboard"
 	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // demo holds the dependencies the landing page and its action endpoints need.
 type demo struct {
-	b      backend.Backend
-	db     backend.Visibility
+	b      engine.Backend
+	db     engine.Visibility
 	c      *client.Client
 	w      *worker.Worker
 	sched  *client.ScheduleClient
@@ -101,10 +101,10 @@ type createdView struct {
 }
 
 type pageData struct {
-	Stats           *backend.Stats
+	Stats           *engine.Stats
 	Queues          []queueView
-	Schedules       []*backend.Schedule
-	SignalInstances []*backend.InstanceRef
+	Schedules       []*engine.Schedule
+	SignalInstances []*engine.InstanceRef
 	Workflows       []string
 	Activities      []string
 	Scenarios       []scenarioView
@@ -153,7 +153,7 @@ func (d *demo) pageData(ctx context.Context) pageData {
 	}
 
 	active := core.WorkflowInstanceStateActive
-	if instances, err := d.db.GetWorkflowInstancesFiltered(ctx, backend.InstanceFilter{
+	if instances, err := d.db.GetWorkflowInstancesFiltered(ctx, engine.InstanceFilter{
 		State:        &active,
 		WorkflowName: "SignalWorkflow",
 	}, "", "", 20); err == nil {

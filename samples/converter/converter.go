@@ -10,10 +10,10 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 
@@ -59,7 +59,7 @@ func (*CustomConverter) To(v interface{}) (payload.Payload, error) {
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	b := samples.GetBackend("converter", true, backend.WithConverter(&CustomConverter{}))
+	b := samples.GetBackend("converter", true, engine.WithConverter(&CustomConverter{}))
 
 	// Run worker
 	w := RunWorker(ctx, b)
@@ -101,7 +101,7 @@ func runWorkflow(ctx context.Context, c *client.Client) {
 	log.Println("Workflow finished. Result:", result)
 }
 
-func RunWorker(ctx context.Context, mb backend.Backend) *worker.Worker {
+func RunWorker(ctx context.Context, mb engine.Backend) *worker.Worker {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)

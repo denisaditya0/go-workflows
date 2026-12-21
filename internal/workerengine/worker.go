@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/internal/pollwait"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 )
@@ -147,7 +147,7 @@ type WorkerOptions struct {
 }
 
 func NewWorker[Task, TaskResult any](
-	b backend.Backend, tw TaskWorker[Task, TaskResult], options *WorkerOptions,
+	b engine.Backend, tw TaskWorker[Task, TaskResult], options *WorkerOptions,
 ) *Worker[Task, TaskResult] {
 	// If no queues given, add the default queue
 	if len(options.Queues) == 0 {
@@ -312,7 +312,7 @@ func (w *Worker[Task, TaskResult]) poller(ctx context.Context, initialJitter tim
 		}
 
 		// One claim returns the work and, when there is none, the earliest
-		// moment work may appear (backend.TaskClaim).
+		// moment work may appear (engine.TaskClaim).
 		tasks, nextDue, err := w.claim(ctx, reserved)
 
 		if err != nil {
@@ -481,8 +481,8 @@ func (w *Worker[Task, TaskResult]) recordClaimDuration(start time.Time) {
 
 // taskReady returns the backend's task-ready signal channel, or nil if the backend
 // does not support notifications (which disables the wakeup case in the poller).
-func taskReady(b backend.Backend) <-chan struct{} {
-	if n, ok := b.(backend.TaskNotifier); ok {
+func taskReady(b engine.Backend) <-chan struct{} {
+	if n, ok := b.(engine.TaskNotifier); ok {
 		return n.TaskReady()
 	}
 	return nil

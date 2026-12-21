@@ -3,59 +3,59 @@
 // below keep the historical names available to callers of diag.
 package diag
 
-import "github.com/denisaditya0/go-workflows/v2/backend"
+import "github.com/denisaditya0/go-workflows/v2/engine"
 
-// WorkflowInstanceRef is an alias of backend.InstanceRef kept for callers that
+// WorkflowInstanceRef is an alias of engine.InstanceRef kept for callers that
 // imported the read models from diag.
 //
-// Deprecated: use backend.InstanceRef.
-type WorkflowInstanceRef = backend.InstanceRef
+// Deprecated: use engine.InstanceRef.
+type WorkflowInstanceRef = engine.InstanceRef
 
-// Event is an alias of backend.InstanceEvent kept for callers that imported the
+// Event is an alias of engine.InstanceEvent kept for callers that imported the
 // read models from diag.
 //
-// Deprecated: use backend.InstanceEvent.
-type Event = backend.InstanceEvent
+// Deprecated: use engine.InstanceEvent.
+type Event = engine.InstanceEvent
 
-// WorkflowInstanceInfo is an alias of backend.InstanceInfo kept for callers that
+// WorkflowInstanceInfo is an alias of engine.InstanceInfo kept for callers that
 // imported the read models from diag.
 //
-// Deprecated: use backend.InstanceInfo.
-type WorkflowInstanceInfo = backend.InstanceInfo
+// Deprecated: use engine.InstanceInfo.
+type WorkflowInstanceInfo = engine.InstanceInfo
 
-// WorkflowInstanceTree is an alias of backend.InstanceTree kept for callers that
+// WorkflowInstanceTree is an alias of engine.InstanceTree kept for callers that
 // imported the read models from diag.
 //
-// Deprecated: use backend.InstanceTree.
-type WorkflowInstanceTree = backend.InstanceTree
+// Deprecated: use engine.InstanceTree.
+type WorkflowInstanceTree = engine.InstanceTree
 
-// Backend is an alias of backend.Visibility kept for callers that imported the
+// Backend is an alias of engine.Visibility kept for callers that imported the
 // diagnostics read interface from diag.
 //
-// Deprecated: use backend.Visibility.
-type Backend = backend.Visibility
+// Deprecated: use engine.Visibility.
+type Backend = engine.Visibility
 
-// InstanceCursor is an alias of backend.InstanceCursor kept for callers that
+// InstanceCursor is an alias of engine.InstanceCursor kept for callers that
 // imported the read models from diag.
 //
-// Deprecated: use backend.InstanceCursor.
-type InstanceCursor = backend.InstanceCursor
+// Deprecated: use engine.InstanceCursor.
+type InstanceCursor = engine.InstanceCursor
 
-// InstanceCursorPager is an alias of backend.InstanceCursorPager kept for
+// InstanceCursorPager is an alias of engine.InstanceCursorPager kept for
 // callers that imported the read models from diag.
 //
-// Deprecated: use backend.InstanceCursorPager.
-type InstanceCursorPager = backend.InstanceCursorPager
+// Deprecated: use engine.InstanceCursorPager.
+type InstanceCursorPager = engine.InstanceCursorPager
 
-// InstanceFilter is an alias of backend.InstanceFilter kept for callers that
+// InstanceFilter is an alias of engine.InstanceFilter kept for callers that
 // imported the read models from diag.
 //
-// Deprecated: use backend.InstanceFilter.
-type InstanceFilter = backend.InstanceFilter
+// Deprecated: use engine.InstanceFilter.
+type InstanceFilter = engine.InstanceFilter
 
 // NewInstanceTreeBuilder is kept for callers that imported the builder from diag.
 //
-// Deprecated: use backend.NewInstanceTreeBuilder.
-func NewInstanceTreeBuilder(db Backend) *backend.InstanceTreeBuilder {
-	return backend.NewInstanceTreeBuilder(db)
+// Deprecated: use engine.NewInstanceTreeBuilder.
+func NewInstanceTreeBuilder(db Backend) *engine.InstanceTreeBuilder {
+	return engine.NewInstanceTreeBuilder(db)
 }

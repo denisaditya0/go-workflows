@@ -10,22 +10,23 @@ import (
 	"fmt"
 	"time"
 
+	"uuid"
+
 	"github.com/benbjohnson/clock"
 	"github.com/cenkalti/backoff/v4"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	a "github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/log"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
-	"uuid"
 )
 
 // ErrWorkflowCanceled is returned when a workflow was already canceled.
@@ -43,7 +44,7 @@ type WorkflowInstanceOptions struct {
 }
 
 type Client struct {
-	backend backend.Backend
+	backend engine.Backend
 	clock   clock.Clock
 
 	middlewares middleware.Middlewares
@@ -63,7 +64,7 @@ func WithMiddleware(mws ...middleware.Middleware) Option {
 }
 
 // New creates a new client for the given backend.
-func New(backend backend.Backend, options ...Option) *Client {
+func New(backend engine.Backend, options ...Option) *Client {
 	c := &Client{
 		backend: backend,
 		clock:   clock.New(),
@@ -284,7 +285,7 @@ func GetWorkflowResult[T any](ctx context.Context, c *Client, instance *workflow
 
 	// Fast path: fetch only the terminal event (its result/error are promoted onto the
 	// instance row), instead of loading the entire history.
-	if reader, ok := b.(backend.WorkflowTerminalEventReader); ok {
+	if reader, ok := b.(engine.WorkflowTerminalEventReader); ok {
 		event, err := reader.GetWorkflowInstanceTerminalEvent(ctx, instance)
 		if err != nil {
 			return *new(T), fmt.Errorf("getting workflow result: %w", err)
@@ -314,7 +315,7 @@ func GetWorkflowResult[T any](ctx context.Context, c *Client, instance *workflow
 
 // resultFromEvent extracts the result (or terminal error) from a terminal event. The
 // bool is false when the event is not terminal.
-func resultFromEvent[T any](b backend.Backend, event *history.Event) (T, error, bool) {
+func resultFromEvent[T any](b engine.Backend, event *history.Event) (T, error, bool) {
 	switch event.Type {
 	case history.EventType_WorkflowExecutionFinished:
 		a := event.Attributes.(*history.ExecutionCompletedAttributes)
@@ -359,7 +360,7 @@ func (c *Client) RemoveWorkflowInstance(ctx context.Context, instance *core.Work
 }
 
 // RemoveWorkflowInstances removes completed workflow instances from the backend.
-func (c *Client) RemoveWorkflowInstances(ctx context.Context, options ...backend.RemovalOption) error {
+func (c *Client) RemoveWorkflowInstances(ctx context.Context, options ...engine.RemovalOption) error {
 	params := &middleware.RemoveWorkflowInstancesParams{Options: options}
 
 	return c.middlewares.RemoveWorkflowInstances(ctx, params, func(ctx context.Context) error {

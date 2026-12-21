@@ -6,24 +6,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/registry"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 type recordingHeartbeat struct {
-	task    *backend.ActivityTask
+	task    *engine.ActivityTask
 	details payload.Payload
 	calls   int
 }
 
-func (r *recordingHeartbeat) RecordActivityHeartbeat(_ context.Context, task *backend.ActivityTask, details payload.Payload) error {
+func (r *recordingHeartbeat) RecordActivityHeartbeat(_ context.Context, task *engine.ActivityTask, details payload.Payload) error {
 	r.task = task
 	r.details = details
 	r.calls++
@@ -45,7 +46,7 @@ func TestExecutor_ExecuteActivity_Heartbeat(t *testing.T) {
 	recorder := &recordingHeartbeat{}
 	e := NewExecutor(slog.Default(), converter.DefaultConverter, nil, r, recorder)
 
-	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+	_, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		Event: history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled,

@@ -6,15 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/v2/registry"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func TestExecutor_ExecuteActivity_ScheduleToStartTimeout(t *testing.T) {
@@ -30,7 +31,7 @@ func TestExecutor_ExecuteActivity_ScheduleToStartTimeout(t *testing.T) {
 
 	e := NewExecutor(slog.Default(), converter.DefaultConverter, nil, r, nil)
 
-	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+	_, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		// Waited far longer than the budget.
@@ -62,7 +63,7 @@ func TestExecutor_ExecuteActivity_ScheduleToStartWithinBudget(t *testing.T) {
 
 	e := NewExecutor(slog.Default(), converter.DefaultConverter, nil, r, nil)
 
-	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+	_, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		ScheduledAt:      time.Now(),
@@ -93,7 +94,7 @@ func TestExecutor_ExecuteActivity_ScheduleToStartFallsBackToEventTimestamp(t *te
 	// No ScheduledAt: a backend that predates the field would only have the event
 	// timestamp, so enforcement must still work.
 	startedAt := time.Now().Add(-time.Hour)
-	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+	_, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		Event: history.NewHistoryEvent(1, startedAt, history.EventType_ActivityScheduled,

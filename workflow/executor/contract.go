@@ -9,9 +9,9 @@ package executor
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 )
 
 // ExecutionResult is the outcome of executing a workflow task.
@@ -44,7 +44,7 @@ type WorkflowHistoryProvider interface {
 
 // WorkflowExecutor executes workflow tasks and can be cached between tasks.
 type WorkflowExecutor interface {
-	ExecuteTask(ctx context.Context, t *backend.WorkflowTask) (*ExecutionResult, error)
+	ExecuteTask(ctx context.Context, t *engine.WorkflowTask) (*ExecutionResult, error)
 
 	Close()
 }

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/stretchr/testify/require"
 )
@@ -13,23 +15,23 @@ import (
 // dueStore is a schedule store that returns one claimed schedule and a fixed
 // next-due hint, recording the starter and advance calls.
 type dueStore struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
-	claimed []*backend.Schedule
+	claimed []*engine.Schedule
 	due     time.Time
 
 	started  []StartRequest
 	advanced []string
 }
 
-func (s *dueStore) CreateSchedule(context.Context, *backend.Schedule) error { return nil }
-func (s *dueStore) UpdateSchedule(context.Context, *backend.Schedule) error { return nil }
-func (s *dueStore) DeleteSchedule(context.Context, string) error            { return nil }
-func (s *dueStore) GetSchedule(context.Context, string) (*backend.Schedule, error) {
-	return nil, backend.ErrScheduleNotFound
+func (s *dueStore) CreateSchedule(context.Context, *engine.Schedule) error { return nil }
+func (s *dueStore) UpdateSchedule(context.Context, *engine.Schedule) error { return nil }
+func (s *dueStore) DeleteSchedule(context.Context, string) error           { return nil }
+func (s *dueStore) GetSchedule(context.Context, string) (*engine.Schedule, error) {
+	return nil, engine.ErrScheduleNotFound
 }
-func (s *dueStore) ListSchedules(context.Context) ([]*backend.Schedule, error) { return nil, nil }
-func (s *dueStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*backend.Schedule, error) {
+func (s *dueStore) ListSchedules(context.Context) ([]*engine.Schedule, error) { return nil, nil }
+func (s *dueStore) ClaimDueSchedules(context.Context, time.Time, time.Time, int) ([]*engine.Schedule, error) {
 	return s.claimed, nil
 }
 func (s *dueStore) AdvanceSchedule(_ context.Context, id string, _, _, _ time.Time, instanceID, _ string) error {
@@ -45,8 +47,8 @@ func (s *dueStore) NextScheduleDue(context.Context, time.Time) (time.Time, error
 func newDueEngine(t *testing.T, store *dueStore) *Engine {
 	t.Helper()
 
-	store.MockBackend = &backend.MockBackend{}
-	store.On("Options").Return(backend.ApplyOptions())
+	store.MockBackend = &mockbackend.MockBackend{}
+	store.On("Options").Return(engine.ApplyOptions())
 	store.On("Metrics").Return(im.NewNoopMetricsClient())
 
 	engine, err := New(store, func(_ context.Context, req StartRequest) (string, string, error) {
@@ -74,7 +76,7 @@ func TestTickReportsNextDue(t *testing.T) {
 // deterministic instance ID and is advanced with the created execution.
 func TestTickFiresClaimedSchedule(t *testing.T) {
 	fireTime := time.Now().UTC().Truncate(time.Second)
-	store := &dueStore{claimed: []*backend.Schedule{{
+	store := &dueStore{claimed: []*engine.Schedule{{
 		ID:           "nightly",
 		WorkflowName: "Nightly",
 		Enabled:      true,

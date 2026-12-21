@@ -5,9 +5,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/chain"
 	"github.com/denisaditya0/go-workflows/v2/client"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/middleware/chain"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 )

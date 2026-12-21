@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 	"github.com/stretchr/testify/require"
 )
 
 // pinDueBackend is a MockBackend that answers the optional per-instance due hint.
 type pinDueBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 	due time.Time
 }
 
@@ -52,7 +53,7 @@ func (c *pinCache) PinUntil(_ context.Context, _ *core.WorkflowInstance, until t
 
 func newPinTestWorker(modelsDue time.Time, cache executor.Cache, window time.Duration) *WorkflowTaskWorker {
 	return &WorkflowTaskWorker{
-		backend:   &pinDueBackend{MockBackend: &backend.MockBackend{}, due: modelsDue},
+		backend:   &pinDueBackend{MockBackend: &mockbackend.MockBackend{}, due: modelsDue},
 		cache:     cache,
 		logger:    slog.Default(),
 		pinWindow: window,
@@ -98,7 +99,7 @@ func TestWorkflowTaskWorker_PinNoOps(t *testing.T) {
 		{"no pin window", newPinTestWorker(time.Now().Add(time.Minute), &pinCache{}, 0)},
 		{"nothing due", newPinTestWorker(time.Time{}, &pinCache{}, time.Hour)},
 		{"cache without pinner", &WorkflowTaskWorker{
-			backend:   &pinDueBackend{MockBackend: &backend.MockBackend{}, due: time.Now().Add(time.Minute)},
+			backend:   &pinDueBackend{MockBackend: &mockbackend.MockBackend{}, due: time.Now().Add(time.Minute)},
 			cache:     &noPinCache{},
 			logger:    slog.Default(),
 			pinWindow: time.Hour,

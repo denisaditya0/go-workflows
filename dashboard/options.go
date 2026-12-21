@@ -9,22 +9,22 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 )
 
 // Reader is the read side of the backend. The PostgreSQL backend implements it.
 type Reader interface {
-	GetStats(ctx context.Context) (*backend.Stats, error)
-	GetWorkflowInstancesFiltered(ctx context.Context, filter backend.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*backend.InstanceRef, error)
-	GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceRef, error)
+	GetStats(ctx context.Context) (*engine.Stats, error)
+	GetWorkflowInstancesFiltered(ctx context.Context, filter engine.InstanceFilter, afterInstanceID, afterExecutionID string, count int) ([]*engine.InstanceRef, error)
+	GetWorkflowInstance(ctx context.Context, instance *core.WorkflowInstance) (*engine.InstanceRef, error)
 	GetWorkflowInstancePayloads(ctx context.Context, instance *core.WorkflowInstance) (input, result, errPayload []byte, err error)
 	GetWorkflowInstanceHistory(ctx context.Context, instance *workflow.Instance, lastSequenceID *int64) ([]*history.Event, error)
-	GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*backend.InstanceTree, error)
+	GetWorkflowTree(ctx context.Context, instance *core.WorkflowInstance) (*engine.InstanceTree, error)
 }
 
 // WorkflowControl is the write side, satisfied by *client.Client.
@@ -50,12 +50,12 @@ type QueueControl interface {
 
 // ScheduleManager is satisfied by *client.ScheduleClient.
 type ScheduleManager interface {
-	Create(ctx context.Context, spec client.ScheduleSpec) (*backend.Schedule, error)
-	Update(ctx context.Context, spec client.ScheduleSpec) (*backend.Schedule, error)
+	Create(ctx context.Context, spec client.ScheduleSpec) (*engine.Schedule, error)
+	Update(ctx context.Context, spec client.ScheduleSpec) (*engine.Schedule, error)
 	Delete(ctx context.Context, id string) error
-	Get(ctx context.Context, id string) (*backend.Schedule, error)
-	List(ctx context.Context) ([]*backend.Schedule, error)
-	ListPage(ctx context.Context, limit int, afterID string) ([]*backend.Schedule, error)
+	Get(ctx context.Context, id string) (*engine.Schedule, error)
+	List(ctx context.Context) ([]*engine.Schedule, error)
+	ListPage(ctx context.Context, limit int, afterID string) ([]*engine.Schedule, error)
 	Pause(ctx context.Context, id string) error
 	Resume(ctx context.Context, id string) error
 	Trigger(ctx context.Context, id string) error
@@ -63,7 +63,7 @@ type ScheduleManager interface {
 
 // Options configures the dashboard mux.
 type Options struct {
-	// Reader is required. Pass the backend (it implements backend.Visibility).
+	// Reader is required. Pass the backend (it implements engine.Visibility).
 	Reader Reader
 
 	// Client is required. Pass client.New(backend).

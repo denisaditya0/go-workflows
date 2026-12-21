@@ -3,7 +3,7 @@ package metrics
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
 )
 
 type noopMetricsClient struct {

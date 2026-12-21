@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 )
 
 const (
@@ -32,7 +32,7 @@ type dashboard struct {
 	pageSize int
 
 	statsMu     sync.Mutex
-	stats       *backend.Stats
+	stats       *engine.Stats
 	statsExpiry time.Time
 	statsTTL    time.Duration
 
@@ -201,7 +201,7 @@ func (d *dashboard) serverError(w http.ResponseWriter, r *http.Request, msg stri
 
 // getStats caches the backend stats result briefly. The cache serializes concurrent
 // misses (a stampede would otherwise run several full-table counts at once).
-func (d *dashboard) getStats(ctx context.Context) (*backend.Stats, error) {
+func (d *dashboard) getStats(ctx context.Context) (*engine.Stats, error) {
 	if d.statsTTL < 0 {
 		return d.opts.Reader.GetStats(ctx)
 	}

@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 	"github.com/jellydator/ttlcache/v3"
 )

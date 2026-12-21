@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"uuid"
 )
 
 // recordingMiddleware counts client create calls so the test can verify the

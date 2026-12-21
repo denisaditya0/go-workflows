@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -152,17 +154,17 @@ func (m *mockTaskWorker) Complete(ctx context.Context, result *testResult, task 
 }
 
 // Helper function to create a mock backend with basic setup
-func createMockBackend() *backend.MockBackend {
+func createMockBackend() *mockbackend.MockBackend {
 	return createMockBackendWithLogger(slog.Default())
 }
 
 // Helper function to create a mock backend with custom logger
-func createMockBackendWithLogger(logger *slog.Logger) *backend.MockBackend {
-	mockBackend := &backend.MockBackend{}
-	mockBackend.On("Options").Return(&backend.Options{
+func createMockBackendWithLogger(logger *slog.Logger) *mockbackend.MockBackend {
+	mockBackend := &mockbackend.MockBackend{}
+	mockBackend.On("Options").Return(&engine.Options{
 		Logger: logger,
 	})
-	mockBackend.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	mockBackend.On("Metrics").Return(engine.DefaultOptions.Metrics)
 	return mockBackend
 }
 

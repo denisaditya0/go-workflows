@@ -8,10 +8,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	scale "github.com/denisaditya0/go-workflows/v2/samples/scale"
-	"uuid"
 )
 
 var tostart = flag.Int("count", 100, "Number of workflow instances to start")

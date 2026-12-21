@@ -8,17 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 // The conformance script is intentionally plain: two activities in sequence,
@@ -145,7 +146,7 @@ func projectHistory(events []*history.Event) []string {
 	return out
 }
 
-func newConformanceBackend(t *testing.T) backend.Backend {
+func newConformanceBackend(t *testing.T) engine.Backend {
 	t.Helper()
 
 	cfg := pgenv.Load()

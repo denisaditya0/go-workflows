@@ -10,11 +10,11 @@ import (
 	"uuid"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/command"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
@@ -90,7 +90,7 @@ func Test_Executor(t *testing.T) {
 				r.RegisterWorkflow(workflowWithActivity)
 				r.RegisterActivity(activity1)
 
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -139,7 +139,7 @@ func Test_Executor(t *testing.T) {
 				inputs, _ := converter.DefaultConverter.To(42)
 				result, _ := converter.DefaultConverter.To(42)
 
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -207,7 +207,7 @@ func Test_Executor(t *testing.T) {
 				inputs, _ := converter.DefaultConverter.To(42)
 				result, _ := converter.DefaultConverter.To(42)
 
-				oldTask := &backend.WorkflowTask{
+				oldTask := &engine.WorkflowTask{
 					ID:               "oldtaskid",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -239,7 +239,7 @@ func Test_Executor(t *testing.T) {
 				require.False(t, e.workflow.Completed())
 				require.Len(t, e.workflowState.Commands(), 1)
 
-				newTask := &backend.WorkflowTask{
+				newTask := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: oldTask.WorkflowInstance,
 					Metadata:         &core.WorkflowMetadata{},
@@ -298,7 +298,7 @@ func Test_Executor(t *testing.T) {
 				r.RegisterWorkflow(workflowWithSelector)
 				r.RegisterActivity(activity1)
 
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -344,7 +344,7 @@ func Test_Executor(t *testing.T) {
 
 				r.RegisterWorkflow(workflowWithTimer)
 
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -426,7 +426,7 @@ func Test_Executor(t *testing.T) {
 				s, err := converter.DefaultConverter.To("")
 				require.NoError(t, err)
 
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -467,7 +467,7 @@ func Test_Executor(t *testing.T) {
 
 				r.RegisterWorkflow(workflowPanic)
 
-				task1 := &backend.WorkflowTask{
+				task1 := &engine.WorkflowTask{
 					ID:               "taskid",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -724,7 +724,7 @@ func Test_Executor(t *testing.T) {
 
 				// Create a task with WorkflowExecutionContinuedAsNew event
 				result, _ := converter.DefaultConverter.To(42)
-				task := &backend.WorkflowTask{
+				task := &engine.WorkflowTask{
 					ID:               "taskID",
 					WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 					Metadata:         &core.WorkflowMetadata{},
@@ -779,13 +779,13 @@ func Test_Executor(t *testing.T) {
 	}
 }
 
-func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...interface{}) *backend.WorkflowTask {
+func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...interface{}) *engine.WorkflowTask {
 	inputs, err := args.ArgsToInputs(converter.DefaultConverter, workflowArgs...)
 	if err != nil {
 		panic(err)
 	}
 
-	return &backend.WorkflowTask{
+	return &engine.WorkflowTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
 		Metadata:         &core.WorkflowMetadata{},
@@ -802,8 +802,8 @@ func startWorkflowTask(instanceID string, workflow interface{}, workflowArgs ...
 	}
 }
 
-func continueTask(instanceID string, newEvents []*history.Event, lastSequenceID int64) *backend.WorkflowTask {
-	return &backend.WorkflowTask{
+func continueTask(instanceID string, newEvents []*history.Event, lastSequenceID int64) *engine.WorkflowTask {
+	return &engine.WorkflowTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance(instanceID, "executionID"),
 		Metadata:         &core.WorkflowMetadata{},

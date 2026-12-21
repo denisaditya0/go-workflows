@@ -8,19 +8,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/converter"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"uuid"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/converter"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
 	"github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/common/fn"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowerrors"
 	"github.com/denisaditya0/go-workflows/v2/registry"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func TestExecutor_ExecuteActivity(t *testing.T) {
@@ -160,7 +161,7 @@ func TestExecutor_ExecuteActivity(t *testing.T) {
 				r:         r,
 				converter: converter.DefaultConverter,
 			}
-			got, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+			got, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 				ID:               uuid.New().String(),
 				WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 				Event:            history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled, attr),
@@ -215,7 +216,7 @@ func TestExecutor_AbandonedAttemptIsCounted(t *testing.T) {
 	mc := &countingMetrics{}
 	e := NewExecutor(slog.Default(), converter.DefaultConverter, nil, r, nil, WithMetrics(mc))
 
-	_, err := e.ExecuteActivity(context.Background(), &backend.ActivityTask{
+	_, err := e.ExecuteActivity(context.Background(), &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		Event: history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled,
@@ -248,7 +249,7 @@ func TestExecutor_ExecuteActivity_CanceledContextDoesNotRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := e.ExecuteActivity(ctx, &backend.ActivityTask{
+	_, err := e.ExecuteActivity(ctx, &engine.ActivityTask{
 		ID:               uuid.New().String(),
 		WorkflowInstance: core.NewWorkflowInstance("instanceID", "executionID"),
 		Event: history.NewHistoryEvent(1, time.Now(), history.EventType_ActivityScheduled,

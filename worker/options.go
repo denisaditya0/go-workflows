@@ -3,8 +3,8 @@ package worker
 import (
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
@@ -96,7 +96,7 @@ type Options struct {
 
 	// Scheduler, when set, runs a schedule firing loop alongside the worker. The
 	// loop creates workflow instances for due schedules persisted in the backend.
-	// Backends that do not implement backend.ScheduleStore cannot run a scheduler.
+	// Backends that do not implement engine.ScheduleStore cannot run a scheduler.
 	Scheduler *ScheduleOptions
 
 	// DrainTimeout bounds how long WaitForCompletion waits for in-flight tasks to
@@ -271,7 +271,7 @@ const DefaultMaxParallelTasks = 100
 // second, scaling linearly with worker count. The interval resets to the base
 // rate as soon as a poll finds work.
 //
-// With backend.WithTaskNotifications the engine applies a much larger default
+// With engine.WithTaskNotifications the engine applies a much larger default
 // (30s) instead, because NOTIFY wakes pollers immediately regardless of the
 // polling interval. Backoff governs only polls that found nothing: future work
 // (a timer, a retry sleep, an expiring lease) wakes the poller at that work's
@@ -294,14 +294,14 @@ func resolveMaxParallel(v int) int {
 
 // notificationsEnabled reports whether the backend can push task-ready
 // notifications. It never calls TaskReady (which would register a subscriber):
-// backends that can answer cheaply implement backend.TaskNotificationStatus, and
+// backends that can answer cheaply implement engine.TaskNotificationStatus, and
 // the rest are assumed to notify because the engine will register a channel.
-func notificationsEnabled(b backend.Backend) bool {
-	if s, ok := b.(backend.TaskNotificationStatus); ok {
+func notificationsEnabled(b engine.Backend) bool {
+	if s, ok := b.(engine.TaskNotificationStatus); ok {
 		return s.TaskNotificationsEnabled()
 	}
 
-	_, ok := b.(backend.TaskNotifier)
+	_, ok := b.(engine.TaskNotifier)
 
 	return ok
 }

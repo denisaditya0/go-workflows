@@ -4,10 +4,11 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/core"
-	"github.com/stretchr/testify/require"
 	"uuid"
+
+	"github.com/benbjohnson/clock"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/stretchr/testify/require"
 )
 
 func Test_ReplayLogger_With(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 )
 
 // RateLimit caps how many activity tasks a single worker starts per second for

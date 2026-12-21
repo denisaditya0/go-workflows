@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
 )
 
 // Timer measures one span and records it as a Timing metric (a duration, in

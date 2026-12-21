@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
 	"github.com/denisaditya0/go-workflows/v2/diag"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 )
 
 // warnNoAuth logs a single startup warning when the UI is mounted without
@@ -41,7 +41,7 @@ type Options struct {
 
 // NewServeMux returns an *http.ServeMux that serves a server-rendered diagnostics
 // UI built with Go's html/template and real .html files (see templates/). It
-// reads from the backend.Visibility data source; no JSON API is exposed because pages
+// reads from the engine.Visibility data source; no JSON API is exposed because pages
 // are rendered on the server. Use diag.NewServeMux if you need the JSON API.
 //
 // The UI is unauthenticated unless Options.Auth is set; it exposes workflow
@@ -59,13 +59,13 @@ type Options struct {
 //
 //	mux := http.NewServeMux()
 //	mux.Handle("/diag/", http.StripPrefix("/diag", templ.NewServeMux(b)))
-func NewServeMux(backend backend.Visibility) *http.ServeMux {
+func NewServeMux(backend engine.Visibility) *http.ServeMux {
 	return NewServeMuxWithOptions(backend, Options{})
 }
 
 // NewServeMuxWithOptions is NewServeMux with authentication and action-guard
 // options.
-func NewServeMuxWithOptions(backend backend.Visibility, opts Options) *http.ServeMux {
+func NewServeMuxWithOptions(backend engine.Visibility, opts Options) *http.ServeMux {
 	if opts.Auth == nil {
 		warnNoAuth.Do(func() {
 			log.Println("diag/templ: UI served WITHOUT authentication — workflow payloads are exposed; set templ.Options.Auth or bind to loopback only")
@@ -136,7 +136,7 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func handleHome(w http.ResponseWriter, r *http.Request, b backend.Visibility) {
+func handleHome(w http.ResponseWriter, r *http.Request, b engine.Visibility) {
 	q := r.URL.Query()
 
 	count := 20
@@ -162,7 +162,7 @@ func handleHome(w http.ResponseWriter, r *http.Request, b backend.Visibility) {
 	}
 
 	// Parse filters from query params.
-	filter := backend.InstanceFilter{
+	filter := engine.InstanceFilter{
 		Queue:        q.Get("queue"),
 		WorkflowName: q.Get("name"),
 	}
@@ -234,7 +234,7 @@ func handleHome(w http.ResponseWriter, r *http.Request, b backend.Visibility) {
 	}
 }
 
-func handleInstance(w http.ResponseWriter, r *http.Request, b backend.Visibility, instanceID, executionID string) {
+func handleInstance(w http.ResponseWriter, r *http.Request, b engine.Visibility, instanceID, executionID string) {
 	instance := core.NewWorkflowInstance(instanceID, executionID)
 
 	ref, err := b.GetWorkflowInstance(r.Context(), instance)
@@ -256,9 +256,9 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b backend.Visibility
 		return
 	}
 
-	events := make([]*backend.InstanceEvent, 0, len(hist))
+	events := make([]*engine.InstanceEvent, 0, len(hist))
 	for _, e := range hist {
-		events = append(events, &backend.InstanceEvent{
+		events = append(events, &engine.InstanceEvent{
 			ID:              e.ID,
 			SequenceID:      e.SequenceID,
 			Type:            e.Type.String(),
@@ -269,7 +269,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b backend.Visibility
 		})
 	}
 
-	info := &backend.InstanceInfo{InstanceRef: ref, History: events}
+	info := &engine.InstanceInfo{InstanceRef: ref, History: events}
 
 	// Tree is best-effort.
 	tree, _ := b.GetWorkflowTree(r.Context(), ref.Instance)
@@ -328,7 +328,7 @@ func handleInstance(w http.ResponseWriter, r *http.Request, b backend.Visibility
 
 // handleAction performs a state-changing action on an instance (cancel, terminate, or
 // remove) and redirects back to the instance or the list.
-func handleAction(w http.ResponseWriter, r *http.Request, b backend.Visibility, opts Options, instanceID, executionID, action string) {
+func handleAction(w http.ResponseWriter, r *http.Request, b engine.Visibility, opts Options, instanceID, executionID, action string) {
 	if !opts.AllowCrossOriginActions && !sameOrigin(r) {
 		http.Error(w, "cross-origin action rejected", http.StatusForbidden)
 		return
@@ -348,7 +348,7 @@ func handleAction(w http.ResponseWriter, r *http.Request, b backend.Visibility, 
 	case "cancel":
 		err = b.CancelWorkflowInstance(ctx, instance, history.NewWorkflowCancellationEvent(time.Now()))
 	case "terminate":
-		terminator, ok := b.(backend.WorkflowTerminator)
+		terminator, ok := b.(engine.WorkflowTerminator)
 		if !ok {
 			http.Error(w, "terminate is not supported by this backend", http.StatusNotImplemented)
 			return
@@ -401,7 +401,7 @@ const (
 	maxHistoryLimit     = 5000
 )
 
-func serverError(w http.ResponseWriter, r *http.Request, b backend.Visibility, msg string, err error) {
+func serverError(w http.ResponseWriter, r *http.Request, b engine.Visibility, msg string, err error) {
 	b.Options().Logger.ErrorContext(r.Context(), msg, "error", err, "path", r.URL.Path)
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
@@ -421,8 +421,8 @@ func historyLimit(r *http.Request) int {
 	return n
 }
 
-func historyPage(ctx context.Context, b backend.Visibility, instance *core.WorkflowInstance, after *int64, limit int) ([]*history.Event, error) {
-	if pager, ok := b.(backend.HistoryPager); ok {
+func historyPage(ctx context.Context, b engine.Visibility, instance *core.WorkflowInstance, after *int64, limit int) ([]*history.Event, error) {
+	if pager, ok := b.(engine.HistoryPager); ok {
 		return pager.GetWorkflowInstanceHistoryPage(ctx, instance, after, limit)
 	}
 

@@ -3,13 +3,13 @@ package worker
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/internal/schedulerengine"
 )
 
 // ErrSchedulesNotSupported is returned by NewScheduler when the backend does not
-// implement backend.ScheduleStore.
+// implement engine.ScheduleStore.
 var ErrSchedulesNotSupported = schedulerengine.ErrSchedulesNotSupported
 
 // Scheduler is a standalone schedule firing loop. It is for a dedicated process
@@ -23,7 +23,7 @@ type Scheduler struct {
 // ErrSchedulesNotSupported when the backend cannot store schedules. clientOptions
 // configure the client used to create instances, so middleware applies to
 // scheduled launches exactly as it does to any other create.
-func NewScheduler(b backend.Backend, options *ScheduleOptions, clientOptions ...client.Option) (*Scheduler, error) {
+func NewScheduler(b engine.Backend, options *ScheduleOptions, clientOptions ...client.Option) (*Scheduler, error) {
 	c := client.New(b, clientOptions...)
 
 	engine, err := schedulerengine.New(b, scheduledInstanceStarter(c), schedulerEngineOptions(options))

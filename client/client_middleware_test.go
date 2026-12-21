@@ -7,19 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-func newTestBackend() *backend.MockBackend {
-	b := &backend.MockBackend{}
-	b.On("Options").Return(&backend.DefaultOptions)
-	b.On("Metrics").Return(backend.DefaultOptions.Metrics)
+func newTestBackend() *mockbackend.MockBackend {
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(&engine.DefaultOptions)
+	b.On("Metrics").Return(engine.DefaultOptions.Metrics)
 
 	return b
 }
@@ -157,7 +159,7 @@ func TestClient_MiddlewareShortCircuit(t *testing.T) {
 
 // terminatingBackend adds the optional termination capability to the mock.
 type terminatingBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 }
 
 func (b *terminatingBackend) TerminateWorkflowInstance(context.Context, *core.WorkflowInstance, *history.Event) error {
@@ -197,7 +199,7 @@ func TestClient_MiddlewareWrapsRemoveAll(t *testing.T) {
 	var events []string
 	c := client.New(b, client.WithMiddleware(&recordingMiddleware{events: &events}))
 
-	require.NoError(t, c.RemoveWorkflowInstances(context.Background(), backend.RemoveFinishedBefore(time.Now())))
+	require.NoError(t, c.RemoveWorkflowInstances(context.Background(), engine.RemoveFinishedBefore(time.Now())))
 
 	require.Equal(t, []string{"remove-all:before", "remove-all:after"}, events)
 	b.AssertCalled(t, "RemoveWorkflowInstances", mock.Anything, mock.Anything)

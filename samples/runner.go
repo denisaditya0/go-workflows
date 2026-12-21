@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
 	diagtempl "github.com/denisaditya0/go-workflows/v2/diag/templ"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -31,12 +31,12 @@ var validDatabaseName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 // A dedicated database named after the sample is created (dropped and recreated
 // when recreate is true) so each sample runs in isolation. A diagnostics UI is
 // served at http://localhost:3000/diag.
-func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
+func GetBackend(name string, recreate bool, opt ...engine.BackendOption) engine.Backend {
 	b := NewBackend(name, recreate, opt...)
 
-	db, ok := b.(backend.Visibility)
+	db, ok := b.(engine.Visibility)
 	if !ok {
-		panic("samples: backend does not implement backend.Visibility")
+		panic("samples: backend does not implement engine.Visibility")
 	}
 
 	// Start diagnostic server under /diag. Bound to loopback: the UI exposes
@@ -54,7 +54,7 @@ func GetBackend(name string, recreate bool, opt ...backend.BackendOption) backen
 // NewBackend returns a Postgres-backed backend for the samples without starting
 // the diagnostics HTTP server. Use it when a sample serves its own UI (for
 // example, mounting diag/templ and the dashboard JSON API on a single port).
-func NewBackend(name string, recreate bool, opt ...backend.BackendOption) backend.Backend {
+func NewBackend(name string, recreate bool, opt ...engine.BackendOption) engine.Backend {
 	flag.Parse()
 
 	if !validDatabaseName.MatchString(name) {

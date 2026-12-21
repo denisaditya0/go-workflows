@@ -3,7 +3,7 @@ package workerengine
 import (
 	"sync"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 )
 
 // QueueGate tracks queues paused at runtime. A single gate is shared by the

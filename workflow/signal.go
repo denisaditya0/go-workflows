@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/internal/signals"
 	"github.com/denisaditya0/go-workflows/v2/internal/workflowstate"
 )

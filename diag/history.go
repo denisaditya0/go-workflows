@@ -3,15 +3,15 @@ package diag
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 )
 
 // HistoryPage returns at most limit events for an instance, using the backend's
 // paged query when available. limit <= 0 means no limit.
 func HistoryPage(ctx context.Context, b Backend, instance *core.WorkflowInstance, afterSequenceID *int64, limit int) ([]*history.Event, error) {
-	if pager, ok := b.(backend.HistoryPager); ok {
+	if pager, ok := b.(engine.HistoryPager); ok {
 		return pager.GetWorkflowInstanceHistoryPage(ctx, instance, afterSequenceID, limit)
 	}
 

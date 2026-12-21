@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
@@ -27,7 +27,7 @@ func main() {
 
 	// samples.GetBackend serves the diagnostics UI at http://localhost:3000/diag
 	// (loopback only).
-	b := samples.GetBackend("queues", true, backend.WithLogger(slog.Default()))
+	b := samples.GetBackend("queues", true, engine.WithLogger(slog.Default()))
 
 	// Run worker
 	w := RunDefaultWorker(ctx, b)
@@ -105,7 +105,7 @@ func runWorkflow(ctx context.Context, c *client.Client) {
 	log.Println("Workflow finished. Result:", result)
 }
 
-func RunDefaultWorker(ctx context.Context, mb backend.Backend) *worker.Worker {
+func RunDefaultWorker(ctx context.Context, mb engine.Backend) *worker.Worker {
 	w := worker.New(mb, nil)
 
 	w.RegisterWorkflow(Workflow1)

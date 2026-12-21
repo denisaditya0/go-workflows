@@ -3,12 +3,13 @@ package command
 import (
 	"testing"
 
-	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/backend/payload"
-	"github.com/denisaditya0/go-workflows/v2/core"
-	"github.com/stretchr/testify/require"
 	"uuid"
+
+	"github.com/benbjohnson/clock"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	"github.com/denisaditya0/go-workflows/v2/engine/payload"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCompleteWorkflowCommand_StateTransitions(t *testing.T) {

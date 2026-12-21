@@ -4,10 +4,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/metrics"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/metrics"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 )
 
 // StuckTask describes a task that was detected as stuck.
@@ -42,7 +42,7 @@ func describeTask(task any) StuckTask {
 	var info StuckTask
 
 	switch t := task.(type) {
-	case *backend.WorkflowTask:
+	case *engine.WorkflowTask:
 		info.Kind = "workflow"
 		if t.WorkflowInstance != nil {
 			info.InstanceID = t.WorkflowInstance.InstanceID
@@ -50,7 +50,7 @@ func describeTask(task any) StuckTask {
 		}
 		info.TaskID = t.ID
 		info.Queue = t.Queue
-	case *backend.ActivityTask:
+	case *engine.ActivityTask:
 		info.Kind = "activity"
 		if t.WorkflowInstance != nil {
 			info.InstanceID = t.WorkflowInstance.InstanceID

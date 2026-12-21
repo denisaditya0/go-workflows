@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 	"github.com/stretchr/testify/assert"
@@ -17,8 +19,8 @@ import (
 )
 
 func TestWorkflowTaskWorker_CompleteFiresHooks(t *testing.T) {
-	b := &backend.MockBackend{}
-	b.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	b := &mockbackend.MockBackend{}
+	b.On("Metrics").Return(engine.DefaultOptions.Metrics)
 	b.On("CompleteWorkflowTask",
 		mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
@@ -40,7 +42,7 @@ func TestWorkflowTaskWorker_CompleteFiresHooks(t *testing.T) {
 		},
 	}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		Queue:            core.QueueDefault,
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 	}
@@ -67,8 +69,8 @@ func TestWorkflowTaskWorker_CompleteFiresHooks(t *testing.T) {
 }
 
 func TestWorkflowTaskWorker_CompleteDoesNotFireHooksOnCommitError(t *testing.T) {
-	b := &backend.MockBackend{}
-	b.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	b := &mockbackend.MockBackend{}
+	b.On("Metrics").Return(engine.DefaultOptions.Metrics)
 	b.On("CompleteWorkflowTask",
 		mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
@@ -83,7 +85,7 @@ func TestWorkflowTaskWorker_CompleteDoesNotFireHooksOnCommitError(t *testing.T) 
 		},
 	}
 
-	task := &backend.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
+	task := &engine.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
 	result := &executor.ExecutionResult{
 		State: core.WorkflowInstanceStateActive,
 		Executed: []*history.Event{

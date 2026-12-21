@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 )
 
 func TestScheduledInstanceID(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	internal "github.com/denisaditya0/go-workflows/v2/internal/workerengine"
 	"github.com/denisaditya0/go-workflows/v2/registry"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
@@ -20,7 +20,7 @@ type WorkflowOrchestrator struct {
 }
 
 // NewWorkflowOrchestrator creates a new orchestrator with client capabilities and optional registration.
-func NewWorkflowOrchestrator(backend backend.Backend, options *Options) *WorkflowOrchestrator {
+func NewWorkflowOrchestrator(backend engine.Backend, options *Options) *WorkflowOrchestrator {
 	if options == nil {
 		options = &DefaultOptions
 	}

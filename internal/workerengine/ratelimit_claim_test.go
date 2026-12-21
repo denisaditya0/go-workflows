@@ -5,15 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/stretchr/testify/require"
 )
 
-// rateLimitClaimBackend satisfies backend.Backend through the generated mock and
+// rateLimitClaimBackend satisfies engine.Backend through the generated mock and
 // adds the optional claim path, recording what the worker actually asked for.
 type rateLimitClaimBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
 	nextDue time.Time
 
@@ -26,14 +28,14 @@ func (b *rateLimitClaimBackend) ClaimActivityTasks(
 	_ context.Context,
 	queues []core.Queue,
 	limit int,
-) (backend.TaskClaim[backend.ActivityTask], error) {
+) (engine.TaskClaim[engine.ActivityTask], error) {
 	b.calls++
 	b.queues = append(b.queues, append([]core.Queue(nil), queues...))
 	b.limits = append(b.limits, limit)
 
-	claim := backend.TaskClaim[backend.ActivityTask]{NextDue: b.nextDue}
+	claim := engine.TaskClaim[engine.ActivityTask]{NextDue: b.nextDue}
 	if len(queues) > 0 {
-		claim.Tasks = []*backend.ActivityTask{{ID: "task", Queue: queues[0]}}
+		claim.Tasks = []*engine.ActivityTask{{ID: "task", Queue: queues[0]}}
 	}
 
 	return claim, nil

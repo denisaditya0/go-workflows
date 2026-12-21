@@ -6,34 +6,36 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
 	"github.com/stretchr/testify/require"
 )
 
 // failingBackend is a MockBackend that also implements
-// backend.WorkflowTaskFailureRecorder so the quarantine wiring can be exercised
+// engine.WorkflowTaskFailureRecorder so the quarantine wiring can be exercised
 // without a real database.
 type failingBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 	quarantine bool
 	calls      int
 }
 
-func (f *failingBackend) RecordWorkflowTaskFailure(context.Context, *backend.WorkflowTask) (bool, error) {
+func (f *failingBackend) RecordWorkflowTaskFailure(context.Context, *engine.WorkflowTask) (bool, error) {
 	f.calls++
 	return f.quarantine, nil
 }
 
 func newFailingBackend(maxAttempts int, quarantine bool) *failingBackend {
-	mb := &backend.MockBackend{}
-	mb.On("Options").Return(backend.ApplyOptions(backend.WithMaxWorkflowTaskAttempts(maxAttempts)))
+	mb := &mockbackend.MockBackend{}
+	mb.On("Options").Return(engine.ApplyOptions(engine.WithMaxWorkflowTaskAttempts(maxAttempts)))
 	return &failingBackend{MockBackend: mb, quarantine: quarantine}
 }
 
 func Test_WorkflowTaskWorker_RecordTaskFailure(t *testing.T) {
-	task := &backend.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
+	task := &engine.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
 
 	t.Run("disabled when max attempts is zero", func(t *testing.T) {
 		b := newFailingBackend(0, true)
@@ -70,7 +72,7 @@ func Test_WorkflowTaskWorker_RecordTaskFailure(t *testing.T) {
 }
 
 func Test_TerminalFailureEvent(t *testing.T) {
-	task := &backend.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
+	task := &engine.WorkflowTask{WorkflowInstance: core.NewWorkflowInstance("instance", "execution")}
 	task.LastSequenceID = 7
 
 	ev := terminalFailureEvent(task, errors.New("boom"))
@@ -85,11 +87,11 @@ func Test_TerminalFailureEvent(t *testing.T) {
 }
 
 func Test_WorkflowTaskWorker_ExecuteQuarantinedShortCircuits(t *testing.T) {
-	mb := &backend.MockBackend{}
-	mb.On("Metrics").Return(backend.DefaultOptions.Metrics)
+	mb := &mockbackend.MockBackend{}
+	mb.On("Metrics").Return(engine.DefaultOptions.Metrics)
 	w := &WorkflowTaskWorker{backend: mb, logger: slog.Default()}
 
-	task := &backend.WorkflowTask{
+	task := &engine.WorkflowTask{
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 		Quarantined:      true,
 	}

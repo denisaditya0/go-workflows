@@ -7,11 +7,13 @@ import (
 	"testing"
 	"time"
 
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/history"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/history"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	im "github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/internal/metricstest"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
@@ -47,26 +49,26 @@ func (c *captureActivityErr) ExecuteActivity(ctx context.Context, params *middle
 
 // failureRecordingBackend counts workflow task failures (the quarantine path).
 type failureRecordingBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
 	failures int
 }
 
-func (b *failureRecordingBackend) RecordWorkflowTaskFailure(context.Context, *backend.WorkflowTask) (bool, error) {
+func (b *failureRecordingBackend) RecordWorkflowTaskFailure(context.Context, *engine.WorkflowTask) (bool, error) {
 	b.failures++
 	return false, nil
 }
 
-func newMiddlewareTestBackend() *backend.MockBackend {
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithMaxWorkflowTaskAttempts(10)))
+func newMiddlewareTestBackend() *mockbackend.MockBackend {
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithMaxWorkflowTaskAttempts(10)))
 	b.On("Metrics").Return(im.NewNoopMetricsClient())
 
 	return b
 }
 
-func testWorkflowTask() *backend.WorkflowTask {
-	return &backend.WorkflowTask{
+func testWorkflowTask() *engine.WorkflowTask {
+	return &engine.WorkflowTask{
 		ID:               "task",
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
 		NewEvents: []*history.Event{
@@ -82,8 +84,8 @@ func failingActivity(context.Context) error {
 	return errors.New("boom")
 }
 
-func testActivityTask() *backend.ActivityTask {
-	return &backend.ActivityTask{
+func testActivityTask() *engine.ActivityTask {
+	return &engine.ActivityTask{
 		ID:               "task",
 		Queue:            core.QueueDefault,
 		WorkflowInstance: core.NewWorkflowInstance("instance", "execution"),
@@ -132,8 +134,8 @@ func TestActivityTaskWorker_MiddlewareSeesFailure(t *testing.T) {
 	require.NoError(t, reg.RegisterActivity(failingActivity))
 
 	rec := metricstest.New()
-	b := &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(backend.WithMaxWorkflowTaskAttempts(10)))
+	b := &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(engine.WithMaxWorkflowTaskAttempts(10)))
 	b.On("Metrics").Return(rec)
 
 	worker := NewActivityWorker(b, reg, clock.New(), WorkerOptions{

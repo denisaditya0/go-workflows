@@ -20,10 +20,10 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/chain"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/middleware"
+	"github.com/denisaditya0/go-workflows/v2/middleware/chain"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
@@ -36,13 +36,13 @@ func main() {
 	// A dedicated database keeps the demo isolated from other samples. Task
 	// notifications (LISTEN/NOTIFY) and a stable worker name are enabled too.
 	b := samples.NewBackend("demo", true,
-		backend.WithTaskNotifications(),
-		backend.WithWorkerName("demo-worker"),
+		engine.WithTaskNotifications(),
+		engine.WithWorkerName("demo-worker"),
 	)
 
-	db, ok := b.(backend.Visibility)
+	db, ok := b.(engine.Visibility)
 	if !ok {
-		panic("backend does not implement backend.Visibility")
+		panic("backend does not implement engine.Visibility")
 	}
 
 	c := client.New(b)

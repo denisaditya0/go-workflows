@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	metrickeys "github.com/denisaditya0/go-workflows/v2/backend/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/client"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
+	metrickeys "github.com/denisaditya0/go-workflows/v2/engine/metrics/keys"
 	"github.com/denisaditya0/go-workflows/v2/internal/schedulerengine"
 	"github.com/denisaditya0/go-workflows/v2/internal/signals"
 	internal "github.com/denisaditya0/go-workflows/v2/internal/workerengine"
@@ -28,7 +28,7 @@ import (
 )
 
 type Worker struct {
-	backend backend.Backend
+	backend engine.Backend
 
 	registry *registry.Registry
 
@@ -65,7 +65,7 @@ type activityRateLimiter interface {
 }
 
 // New creates a worker that processes workflows and activities.
-func New(backend backend.Backend, options *Options) *Worker {
+func New(backend engine.Backend, options *Options) *Worker {
 	registry := registry.New()
 
 	if options == nil {
@@ -108,7 +108,7 @@ func New(backend backend.Backend, options *Options) *Worker {
 // shared options. Both full workers and the orchestrator use it so option
 // mapping (middleware, hooks, timeouts, admission) has one implementation.
 func newEngineWorkers(
-	backend backend.Backend,
+	backend engine.Backend,
 	registry *registry.Registry,
 	options *Options,
 	gate *internal.QueueGate,
@@ -121,7 +121,7 @@ func newEngineWorkers(
 }
 
 // NewWorkflowWorker creates a worker that only processes workflows.
-func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) *Worker {
+func NewWorkflowWorker(backend engine.Backend, options *WorkflowWorkerOptions) *Worker {
 	registry := registry.New()
 	gate := internal.NewQueueGate()
 
@@ -132,7 +132,7 @@ func NewWorkflowWorker(backend backend.Backend, options *WorkflowWorkerOptions) 
 }
 
 // NewActivityWorker creates a worker that only processes activities.
-func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) *Worker {
+func NewActivityWorker(backend engine.Backend, options *ActivityWorkerOptions) *Worker {
 	registry := registry.New()
 	gate := internal.NewQueueGate()
 	aw := newActivityWorker(backend, registry, options, nil, 0, 0, gate, nil, 0)
@@ -146,7 +146,7 @@ func NewActivityWorker(backend backend.Backend, options *ActivityWorkerOptions) 
 	return w
 }
 
-func newWorker(backend backend.Backend, registry *registry.Registry, workers []worker) *Worker {
+func newWorker(backend engine.Backend, registry *registry.Registry, workers []worker) *Worker {
 	// Register system activites and workflows
 	if err := registry.RegisterActivity(&signals.Activities{Signaler: client.New(backend)}); err != nil {
 		panic(fmt.Errorf("registering internal activities: %w", err))
@@ -161,7 +161,7 @@ func newWorker(backend backend.Backend, registry *registry.Registry, workers []w
 	}
 }
 
-func newActivityWorker(backend backend.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
+func newActivityWorker(backend engine.Backend, registry *registry.Registry, options *ActivityWorkerOptions, mws middleware.Middlewares, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
 	if options == nil {
 		options = &DefaultOptions.ActivityWorkerOptions
 	}
@@ -249,7 +249,7 @@ func toRateLimits(limits map[workflow.Queue]QueueRateLimit) map[core.Queue]inter
 	return out
 }
 
-func newWorkflowWorker(backend backend.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
+func newWorkflowWorker(backend engine.Backend, registry *registry.Registry, options *WorkflowWorkerOptions, mws middleware.Middlewares, hooks middleware.Hooks, drainTimeout, taskTimeout time.Duration, gate *internal.QueueGate, stuckHandler func(internal.StuckTask), maxStuckReplacements int) worker {
 	if options == nil {
 		options = &DefaultOptions.WorkflowWorkerOptions
 	}
@@ -318,7 +318,7 @@ func (w *Worker) Start(ctx context.Context) error {
 // exceed the backend's connection pool, since work then waits on connections
 // instead of failing fast.
 func (w *Worker) warnIfOverPoolBudget() {
-	reporter, ok := w.backend.(backend.PoolConfigReporter)
+	reporter, ok := w.backend.(engine.PoolConfigReporter)
 	if !ok {
 		return
 	}

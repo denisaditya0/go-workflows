@@ -11,8 +11,8 @@ import (
 
 	"uuid"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
@@ -27,8 +27,8 @@ func main() {
 	defer cancel()
 
 	b := samples.GetBackend("retention", true,
-		backend.WithRetentionPeriod(2*time.Second),
-		backend.WithRetentionCleanInterval(500*time.Millisecond),
+		engine.WithRetentionPeriod(2*time.Second),
+		engine.WithRetentionCleanInterval(500*time.Millisecond),
 	)
 
 	w := worker.New(b, nil)
@@ -53,7 +53,7 @@ func main() {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		instances, err := c.ListWorkflowInstances(ctx, backend.InstanceFilter{}, "", "", 10)
+		instances, err := c.ListWorkflowInstances(ctx, engine.InstanceFilter{}, "", "", 10)
 		if err != nil {
 			panic(err)
 		}
@@ -69,7 +69,7 @@ func main() {
 
 	// Manual removal is also available:
 	//   c.RemoveWorkflowInstance(ctx, instance)
-	//   c.RemoveWorkflowInstances(ctx, backend.RemoveFinishedBefore(time.Now()))
+	//   c.RemoveWorkflowInstances(ctx, engine.RemoveFinishedBefore(time.Now()))
 
 	cancel()
 	if err := w.WaitForCompletion(); err != nil {

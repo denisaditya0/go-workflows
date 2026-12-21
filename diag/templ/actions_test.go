@@ -5,14 +5,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func Test_InstanceActions(t *testing.T) {
-	f := &fakeDiagBackend{MockBackend: &backend.MockBackend{}}
+	f := &fakeDiagBackend{MockBackend: &mockbackend.MockBackend{}}
 	f.On("CancelWorkflowInstance", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	f.On("RemoveWorkflowInstance", mock.Anything, mock.Anything).Return(nil)
 
@@ -33,7 +34,7 @@ func Test_InstanceActions(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, do(http.MethodPost, "/id/exec/cancel", origin))
 	f.AssertCalled(t, "CancelWorkflowInstance", mock.Anything, mock.Anything, mock.Anything)
 
-	// The fake does not implement backend.WorkflowTerminator.
+	// The fake does not implement engine.WorkflowTerminator.
 	require.Equal(t, http.StatusNotImplemented, do(http.MethodPost, "/id/exec/terminate", origin))
 
 	require.Equal(t, http.StatusSeeOther, do(http.MethodPost, "/id/exec/remove", origin))
@@ -48,7 +49,7 @@ func Test_InstanceActions(t *testing.T) {
 }
 
 func Test_InstanceActions_ActionGuard(t *testing.T) {
-	f := &fakeDiagBackend{MockBackend: &backend.MockBackend{}}
+	f := &fakeDiagBackend{MockBackend: &mockbackend.MockBackend{}}
 
 	mux := NewServeMuxWithOptions(f, Options{
 		ActionGuard: func(*http.Request) error { return assert.AnError },

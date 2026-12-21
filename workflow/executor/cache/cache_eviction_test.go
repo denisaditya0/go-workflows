@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	"github.com/denisaditya0/go-workflows/v2/internal/metrics"
 	"github.com/denisaditya0/go-workflows/v2/workflow/executor"
 	"github.com/stretchr/testify/require"
@@ -17,7 +17,7 @@ type countingExecutor struct {
 	closes atomic.Int32
 }
 
-func (e *countingExecutor) ExecuteTask(context.Context, *backend.WorkflowTask) (*executor.ExecutionResult, error) {
+func (e *countingExecutor) ExecuteTask(context.Context, *engine.WorkflowTask) (*executor.ExecutionResult, error) {
 	return &executor.ExecutionResult{State: core.WorkflowInstanceStateActive}, nil
 }
 

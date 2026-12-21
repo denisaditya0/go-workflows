@@ -4,10 +4,11 @@ import (
 	"context"
 	"log"
 
+	"uuid"
+
 	"github.com/denisaditya0/go-workflows/v2/client"
 	"github.com/denisaditya0/go-workflows/v2/samples"
 	simple_split_worker "github.com/denisaditya0/go-workflows/v2/samples/simple-split-worker"
-	"uuid"
 )
 
 func main() {

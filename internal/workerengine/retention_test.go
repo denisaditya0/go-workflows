@@ -5,18 +5,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	mockbackend "github.com/denisaditya0/go-workflows/v2/engine/mock"
+
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/stretchr/testify/require"
 )
 
 // retentionBackend records the retention sweep call.
 type retentionBackend struct {
-	*backend.MockBackend
+	*mockbackend.MockBackend
 
 	removed chan struct{}
 }
 
-func (b *retentionBackend) RemoveWorkflowInstances(context.Context, ...backend.RemovalOption) error {
+func (b *retentionBackend) RemoveWorkflowInstances(context.Context, ...engine.RemovalOption) error {
 	select {
 	case b.removed <- struct{}{}:
 	default:
@@ -30,10 +32,10 @@ func (b *retentionBackend) RemoveWorkflowInstances(context.Context, ...backend.R
 // instances (the expiration system workflow was removed in favour of this).
 func TestRetentionWorkerCleans(t *testing.T) {
 	b := &retentionBackend{removed: make(chan struct{}, 1)}
-	b.MockBackend = &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions(
-		backend.WithRetentionPeriod(time.Hour),
-		backend.WithRetentionCleanInterval(10*time.Millisecond),
+	b.MockBackend = &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions(
+		engine.WithRetentionPeriod(time.Hour),
+		engine.WithRetentionCleanInterval(10*time.Millisecond),
 	))
 
 	worker := NewRetentionWorker(b)
@@ -57,8 +59,8 @@ func TestRetentionWorkerCleans(t *testing.T) {
 // completes immediately.
 func TestRetentionWorkerDisabled(t *testing.T) {
 	b := &retentionBackend{removed: make(chan struct{}, 1)}
-	b.MockBackend = &backend.MockBackend{}
-	b.On("Options").Return(backend.ApplyOptions())
+	b.MockBackend = &mockbackend.MockBackend{}
+	b.On("Options").Return(engine.ApplyOptions())
 
 	worker := NewRetentionWorker(b)
 	require.NoError(t, worker.Start(context.Background()))

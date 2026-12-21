@@ -3,7 +3,7 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/denisaditya0/go-workflows/v2/core"
+	"github.com/denisaditya0/go-workflows/v2/engine/core"
 	a "github.com/denisaditya0/go-workflows/v2/internal/args"
 	"github.com/denisaditya0/go-workflows/v2/internal/command"
 	"github.com/denisaditya0/go-workflows/v2/internal/contextvalue"

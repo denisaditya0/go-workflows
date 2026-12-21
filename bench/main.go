@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
-	"github.com/denisaditya0/go-workflows/v2/backend/postgres"
 	"github.com/denisaditya0/go-workflows/v2/client"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/internal/pgenv"
+	"github.com/denisaditya0/go-workflows/v2/postgres"
 	"github.com/denisaditya0/go-workflows/v2/worker"
 	"github.com/denisaditya0/go-workflows/v2/workflow"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -41,11 +41,11 @@ func main() {
 
 	mm := newMemMetrics()
 	ba := getBackend(*b,
-		backend.WithLogger(slog.New(&nullHandler{})),
-		backend.WithMetrics(mm),
+		engine.WithLogger(slog.New(&nullHandler{})),
+		engine.WithMetrics(mm),
 		// The benchmark's -resultsize flag may exceed the production default
 		// payload limit; measurement should not be capped by it.
-		backend.WithMaxPayloadSize(0),
+		engine.WithMaxPayloadSize(0),
 	)
 	defer ba.Close()
 
@@ -128,7 +128,7 @@ func main() {
 	}
 }
 
-func getBackend(b string, opt ...backend.BackendOption) backend.Backend {
+func getBackend(b string, opt ...engine.BackendOption) engine.Backend {
 	switch b {
 	case "postgres":
 		cfg := pgenv.MustLoad()

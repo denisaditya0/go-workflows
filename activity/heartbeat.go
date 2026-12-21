@@ -3,14 +3,14 @@ package activity
 import (
 	"context"
 
-	"github.com/denisaditya0/go-workflows/v2/backend"
+	"github.com/denisaditya0/go-workflows/v2/engine"
 	"github.com/denisaditya0/go-workflows/v2/internal/activityengine"
 )
 
 // ErrLeaseLost is returned by Heartbeat when the activity's lease is no longer
 // held by this worker (for example it expired and another worker picked the
 // activity up). Long-running activities should stop work when they observe it.
-var ErrLeaseLost = backend.ErrActivityLeaseLost
+var ErrLeaseLost = engine.ErrActivityLeaseLost
 
 // Heartbeat records progress for the currently executing activity attempt and
 // renews its lease. details can be any value the workflow converter can encode
