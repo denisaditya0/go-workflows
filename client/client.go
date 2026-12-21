@@ -79,6 +79,17 @@ func New(backend engine.Backend, options ...Option) *Client {
 
 // CreateWorkflowInstance creates a new workflow instance of the given workflow.
 func (c *Client) CreateWorkflowInstance(ctx context.Context, options WorkflowInstanceOptions, wf workflow.Workflow, args ...any) (*workflow.Instance, error) {
+	workflowName, inputs, err := c.resolveWorkflow(wf, args)
+	if err != nil {
+		return nil, err
+	}
+
+	return c.CreateWorkflowInstanceWithInputs(ctx, options, workflowName, inputs)
+}
+
+// resolveWorkflow maps a workflow function (or name) and its arguments to the
+// registered name and encoded inputs.
+func (c *Client) resolveWorkflow(wf workflow.Workflow, args []any) (string, []payload.Payload, error) {
 	var workflowName string
 
 	if name, ok := wf.(string); ok {
@@ -88,29 +99,32 @@ func (c *Client) CreateWorkflowInstance(ctx context.Context, options WorkflowIns
 
 		// Check arguments if actual workflow function given here
 		if err := a.ParamsMatch(wf, args...); err != nil {
-			return nil, err
+			return "", nil, err
 		}
 	}
 
 	inputs, err := a.ArgsToInputs(c.backend.Options().Converter, args...)
 	if err != nil {
-		return nil, fmt.Errorf("converting arguments: %w", err)
+		return "", nil, fmt.Errorf("converting arguments: %w", err)
 	}
 
-	return c.CreateWorkflowInstanceWithInputs(ctx, options, workflowName, inputs)
+	return workflowName, inputs, nil
 }
 
-// CreateWorkflowInstanceWithInputs creates a new workflow instance using inputs
-// that have already been converted with the backend's converter. It is used by
-// components such as the scheduler, which persist encoded inputs and must not
-// re-encode them (re-encoding an `any` value can change its representation).
-func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options WorkflowInstanceOptions, workflowName string, inputs []payload.Payload) (*workflow.Instance, error) {
+// prepareStart validates a start request and builds the instance, metadata, and
+// initial event. It is shared by create and signal-with-start.
+func (c *Client) prepareStart(
+	ctx context.Context,
+	options *WorkflowInstanceOptions,
+	workflowName string,
+	inputs []payload.Payload,
+) (*workflow.Instance, *history.Event, *workflow.Metadata, error) {
 	if err := core.ValidateWorkflowName(workflowName); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 
 	if err := core.ValidateInstanceID(options.InstanceID); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 
 	// Inputs may arrive already encoded (e.g. from the scheduler), bypassing the
@@ -118,7 +132,7 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 	if maxSize := c.backend.Options().MaxPayloadSize; maxSize > 0 {
 		for _, in := range inputs {
 			if int64(len(in)) > maxSize {
-				return nil, fmt.Errorf("%w: %d > %d bytes", converter.ErrPayloadTooLarge, len(in), maxSize)
+				return nil, nil, nil, fmt.Errorf("%w: %d > %d bytes", converter.ErrPayloadTooLarge, len(in), maxSize)
 			}
 		}
 	}
@@ -128,7 +142,7 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 	}
 
 	if err := core.ValidQueue(options.Queue); err != nil {
-		return nil, fmt.Errorf("invalid queue %q: %w", options.Queue, err)
+		return nil, nil, nil, fmt.Errorf("invalid queue %q: %w", options.Queue, err)
 	}
 
 	wfi := core.NewWorkflowInstance(options.InstanceID, uuid.New().String())
@@ -137,7 +151,7 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 	// Inject state from any propagators
 	for _, propagator := range c.backend.Options().ContextPropagators {
 		if err := propagator.Inject(ctx, metadata); err != nil {
-			return nil, fmt.Errorf("injecting context to propagate: %w", err)
+			return nil, nil, nil, fmt.Errorf("injecting context to propagate: %w", err)
 		}
 	}
 
@@ -150,6 +164,19 @@ func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options W
 			Name:     workflowName,
 			Inputs:   inputs,
 		})
+
+	return wfi, startedEvent, metadata, nil
+}
+
+// CreateWorkflowInstanceWithInputs creates a new workflow instance using inputs
+// that have already been converted with the backend's converter. It is used by
+// components such as the scheduler, which persist encoded inputs and must not
+// re-encode them (re-encoding an `any` value can change its representation).
+func (c *Client) CreateWorkflowInstanceWithInputs(ctx context.Context, options WorkflowInstanceOptions, workflowName string, inputs []payload.Payload) (*workflow.Instance, error) {
+	wfi, startedEvent, metadata, err := c.prepareStart(ctx, &options, workflowName, inputs)
+	if err != nil {
+		return nil, err
+	}
 
 	createParams := &middleware.CreateWorkflowInstanceParams{
 		Instance: wfi,

@@ -36,7 +36,7 @@ func (pb *postgresBackend) CreateWorkflowInstance(ctx context.Context, instance 
 	}
 
 	// Create workflow instance
-	if err := createInstance(ctx, tx, a.Queue, instance, a.Metadata, a.Name, inputJson, ""); err != nil {
+	if _, err := createInstance(ctx, tx, a.Queue, instance, a.Metadata, a.Name, inputJson, ""); err != nil {
 		return err
 	}
 
@@ -380,21 +380,12 @@ func (pb *postgresBackend) GetWorkflowInstanceState(ctx context.Context, instanc
 	return state, nil
 }
 
-func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core.WorkflowInstance, metadata *core.WorkflowMetadata, name string, input []byte, previousExecutionID string) error {
-	// Check for existing instance
-	err := tx.QueryRowContext(
-		ctx,
-		"SELECT 1 FROM instances WHERE instance_id = $1 AND state = $2 LIMIT 1",
-		wfi.InstanceID,
-		core.WorkflowInstanceStateActive).
-		Scan(new(int))
-	if err == nil {
-		return engine.ErrInstanceAlreadyExists
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-
+// createInstance inserts a new execution. It returns false with
+// engine.ErrInstanceAlreadyExists when another active execution for the instance
+// already exists (or the same execution ID is taken), instead of surfacing a
+// unique violation: ON CONFLICT DO NOTHING keeps the surrounding transaction
+// usable for signal-with-start's signal path.
+func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core.WorkflowInstance, metadata *core.WorkflowMetadata, name string, input []byte, previousExecutionID string) (bool, error) {
 	var parentInstanceID, parentExecutionID *string
 	var parentEventID *int64
 	if wfi.SubWorkflow() {
@@ -405,7 +396,7 @@ func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core
 
 	metadataJson, err := json.Marshal(metadata)
 	if err != nil {
-		return fmt.Errorf("marshaling metadata: %w", err)
+		return false, fmt.Errorf("marshaling metadata: %w", err)
 	}
 
 	var prevExecID *string
@@ -413,9 +404,9 @@ func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core
 		prevExecID = &previousExecutionID
 	}
 
-	_, err = tx.ExecContext(
+	res, err := tx.ExecContext(
 		ctx,
-		"INSERT INTO instances (queue, instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, metadata, state, workflow_name, input, previous_execution_id) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)",
+		"INSERT INTO instances (queue, instance_id, execution_id, parent_instance_id, parent_execution_id, parent_schedule_event_id, metadata, state, workflow_name, input, previous_execution_id) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11) ON CONFLICT DO NOTHING",
 		string(queue),
 		wfi.InstanceID,
 		wfi.ExecutionID,
@@ -429,17 +420,21 @@ func createInstance(ctx context.Context, tx *sql.Tx, queue core.Queue, wfi *core
 		prevExecID,
 	)
 	if err != nil {
-		// The partial unique index idx_instances_active_instance_id guarantees at most one
-		// active instance per instance_id. Under concurrent creates the fast-path SELECT
-		// above can miss a not-yet-committed row, so the index is the real guard: a unique
-		// violation here means another active instance already exists.
-		if isUniqueViolation(err) {
-			return engine.ErrInstanceAlreadyExists
-		}
-		return fmt.Errorf("inserting workflow instance: %w", err)
+		return false, fmt.Errorf("inserting workflow instance: %w", err)
 	}
 
-	return nil
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("checking inserted workflow instance: %w", err)
+	}
+	if rows == 0 {
+		// The partial unique index idx_instances_active_instance_id guarantees at
+		// most one active execution per instance; a conflict can also be the same
+		// (instance_id, execution_id) pair.
+		return false, engine.ErrInstanceAlreadyExists
+	}
+
+	return true, nil
 }
 
 // isUniqueViolation reports whether err is a Postgres unique-constraint violation (SQLSTATE 23505).

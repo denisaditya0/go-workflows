@@ -509,6 +509,20 @@ Signals are a way to send a message to a running workflow instance. You send a s
     Signals can only be delivered to active workflow instances. If a workflow instance has completed, `SignalWorkflow` will return a `engine.ErrInstanceNotFound` error.
 </aside>
 
+### Starting a workflow with a signal
+
+`client.SignalWithStart` starts a workflow and delivers a signal in one atomic operation. If the instance already has an active execution, the signal is delivered to it and no new execution is started. If it has no active execution (it is new, or the previous run finished), a new execution is created and the signal is queued behind its start event. The call returns the execution that received the signal.
+
+```go
+instance, err := c.SignalWithStart(ctx,
+    client.WorkflowInstanceOptions{InstanceID: "batch-42"},
+    BatchWorkflow, []any{"input"},
+    "start", "go",
+)
+```
+
+The operation is atomic: either the execution and the signal are both visible or neither is. It requires a backend that implements `engine.WorkflowSignalWithStarter`; the PostgreSQL backend does. Other backends return `client.ErrSignalWithStartNotSupported` rather than falling back to a non-atomic create-then-signal.
+
 ### Signaling other workflows from within a workflow
 
 ```go

@@ -25,6 +25,22 @@ retention, metrics) are unchanged; the parity, conformance, and arch suites pin 
 `dashboard` + `diag` into one console surface, and shrinking `workflow/executor` to types
 only.
 
+## SignalWithStart: an atomic capability, not a Backend method
+
+**Decision (v2.1.0).** `client.SignalWithStart` is backed by an optional
+`engine.WorkflowSignalWithStarter` capability (PostgreSQL implements it), not by a new method
+on `engine.Backend`: adding to the public interface would break every custom backend in a
+minor release. Semantics: if the instance has an active execution, append the signal to it and
+return that execution; otherwise insert a new execution with the start event, append the
+signal behind it, and return the new execution. `createInstance` uses `INSERT ... ON CONFLICT
+DO NOTHING` so a concurrent create can fall through to the signal path without aborting the
+transaction, and the active row is locked (`resolveActiveExecution`) before the pending-signal
+cap check and insert. Middleware coverage is an optional
+`middleware.SignalWithStartMiddleware` interface, so `middleware.Middleware` does not grow.
+
+Backends that do not implement the capability return `client.ErrSignalWithStartNotSupported`;
+there is no silent two-step fallback, because that would lose atomicity.
+
 
 ## Serialization: converter, jsonb, gob
 

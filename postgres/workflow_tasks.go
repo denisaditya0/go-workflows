@@ -517,7 +517,7 @@ func (pb *postgresBackend) CompleteWorkflowTask(
 			}
 
 			// Create new instance
-			if err := createInstance(ctx, tx, queue, m.WorkflowInstance, a.Metadata, a.Name, subInputJson, previousExecutionID); err != nil {
+			if _, err := createInstance(ctx, tx, queue, m.WorkflowInstance, a.Metadata, a.Name, subInputJson, previousExecutionID); err != nil {
 				if errors.Is(err, engine.ErrInstanceAlreadyExists) {
 					if err := insertPendingEvents(ctx, tx, instance, []*history.Event{
 						history.NewPendingEvent(time.Now(), history.EventType_SubWorkflowFailed, &history.SubWorkflowFailedAttributes{

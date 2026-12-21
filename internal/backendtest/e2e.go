@@ -652,6 +652,7 @@ func EndToEndBackendTest(t *testing.T, setup func(options ...engine.BackendOptio
 	tests = append(tests, e2eQueueTests...)
 	tests = append(tests, e2eRemovalTests...)
 	tests = append(tests, e2eContinueAsNewTests...)
+	tests = append(tests, e2eSignalWithStartTests...)
 
 	run := func(suffix string, workerOptions worker.Options) {
 		for _, tt := range tests {
