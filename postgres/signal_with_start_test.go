@@ -22,6 +22,10 @@ func newTestStartEvent(t *testing.T, name string) *history.Event {
 }
 
 func Test_PostgresBackend_SignalWithStart_StartsAndSignalsAtomically(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
 	b := newPendingSignalsBackend(t)
 	ctx := context.Background()
 
@@ -72,6 +76,10 @@ func Test_PostgresBackend_SignalWithStart_StartsAndSignalsAtomically(t *testing.
 }
 
 func Test_PostgresBackend_SignalWithStart_PendingSignalCap(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
 	b := newPendingSignalsBackend(t, engine.WithMaxPendingSignalsPerInstance(1))
 	ctx := context.Background()
 

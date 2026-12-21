@@ -19,6 +19,10 @@ import (
 // callers on a fresh instance create exactly one execution, and every signal is
 // delivered to it.
 func Test_PostgresBackend_SignalWithStart_Concurrent(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+
 	b := newPendingSignalsBackend(t,
 		engine.WithMaxPendingSignalsPerInstance(0),
 		// The full suite runs packages in parallel under -race; lock waits must not
