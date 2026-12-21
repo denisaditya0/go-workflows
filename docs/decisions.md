@@ -41,6 +41,32 @@ cap check and insert. Middleware coverage is an optional
 Backends that do not implement the capability return `client.ErrSignalWithStartNotSupported`;
 there is no silent two-step fallback, because that would lose atomicity.
 
+## Batch control-plane helpers: bounded fan-out, per-item outcomes
+
+**Decision (v2.2.0).** Batch operations over many instances (`BatchSignalWorkflow`,
+`BatchCancelWorkflowInstances`, `BatchTerminateWorkflowInstances`,
+`BatchRemoveWorkflowInstances`) are client helpers that fan out the existing
+single-instance calls with bounded concurrency (`DefaultBatchConcurrency = 8`, tunable
+with `WithBatchConcurrency`) and return one `BatchResult` per input in input order. Each
+item is independent and is not part of one transaction: some items can succeed while
+others fail, and existing client middleware wraps every item because every item goes
+through the single-instance method. If any item fails, the call returns all results plus
+a `*BatchError` that aggregates the failures and supports `errors.Is`/`errors.As`.
+
+Batch signal validates the signal name and converts the argument once before any item
+runs; a validation or conversion error fails the call with no results. Cancel, terminate,
+and remove report a nil instance as an item error instead of panicking. Terminate on a
+backend without `engine.WorkflowTerminator` reports `engine.ErrNotSupported` per item.
+Items not yet started when the context is canceled fail with `ctx.Err()`.
+
+**Why client-side helpers.** No new method on `engine.Backend` (custom backends keep
+compiling), no new optional capability to implement, and no schema change. The
+single-instance operations already carry backend-specific locking, idempotency, and
+middleware semantics; a set-based Postgres batch write would duplicate those rules and
+still could not make a multi-instance request atomic across separate instance rows. If
+profiling later shows round-trip cost dominates, an optional backend batch capability can
+be added behind the same client API without changing callers.
+
 
 ## Serialization: converter, jsonb, gob
 

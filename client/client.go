@@ -235,6 +235,13 @@ func (c *Client) SignalWorkflow(ctx context.Context, instanceID string, name str
 		return fmt.Errorf("converting arguments: %w", err)
 	}
 
+	return c.signalWorkflowWithPayload(ctx, instanceID, name, input)
+}
+
+// signalWorkflowWithPayload delivers an already-converted signal payload to one
+// instance. It is shared by SignalWorkflow and BatchSignalWorkflow so a batch
+// converts the argument once while every item still goes through middleware.
+func (c *Client) signalWorkflowWithPayload(ctx context.Context, instanceID string, name string, input payload.Payload) error {
 	signalEvent := history.NewPendingEvent(
 		c.clock.Now(),
 		history.EventType_SignalReceived,
@@ -250,10 +257,9 @@ func (c *Client) SignalWorkflow(ctx context.Context, instanceID string, name str
 		Arg:        input,
 	}
 
-	err = c.middlewares.SignalWorkflow(ctx, signalParams, func(ctx context.Context) error {
+	if err := c.middlewares.SignalWorkflow(ctx, signalParams, func(ctx context.Context) error {
 		return c.backend.SignalWorkflow(ctx, instanceID, signalEvent)
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
 

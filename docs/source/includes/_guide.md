@@ -193,6 +193,36 @@ backend that implements `engine.WorkflowTerminator` (the PostgreSQL backend does
 
 Use **cancel** when the workflow should clean up; use **terminate** when it must stop now.
 
+## Batch operations
+
+For signaling, canceling, terminating, or removing many instances, the client exposes
+batch helpers that fan out the single-instance calls with bounded concurrency (default
+8, configurable with `WithBatchConcurrency`):
+
+```go
+results, err := c.BatchTerminateWorkflowInstances(ctx, instances, "stuck after deploy",
+	client.WithBatchConcurrency(4))
+if err != nil {
+	// err is a *client.BatchError when at least one item failed.
+	// results still has one entry per input, in input order.
+}
+
+results, err = c.BatchSignalWorkflow(ctx, []string{"batch-1", "batch-2"}, "go", "value")
+// results[i].InstanceID / ExecutionID / Err
+```
+
+Available helpers: `BatchSignalWorkflow`, `BatchCancelWorkflowInstances`,
+`BatchTerminateWorkflowInstances`, and `BatchRemoveWorkflowInstances` (for an explicit
+list; `RemoveWorkflowInstances` remains the time-based retention sweep).
+
+Each item is an independent operation, not one transaction: some items may succeed while
+others fail. Results are always aligned with the input slice and returned even when some
+items fail. A non-nil error is a `*client.BatchError`; use `errors.Is`/`errors.As` to
+inspect the underlying item failures, or read each `BatchResult.Err`. Existing client
+middleware wraps every item. Batch signal validates the signal name and converts the
+argument once before running; a nil instance is reported as an item error. Items not yet
+started when the context is canceled fail with `ctx.Err()`.
+
 ## Workers
 
 ```go
