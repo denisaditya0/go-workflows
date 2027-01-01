@@ -64,7 +64,7 @@ func main() {
 	c := client.New(b)
 
 	wf, err := c.CreateWorkflowInstance(ctx, client.WorkflowInstanceOptions{
-		InstanceID: uuid.NewString(),
+		InstanceID: uuid.New().String(),
 	}, Workflow1, "input-for-workflow")
 	if err != nil {
 		panic("could not start workflow")
