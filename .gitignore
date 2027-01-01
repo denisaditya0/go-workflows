@@ -29,3 +29,6 @@ docs/build/
 
 # Original GitHub release bodies, kept by the release-notes migration
 .release-backup/
+
+# MkDocs build output
+docsite/site/

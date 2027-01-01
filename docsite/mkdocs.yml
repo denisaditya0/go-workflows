@@ -1,0 +1,126 @@
+site_name: go-workflows
+site_description: Durable workflows engine for Go with a PostgreSQL backend and a durable scheduler
+site_url: https://denisaditya0.github.io/go-workflows/
+repo_url: https://github.com/denisaditya0/go-workflows
+repo_name: denisaditya0/go-workflows
+edit_uri: edit/main/docsite/docs/
+
+theme:
+  name: material
+  logo: images/logo.png
+  favicon: images/logo.png
+  features:
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.indexes
+    - navigation.path
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - toc.follow
+  palette:
+    # Palette toggle for light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    # Palette toggle for dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - gen-files:
+      scripts:
+        - gen_release_pages.py
+  - minify:
+      minify_html: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - tables
+  - toc:
+      permalink: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/denisaditya0/go-workflows
+  version:
+    provider: mike
+
+nav:
+  - Home: index.md
+  - Features:
+      - features/index.md
+      - Workflows & Activities: features/workflows-activities.md
+      - Durable Scheduler: features/scheduler.md
+      - Signals: features/signals.md
+      - Workers & Queues: features/workers-queues.md
+      - Timers: features/timers.md
+      - Sub-Workflows: features/subworkflows.md
+      - Error Handling & Retries: features/errors-retries.md
+      - Timeouts & Heartbeats: features/timeouts-heartbeats.md
+      - Batch Operations: features/batch-operations.md
+      - Quarantine: features/quarantine.md
+      - Retention & Cleanup: features/retention.md
+      - Observability: features/observability.md
+      - Middleware & Hooks: features/middleware-hooks.md
+      - Testing: features/testing.md
+      - Diagnostic UI & Dashboard: features/diagnostics.md
+      - Chaining: features/chaining.md
+      - Context Propagation: features/context-propagation.md
+      - Logging: features/logging.md
+  - Guide:
+      - guide/index.md
+      - Samples: samples/index.md
+      - Backends: guide/backends.md
+      - FAQ: guide/faq.md
+  - Internals:
+      - internals/tutorial.md
+      - internals/architecture.md
+      - internals/flow.md
+      - internals/developer-guide.md
+      - internals/scheduler.md
+      - internals/chains.md
+      - internals/dashboard.md
+      - internals/metrics.md
+      - internals/postgres-schema.md
+      - internals/background.md
+      - internals/decisions.md
+  - Releases:
+      - releases/index.md
+
+strict: true
+
+validation:
+  nav:
+    omitted_files: ignore
+    absolute_links: warn
+  links:
+    not_found: warn
