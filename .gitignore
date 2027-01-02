@@ -19,6 +19,7 @@ docs/build/
 /demo.exe
 /web.exe
 /web
+/includes.exe
 /pg.bat
 
 # Local test Postgres data dir (portable pg, see pg.bat/pg.sh style)
