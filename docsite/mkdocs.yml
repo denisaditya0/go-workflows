@@ -61,8 +61,8 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.emoji:
-      emoji_index: pymdownx.emoji.twemoji
-      emoji_generator: pymdownx.emoji.to_svg
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - tables
   - toc:
       permalink: true
@@ -113,6 +113,12 @@ nav:
       - internals/postgres-schema.md
       - internals/background.md
       - internals/decisions.md
+      - v3 Design (proposal):
+          - Storage & port: internals/design-v3.md
+          - Features: internals/design-v3-features.md
+          - Releases: internals/design-v3-releases.md
+          - Agentic layer: internals/design-agentic.md
+          - Decision records: internals/adr-v3.md
   - Releases:
       - releases/index.md
 

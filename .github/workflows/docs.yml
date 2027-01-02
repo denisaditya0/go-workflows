@@ -35,7 +35,7 @@ jobs:
           cp docs/images/*.png docsite/docs/images/
           cp docs/release-notes/*.md docsite/docs/releases/
           rm -f docsite/docs/releases/TEMPLATE.md
-          for f in architecture background chains dashboard decisions developer-guide flow metrics postgres-schema scheduler tutorial; do
+          for f in architecture background chains dashboard decisions developer-guide flow metrics postgres-schema scheduler tutorial adr-v3 design-agentic design-v3 design-v3-features design-v3-releases; do
             cp "docs/$f.md" docsite/docs/internals/
           done
           # keep internal-doc sample links pointing at the samples page

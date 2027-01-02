@@ -37,49 +37,49 @@ hide:
 
     Write orchestration logic as plain Go functions. Execute activities with typed, generic futures and automatic retries.
 
-    [:arrow-right: Workflows & Activities](features/workflows-activities.md)
+    [:material-arrow-right: Workflows & Activities](features/workflows-activities.md)
 
 -   **:material-calendar-clock: Durable Scheduler**
 
     Cron expressions and fixed intervals stored in Postgres, with overlap/catch-up policies and multi-process safety.
 
-    [:arrow-right: Durable Scheduler](features/scheduler.md)
+    [:material-arrow-right: Durable Scheduler](features/scheduler.md)
 
 -   **:material-message-text: Signals**
 
     Send messages into running workflows, or start one atomically with a signal via `SignalWithStart`.
 
-    [:arrow-right: Signals](features/signals.md)
+    [:material-arrow-right: Signals](features/signals.md)
 
 -   **:material-server-network: Workers & Queues**
 
     Combined/split workers, multiple queues with per-queue rate limits, and runtime pause/resume controls.
 
-    [:arrow-right: Workers & Queues](features/workers-queues.md)
+    [:material-arrow-right: Workers & Queues](features/workers-queues.md)
 
 -   **:material-timer: Timers & Sub-Workflows**
 
     Durable timers and nested workflows that inherit queues and cancellation from parents.
 
-    [:arrow-right: Timers](features/timers.md) [:arrow-right: Sub-Workflows](features/subworkflows.md)
+    [:material-arrow-right: Timers](features/timers.md) [:material-arrow-right: Sub-Workflows](features/subworkflows.md)
 
 -   **:material-lock: Timeouts, Heartbeats & Quarantine**
 
     Start-to-close/schedule-to-start timeouts; heartbeats with lease renewal; quarantine for poisoned instances.
 
-    [:arrow-right: Timeouts & Heartbeats](features/timeouts-heartbeats.md) [:arrow-right: Quarantine](features/quarantine.md)
+    [:material-arrow-right: Timeouts & Heartbeats](features/timeouts-heartbeats.md) [:material-arrow-right: Quarantine](features/quarantine.md)
 
 -   **:material-stack-overflow: Batch Operations**
 
     Signal, cancel, terminate, or remove many instances in one call with bounded concurrency.
 
-    [:arrow-right: Batch Operations](features/batch-operations.md)
+    [:material-arrow-right: Batch Operations](features/batch-operations.md)
 
 -   **:material-chart-box: Observability & Testing**
 
     Diagnostics web UI, JSON dashboard, metrics, `slog` logging, and a workflow tester.
 
-    [:arrow-right: Observability](features/observability.md) [:arrow-right: Testing](features/testing.md)
+    [:material-arrow-right: Observability](features/observability.md) [:material-arrow-right: Testing](features/testing.md)
 
 </div>
 
