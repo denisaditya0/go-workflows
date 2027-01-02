@@ -16,7 +16,7 @@ import (
 )
 
 type Registry struct {
-	sync.Mutex
+	sync.RWMutex
 
 	workflowMap map[string]any
 	activityMap map[string]any
@@ -156,8 +156,8 @@ func checkActivity(actType reflect.Type) error {
 }
 
 func (r *Registry) GetWorkflow(name string) (any, error) {
-	r.Lock()
-	defer r.Unlock()
+	r.RLock()
+	defer r.RUnlock()
 
 	if workflow, ok := r.workflowMap[name]; ok {
 		return workflow, nil
@@ -167,8 +167,8 @@ func (r *Registry) GetWorkflow(name string) (any, error) {
 }
 
 func (r *Registry) GetActivity(name string) (interface{}, error) {
-	r.Lock()
-	defer r.Unlock()
+	r.RLock()
+	defer r.RUnlock()
 
 	if activity, ok := r.activityMap[name]; ok {
 		return activity, nil
@@ -179,12 +179,12 @@ func (r *Registry) GetActivity(name string) (interface{}, error) {
 
 // WorkflowNames returns the registered workflow names, sorted.
 func (r *Registry) WorkflowNames() []string {
-	r.Lock()
+	r.RLock()
 	names := make([]string, 0, len(r.workflowMap))
 	for name := range r.workflowMap {
 		names = append(names, name)
 	}
-	r.Unlock()
+	r.RUnlock()
 
 	sort.Strings(names)
 	return names
@@ -192,12 +192,12 @@ func (r *Registry) WorkflowNames() []string {
 
 // ActivityNames returns the registered activity names, sorted.
 func (r *Registry) ActivityNames() []string {
-	r.Lock()
+	r.RLock()
 	names := make([]string, 0, len(r.activityMap))
 	for name := range r.activityMap {
 		names = append(names, name)
 	}
-	r.Unlock()
+	r.RUnlock()
 
 	sort.Strings(names)
 	return names
